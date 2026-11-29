@@ -213,13 +213,31 @@ span.personal-issue-text {
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
 }
+.personal-week-block {
+  --timeline-gutter: 3.25rem;
+  --personal-day-ok: color-mix(in oklch, var(--success) 68%, var(--muted));
+  --personal-day-ok-border: color-mix(in oklch, var(--success) 82%, var(--border));
+  --personal-day-offen: color-mix(in oklch, var(--destructive) 62%, var(--muted));
+  --personal-day-offen-border: color-mix(in oklch, var(--destructive) 78%, var(--border));
+}
+.personal-week-block .work-block-legend {
+  padding-left: calc(var(--timeline-gutter) + var(--space-2));
+}
+.personal-legend-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  width: 100%;
+}
 .personal-legend-swatch[data-state="ok"] {
-  background: var(--success-bg);
-  border-color: color-mix(in srgb, var(--success) 32%, var(--border));
+  background: var(--personal-day-ok);
+  border-color: var(--personal-day-ok-border);
 }
 .personal-legend-swatch[data-state="offen"] {
-  background: var(--destructive-bg);
-  border-color: color-mix(in srgb, var(--destructive) 32%, var(--border));
+  background: var(--personal-day-offen);
+  border-color: var(--personal-day-offen-border);
 }
 
 .personal-subhead {
@@ -276,20 +294,49 @@ span.personal-issue-text {
   color: var(--primary-foreground);
 }
 .personal-day[data-state="ok"] {
-  background: var(--success-bg);
-  border-color: color-mix(in srgb, var(--success) 32%, var(--border));
+  background: var(--personal-day-ok, var(--success-bg));
+  border-color: var(--personal-day-ok-border, color-mix(in srgb, var(--success) 32%, var(--border)));
 }
 .personal-day[data-state="blocked"],
 .personal-day[data-state="hint"] {
-  background: var(--destructive-bg);
-  border-color: color-mix(in srgb, var(--destructive) 32%, var(--border));
+  background: var(--personal-day-offen, var(--destructive-bg));
+  border-color: var(--personal-day-offen-border, color-mix(in srgb, var(--destructive) 32%, var(--border)));
 }
 .personal-day[data-state="ok"]:hover {
-  background: color-mix(in srgb, var(--success) 12%, var(--success-bg));
+  background: color-mix(in srgb, var(--success) 14%, var(--personal-day-ok, var(--success-bg)));
 }
 .personal-day[data-state="blocked"]:hover,
 .personal-day[data-state="hint"]:hover {
-  background: color-mix(in srgb, var(--destructive) 12%, var(--destructive-bg));
+  background: color-mix(in srgb, var(--destructive) 14%, var(--personal-day-offen, var(--destructive-bg)));
+}
+.personal-week-sheet {
+  display: grid;
+  grid-template-columns: var(--timeline-gutter) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  row-gap: var(--space-3);
+  min-width: 0;
+}
+.personal-week-gutter {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.personal-week-gutter svg {
+  transition: transform var(--motion-duration-fast) var(--motion-easing-standard);
+}
+.personal-week-gutter [data-state="open"] svg {
+  transform: rotate(180deg);
+}
+.personal-week-sheet > .personal-days {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.personal-week-fold {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 .personal-day[data-selected="true"] {
   background: var(--ink);
@@ -1352,69 +1399,52 @@ span.personal-issue-text {
   .personal-panel {
     animation: none;
   }
+  .personal-week-gutter svg {
+    transition: none;
+  }
 }
 
-/* Week timeline */
+/* Week timeline. Columns match the day cards above: gutter, then seven equal fields. */
 .personal-timeline {
   overflow: visible;
   min-width: 0;
 }
 .personal-timeline-sheet {
-  --timeline-gutter: 3.25rem;
-  --timeline-column: 8.5rem;
   --timeline-steps: 20;
   display: grid;
-  grid-template-columns: var(--timeline-gutter) repeat(7, minmax(var(--timeline-column), 1fr));
-  grid-template-rows: auto auto;
-  min-width: 100%;
+  grid-template-columns: var(--timeline-gutter) repeat(7, minmax(0, 1fr));
+  column-gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
 }
 .personal-timeline-axis,
 .personal-timeline-day {
-  display: grid;
-  grid-row: 1 / span 2;
-  grid-template-rows: subgrid;
   min-width: 0;
-}
-.personal-timeline-axis {
-  position: sticky;
-  left: 0;
-  z-index: 3;
-  background: var(--background);
-  border-right: var(--border-width) solid var(--border);
-}
-.personal-timeline-corner,
-.personal-timeline-dayhead {
-  border-top: var(--border-width) solid var(--border);
-  border-bottom: var(--border-width) solid var(--border);
-  background: var(--background);
-}
-.personal-timeline-dayhead {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-content: start;
-  column-gap: var(--space-2);
-  row-gap: var(--space-2);
-  padding: var(--space-2);
-  min-width: 0;
-  border-right: var(--border-width) solid var(--border);
-}
-.personal-timeline-dayhead .personal-day-weather {
-  --personal-day-weather-size: var(--space-5);
-}
-.personal-timeline-dayhead .personal-day-name,
-.personal-timeline-dayhead .personal-day-date {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .personal-timeline-plot {
   position: relative;
   height: calc(var(--timeline-steps) * 22px);
-  margin-bottom: var(--space-7);
-  border-bottom: var(--border-width) solid var(--border);
-  background: var(--background);
+  overflow: hidden;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
 }
-.personal-timeline-day .personal-timeline-plot {
-  border-right: var(--border-width) solid var(--border);
+.personal-timeline-day[data-state="ok"] .personal-timeline-plot {
+  background: var(--personal-day-ok);
+  border-color: var(--personal-day-ok-border);
+}
+.personal-timeline-day[data-state="blocked"] .personal-timeline-plot,
+.personal-timeline-day[data-state="hint"] .personal-timeline-plot {
+  background: var(--personal-day-offen);
+  border-color: var(--personal-day-offen-border);
+}
+.personal-timeline-day[data-selected="true"] .personal-timeline-plot {
+  border-color: var(--ink);
+}
+.personal-timeline-axis .personal-timeline-plot {
+  overflow: visible;
+  border-color: transparent;
+  background: transparent;
 }
 .personal-timeline-tick {
   position: absolute;
@@ -1439,14 +1469,14 @@ span.personal-issue-text {
   right: 0;
 }
 .personal-timeline-closed {
-  background: var(--muted);
+  background: color-mix(in oklch, var(--ink) 8%, transparent);
 }
 .personal-timeline-line {
   height: 0;
-  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
 }
 .personal-timeline-line[data-hour="true"] {
-  border-top-color: var(--border);
+  border-top-color: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .personal-timeline-layer {
   top: 0;
@@ -1562,7 +1592,30 @@ span.personal-issue-text {
 }
 
 @media (max-width: 767px) {
-  .personal-timeline-sheet {
+  .personal-week-block {
     --timeline-gutter: 2.75rem;
+    --week-column: 124px;
+  }
+  .personal-week-sheet {
+    overflow-x: auto;
+    grid-template-columns: var(--timeline-gutter) max-content;
+    padding-bottom: var(--space-2);
+  }
+  .personal-week-sheet > .personal-days {
+    display: grid;
+    grid-template-columns: repeat(7, var(--week-column));
+    width: calc(7 * var(--week-column) + 6 * var(--space-2));
+    overflow: visible;
+    scroll-snap-type: none;
+    padding-bottom: 0;
+  }
+  .personal-week-sheet .personal-day {
+    flex: none;
+    width: auto;
+    scroll-snap-align: none;
+  }
+  .personal-timeline-sheet {
+    grid-template-columns: var(--timeline-gutter) repeat(7, var(--week-column));
+    width: calc(var(--timeline-gutter) + 7 * var(--space-2) + 7 * var(--week-column));
   }
 }

@@ -1,42 +1,31 @@
 "use client"
 
 import { useMemo, type CSSProperties, type ReactNode } from "react"
-import { Cake, Cloud, CloudDrizzle, CloudRain, CloudSun, Flag, Luggage, School, Sun, type LucideIcon } from "lucide-react"
+import { Cake, School } from "lucide-react"
 
-import { Block } from "@/components/ui/block"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   dayTimeline,
   formatRange,
   formatShortDate,
   formatWeekdayLong,
-  formatWeekdayShort,
   timelineOffset,
   timelineSteps,
   weekAxis,
   type DayTimeline,
   type PlanDay,
+  type PlanIssue,
   type PlanWeek,
   type Shift,
   roleLabels,
   type Role,
   type TimelineBooking,
-  type WeatherSymbol,
   type WeekAxis,
 } from "@/lib/personal"
 
 import { usePersonal } from "./personal-context"
 
-const weatherIcons: Record<WeatherSymbol, LucideIcon> = {
-  sonne: Sun,
-  wolken: Cloud,
-  teilweise: CloudSun,
-  regen: CloudRain,
-  schauer: CloudDrizzle,
-}
-
 const BOOKING_LANE = 18
-const SHIFT_LANE = 40
 
 const roleLegend: { role: Role; label: string }[] = [
   { role: "leitung", label: "Leitung" },
@@ -45,107 +34,96 @@ const roleLegend: { role: Role; label: string }[] = [
   { role: "reinigungskraft", label: "Putzkraft" },
 ]
 
-export function WeekTimeline({ week, shifts }: { week: PlanWeek; shifts: readonly Shift[] }) {
-  const { state } = usePersonal()
-  const axis = useMemo(() => weekAxis(week.days, shifts), [week, shifts])
-  const columns = useMemo(
-    () => week.days.map((day) => ({ day, timeline: dayTimeline(day, shifts, state.employees, state.rules) })),
-    [week, shifts, state.employees, state.rules],
-  )
-  const bookingLanes = columns.reduce((max, column) => Math.max(max, column.timeline.bookingLanes), 0)
-  const shiftLanes = columns.reduce((max, column) => Math.max(max, column.timeline.shiftLanes), 1)
-  const columnWidth = Math.max(136, bookingLanes * BOOKING_LANE + shiftLanes * SHIFT_LANE + 8)
-
+export function RoleLegend() {
   return (
-    <Block
-      className="personal-timeline-block"
-      title="Stundenplan"
-      legend={
-        <span className="personal-legend" aria-label="Legende">
-          {roleLegend.map((item) => (
-            <span key={item.role}>
-              <span className="personal-timeline-swatch" data-role={item.role} aria-hidden="true" />
-              {item.label}
-            </span>
-          ))}
-          <span>
-            <Cake size={14} strokeWidth={1.8} aria-hidden="true" />
-            Geburtstag
-          </span>
-          <span>
-            <School size={14} strokeWidth={1.8} aria-hidden="true" />
-            Kita
-          </span>
+    <span className="personal-legend" aria-label="Legende Arbeitskräfte">
+      {roleLegend.map((item) => (
+        <span key={item.role}>
+          <span className="personal-timeline-swatch" data-role={item.role} aria-hidden="true" />
+          {item.label}
         </span>
-      }
-    >
-      <TooltipProvider delayDuration={400}>
-        <div className="personal-timeline" role="group" aria-label="Stundenplan der Woche">
-          <div
-            className="personal-timeline-sheet"
-            style={{ ["--timeline-steps" as string]: String(timelineSteps(axis)), ["--timeline-column" as string]: `${columnWidth}px` }}
-          >
-            <div className="personal-timeline-axis" aria-hidden="true">
-              <div className="personal-timeline-corner" />
-              <div className="personal-timeline-plot">
-                {axis.ticks.map((tick) =>
-                  tick.label ? (
-                    <span
-                      key={tick.minute}
-                      className="personal-timeline-tick"
-                      data-edge={tick.minute === axis.start ? "start" : tick.minute === axis.end ? "end" : undefined}
-                      style={{ top: `${timelineOffset(axis, tick.minute)}%` }}
-                    >
-                      {tick.label}
-                    </span>
-                  ) : null,
-                )}
-              </div>
-            </div>
-            {columns.map((column) => (
-              <DayColumn key={column.day.date} day={column.day} timeline={column.timeline} axis={axis} />
-            ))}
-          </div>
-        </div>
-      </TooltipProvider>
-    </Block>
+      ))}
+    </span>
   )
 }
 
-function DayColumn({ day, timeline, axis }: { day: PlanDay; timeline: DayTimeline; axis: WeekAxis }) {
-  const Weather = weatherIcons[day.weather.symbol]
+export function WeekTimeline({
+  week,
+  shifts,
+  issues,
+  selectedDate,
+}: {
+  week: PlanWeek
+  shifts: readonly Shift[]
+  issues: readonly PlanIssue[]
+  selectedDate: string
+}) {
+  const { state } = usePersonal()
+  const axis = useMemo(() => weekAxis(week.days, shifts), [week, shifts])
+  const columns = useMemo(
+    () => week.days.map((day) => ({
+      day,
+      timeline: dayTimeline(day, shifts, state.employees, state.rules),
+      tone: dayTone(issues.filter((issue) => issue.date === day.date)),
+    })),
+    [week, shifts, state.employees, state.rules, issues],
+  )
+
+  return (
+    <TooltipProvider delayDuration={400}>
+      <div className="personal-timeline" role="group" aria-label="Stundenplan der Woche">
+        <div className="personal-timeline-sheet" style={{ ["--timeline-steps" as string]: String(timelineSteps(axis)) }}>
+          <div className="personal-timeline-axis" aria-hidden="true">
+            <div className="personal-timeline-plot">
+              {axis.ticks.map((tick) =>
+                tick.label ? (
+                  <span
+                    key={tick.minute}
+                    className="personal-timeline-tick"
+                    data-edge={tick.minute === axis.start ? "start" : tick.minute === axis.end ? "end" : undefined}
+                    style={{ top: `${timelineOffset(axis, tick.minute)}%` }}
+                  >
+                    {tick.label}
+                  </span>
+                ) : null,
+              )}
+            </div>
+          </div>
+          {columns.map((column) => (
+            <DayColumn
+              key={column.day.date}
+              day={column.day}
+              timeline={column.timeline}
+              axis={axis}
+              tone={column.tone}
+              selected={column.day.date === selectedDate}
+            />
+          ))}
+        </div>
+      </div>
+    </TooltipProvider>
+  )
+}
+
+function DayColumn({
+  day,
+  timeline,
+  axis,
+  tone,
+  selected,
+}: {
+  day: PlanDay
+  timeline: DayTimeline
+  axis: WeekAxis
+  tone: "ok" | "hint" | "blocked"
+  selected: boolean
+}) {
   const birthdays = day.bookings.filter((booking) => booking.kind === "geburtstag").length
   const kita = day.bookings.filter((booking) => booking.kind === "kita").length
   const shiftTrack = timeline.bookingLanes * BOOKING_LANE + (timeline.bookingLanes > 0 ? 6 : 2)
 
   return (
-    <div className="personal-timeline-day" role="group" aria-label={dayLabel(day, birthdays, kita)}>
-      <div className="personal-timeline-dayhead" aria-hidden="true">
-        <span className="personal-day-identity">
-          <span className="personal-day-name">{formatWeekdayShort(day.date)}</span>
-          <span className="personal-day-date">{formatShortDate(day.date)}</span>
-        </span>
-        <span className="personal-day-weather">
-          <Weather strokeWidth={1.8} aria-hidden="true" />
-          <span className="personal-day-temp">{day.weather.temperature}°</span>
-        </span>
-        <span className="personal-day-bookings">
-          <span className="personal-day-booking">
-            <Cake strokeWidth={1.8} aria-hidden="true" />
-            {birthdays}
-          </span>
-          <span className="personal-day-booking">
-            <School strokeWidth={1.8} aria-hidden="true" />
-            {kita}
-          </span>
-        </span>
-        {day.ferien || day.holiday ? (
-          <span className="personal-day-marks">
-            {day.ferien ? <Luggage strokeWidth={1.8} aria-hidden="true" /> : null}
-            {day.holiday ? <Flag strokeWidth={1.8} aria-hidden="true" /> : null}
-          </span>
-        ) : null}
-      </div>
+    <div className="personal-timeline-day" data-state={tone} data-selected={selected} role="group" aria-label={dayLabel(day, birthdays, kita)}>
       <div className="personal-timeline-plot">
         {closedBands(axis, timeline.opening).map((band) => (
           <span key={`${band.top}-${band.height}`} className="personal-timeline-closed" style={{ top: `${band.top}%`, height: `${band.height}%` }} aria-hidden="true" />
@@ -223,6 +201,12 @@ function closedBands(axis: WeekAxis, opening: { start: number; end: number } | n
   if (openTop > 0) bands.push({ top: 0, height: openTop })
   if (openBottom < 100) bands.push({ top: openBottom, height: 100 - openBottom })
   return bands
+}
+
+function dayTone(issues: readonly PlanIssue[]): "ok" | "hint" | "blocked" {
+  if (issues.some((issue) => issue.severity === "blocker")) return "blocked"
+  if (issues.length > 0) return "hint"
+  return "ok"
 }
 
 function countPhrase(count: number, singular: string, plural: string): string {

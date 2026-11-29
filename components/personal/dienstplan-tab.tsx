@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import {
   Baby,
   Cake,
+  ChevronDown,
   CircleAlert,
   Cloud,
   CloudDrizzle,
@@ -20,6 +21,8 @@ import {
 } from "lucide-react"
 
 import { Block } from "@/components/ui/block"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { JellyButton } from "@/components/ui/jelly-button"
 import { ActionButton, RowAction } from "@/components/ui/row-action"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -51,7 +54,7 @@ import { usePersonal } from "./personal-context"
 import { PersonAvatar, Pill } from "./personal-ui"
 import { ProposalDialog } from "./plan-dialogs"
 import { ShiftDialog, type ShiftDraft } from "./shift-dialog"
-import { WeekTimeline } from "./week-timeline"
+import { RoleLegend, WeekTimeline } from "./week-timeline"
 
 const weatherIcons: Record<WeatherSymbol, LucideIcon> = {
   sonne: Sun,
@@ -68,6 +71,7 @@ export function DienstplanTab() {
   const day = week.days.find((item) => item.date === date) ?? week.days[0]!
   const [shiftDraft, setShiftDraft] = useState<ShiftDraft | null>(null)
   const [proposalOpen, setProposalOpen] = useState(false)
+  const [hoursOpen, setHoursOpen] = useState(false)
   const employeeName = (id: string) => state.employees.find((item) => item.id === id)?.name ?? "Unbekannt"
 
   function saveShift(shift: ShiftDraft & { employeeId: string }) {
@@ -94,24 +98,37 @@ export function DienstplanTab() {
         className="personal-week-block"
         title="Wochenübersicht"
         legend={
-          <span className="personal-legend" aria-label="Legende">
-            <span><span className="personal-legend-swatch" data-state="ok" aria-hidden="true" />In Ordnung</span>
-            <span><span className="personal-legend-swatch" data-state="offen" aria-hidden="true" />Anpassen</span>
-            <span><Luggage size={14} strokeWidth={1.8} aria-hidden="true" />Ferien</span>
-            <span><Flag size={14} strokeWidth={1.8} aria-hidden="true" />Feiertag</span>
-            <span><Cake size={14} strokeWidth={1.8} aria-hidden="true" />Geburtstag</span>
-            <span><School size={14} strokeWidth={1.8} aria-hidden="true" />Kita</span>
-          </span>
+          <div className="personal-legend-line">
+            <span className="personal-legend" aria-label="Legende Übersicht">
+              <span><span className="personal-legend-swatch" data-state="ok" aria-hidden="true" />In Ordnung</span>
+              <span><span className="personal-legend-swatch" data-state="offen" aria-hidden="true" />Anpassen</span>
+              <span><Luggage size={14} strokeWidth={1.8} aria-hidden="true" />Ferien</span>
+              <span><Flag size={14} strokeWidth={1.8} aria-hidden="true" />Feiertag</span>
+              <span><Cake size={14} strokeWidth={1.8} aria-hidden="true" />Geburtstag</span>
+              <span><School size={14} strokeWidth={1.8} aria-hidden="true" />Kita</span>
+            </span>
+            {hoursOpen ? <RoleLegend /> : null}
+          </div>
         }
       >
-        <div className="personal-days" role="group" aria-label="Tag auswählen">
-          {week.days.map((item) => (
-            <DayButton key={item.date} day={item} selected={item.date === day.date} issues={issues.filter((issue) => issue.date === item.date)} onSelect={() => setDate(item.date)} />
-          ))}
-        </div>
+        <Collapsible className="personal-week-sheet" open={hoursOpen} onOpenChange={setHoursOpen}>
+          <div className="personal-week-gutter">
+            <CollapsibleTrigger asChild>
+              <JellyButton variant="icon" aria-label="Stundenplan">
+                <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
+              </JellyButton>
+            </CollapsibleTrigger>
+          </div>
+          <div className="personal-days" role="group" aria-label="Tag auswählen">
+            {week.days.map((item) => (
+              <DayButton key={item.date} day={item} selected={item.date === day.date} issues={issues.filter((issue) => issue.date === item.date)} onSelect={() => setDate(item.date)} />
+            ))}
+          </div>
+          <CollapsibleContent className="personal-week-fold">
+            <WeekTimeline week={week} shifts={plan.shifts} issues={issues} selectedDate={day.date} />
+          </CollapsibleContent>
+        </Collapsible>
       </Block>
-
-      <WeekTimeline week={week} shifts={plan.shifts} />
 
       <DayDetail
         day={day}
