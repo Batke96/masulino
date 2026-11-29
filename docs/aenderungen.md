@@ -33,8 +33,10 @@ Arbeitsstand gegen `9c9fcec` („Merge remote-tracking branch 'origin/main' into
 ### Website-Anfragen
 
 - Migration `packages/database/migrations/0012_website_booking_requests.sql` legt `website_booking_requests` wieder an, nachdem `0011_slim.sql` die Tabelle entfernt hat. Status `angefragt` ist keine bestätigte Reservierung. `angenommen` verlangt eine Reservierung.
-- `POST /api/buchungen` nimmt eine Anfrage entgegen. `GET /api/buchungen` listet sie für die angemeldete Sitzung. `POST /api/buchungen/bearbeitet`, `/api/buchungen/ablehnen` und `/api/buchungen/annehmen` setzen den Status. Annehmen legt die Reservierung an.
-- `app/booking-requests.tsx` ruft diese Routen auf. Die Fläche ist in `app/page.tsx` nicht eingehängt.
+- Die Website spricht die öffentlichen Routen in `docs/website-api.md` an: `GET /api/public/oeffnungszeiten`, `GET /api/public/geburtstage/zeiten`, `POST /api/public/geburtstage`, `POST /api/public/kitas`, `POST /api/public/bewerbungen`. Alle brauchen `Authorization: Bearer <MASULINO_SITE_KEY>`.
+- Migration `0014_website_public_intake.sql` ergänzt Idempotenz an den Buchungsanfragen und die Tabelle `website_applications`.
+- Staff: `GET /api/buchungen` listet Anfragen. `POST /api/buchungen/bearbeitet`, `/ablehnen` und `/annehmen` setzen den Status. Annehmen legt die Reservierung an. `POST /api/buchungen` nimmt keine öffentlichen Anfragen mehr an.
+- `app/booking-requests.tsx` ruft die Staff-Routen auf. Die Fläche ist in `app/page.tsx` nicht eingehängt.
 
 ## Stand bis 9c9fcec
 

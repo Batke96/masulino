@@ -31,8 +31,8 @@ Set these on the API, not in the browser bundle:
 - `BETTER_AUTH_SECRET`
 - `BETTER_AUTH_URL`
 - `CRON_SECRET`
-- `MASULINO_SITE_KEY` (website server only; the birthday form sends it as `Authorization: Bearer`)
-- `MASULINO_PUBLIC_VENUE_SLUG` (the published venue the form books)
+- `MASULINO_SITE_KEY` (website server only; at least 16 characters. Public intake and opening-hours routes send it as `Authorization: Bearer`. Without it those routes answer `503 unavailable`. The contract is in `docs/website-api.md`.)
+- `MASULINO_PUBLIC_VENUE_SLUG` (optional published venue slug for older public helpers; intake uses the single active location)
 - `GITHUB_FEEDBACK_TOKEN` (a GitHub token with Issues: Read and write on this repository. Senden creates the issue on the server and does not open GitHub. `GH_TOKEN` or `GITHUB_TOKEN` is used when this one is unset. With no token the request is refused. Vercel only applies a new value on the next Production deploy.)
 - `GITHUB_FEEDBACK_REPO` (optional `owner/name`. Defaults to `Batke96/masulino`.)
 - `NODE_ENV=production`
@@ -97,6 +97,10 @@ One operator command. It reads the direct Neon URL from gitignored `.env.product
 MASULINO_DEMO_SEED_CONFIRM=synthetic pnpm db:demo-seed
 ```
 
+## Website intake on this deploy
+
+Apply migration `0014_website_public_intake.sql` with the direct Neon URL before the first public request. Set `MASULINO_SITE_KEY` on the Vercel runtime. The live paths are German: `GET /api/public/oeffnungszeiten`, `GET /api/public/geburtstage/zeiten`, `POST /api/public/geburtstage`, `POST /api/public/kitas`, `POST /api/public/bewerbungen`. The contract is `docs/website-api.md`. Intake needs exactly one active location. Capacity filtering for birthday windows needs Comfort/Deluxe and the floor tables. A successful POST stores an request (`angefragt` / `eingegangen`); staff acceptance still creates the reservation.
+
 ## What this hosting still is not
 
-The shell is still the Vinext prototype. Domain packages stay the source of the business rules. Mail, SMS, cards, Ready2Order, and weather stay off. The birthday form routes are on: `GET /api/public/birthdays/times` and `POST /api/public/birthdays` on the same Vercel origin. They write to Neon only after `MASULINO_SITE_KEY`, `MASULINO_PUBLIC_VENUE_SLUG`, migration `0007`, a published non-fixture venue rule, and the Comfort and Deluxe packages are in place. The contract is in the README. The build machine region in the Vercel log is separate from the function region: `fra1` is where the function runs, not necessarily where the build logs say the compiler ran.
+The shell is still the Vinext prototype. Domain packages stay the source of the business rules. Mail, SMS, cards, Ready2Order, and weather stay off. The older English birthday paths `/api/public/birthdays` are not mounted. The build machine region in the Vercel log is separate from the function region: `fra1` is where the function runs, not necessarily where the build logs say the compiler ran.

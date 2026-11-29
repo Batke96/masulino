@@ -80,7 +80,8 @@ You can then create a private repository on your chosen Git host and push it the
 | `server/` | Node composition root: Better Auth, section handlers, outbox drain |
 | `packages/` | Framework-free domain packages from the ERP handover (`contracts`, `core`, `database`, modules, indoor-play) |
 | `docs/domain-handover.md` | Portable contract for identity, authorization, tenancy and booking invariants |
-| `docs/birthday-form.md` | Previous birthday API contract, for sharing. The routes are not wired in this stand. |
+| `docs/website-api.md` | Live German website intake: opening hours, birthday windows, birthday/kita/application POST |
+| `docs/birthday-form.md` | Previous English birthday API contract; those paths are not mounted |
 | `docs/aenderungen.md` | Changes since the source snapshot and since commit `6c1386d` |
 | `app/globals.css` | Visual tokens, layouts, responsive behavior, component styling and reduced-motion support |
 | `app/layout.tsx` | German document language, page metadata and global styles |
@@ -93,9 +94,13 @@ You can then create a private repository on your chosen Git host and push it the
 | `SOURCE_SNAPSHOT.md` | Exact source commit, export changes and verification scope |
 | `docs/STARTER_README.md` | Original starter reference; this README takes precedence for local setup |
 
-## Birthday form API
+## Website API
 
-These routes are not wired in this stand. `server/src/handlers/birthdays.ts` is gone, and migration `0011_slim.sql` drops `published_venues`. The text below is the previous contract. The current delta is in `docs/aenderungen.md`.
+The live German intake for the public website is documented in `docs/website-api.md`: opening hours, free birthday windows, and POST for birthday, kita, and job applications. Staff still accept a request before it becomes a reservation.
+
+## Previous birthday form API
+
+The English paths below are not mounted. `server/src/handlers/birthdays.ts` is gone. Keep the text as the earlier contract archive. The current delta is in `docs/aenderungen.md`.
 
 The public website asks which times are free, then sends the birthday form. Masulino stores a confirmed reservation. The family pays at the venue on the day. No card data is taken.
 
