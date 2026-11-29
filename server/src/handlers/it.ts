@@ -21,7 +21,7 @@ import {
   suspendMembership,
 } from "@masulino/core";
 import { rows, withTenant } from "@masulino/database";
-import { allocate } from "@masulino/indoor-play";
+import { planSeating } from "../../../lib/booking/seating";
 import {
   addClosure,
   listCatalog,
@@ -303,7 +303,7 @@ export function handleRescheduleBooking(request: Request): Promise<Response> {
       actor,
       input: parsed.data,
       correlationId: randomUUID(),
-      allocate,
+      planFloor: planSeating,
     });
   });
 }

@@ -12,6 +12,14 @@ export type {
   WebsiteRequestDecisionResult,
   WebsiteRequestView,
 } from "./website-requests";
+export {
+  readBirthdayWindows,
+  readPublicOpeningDays,
+  storePublicApplication,
+  storePublicBirthday,
+  storePublicKita,
+} from "./website-public";
+export type { OpeningDay } from "./website-public";
 export type { BirthdayReceipt, BookingResult, DailyRow, GuestCaller, ReservationDetail } from "./booking";
 export { applyGuestPatch, rescheduleReservation, routeGuestToStaff, updateReservationContact } from "./changes";
 export { exchangeBookingLink, previewBookingLink, readGuestReservation, requireGuestSession, revokeGuestLinks } from "./access";

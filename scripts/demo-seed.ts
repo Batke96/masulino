@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
 import { birthdayPackages } from "../packages/contracts/src/reservations.ts";
-import { tableSeats } from "../lib/booking/tables.ts";
+import { floorModules } from "../lib/booking/tables.ts";
 import { fixturePackage, homeTableSeat, shiftClock, workplaceFixtures } from "../lib/demo/workplace.ts";
 import { ensureExampleParties } from "./example-parties.ts";
 import { loadProductionOperatorEnv, loadRootEnv } from "./load-env";
@@ -245,33 +245,21 @@ try {
     [tenantA],
   );
 
-  const resourceIds = new Map<number, string>();
-  const comboIds = new Map<number, string>();
-  for (const seat of tableSeats) {
+  const resourceIds = new Map<string, string>();
+  for (const module of floorModules()) {
     const resourceId = randomUUID();
-    const comboId = randomUUID();
-    resourceIds.set(seat.id, resourceId);
-    comboIds.set(seat.id, comboId);
+    resourceIds.set(module.name, resourceId);
     await client.query(
       `insert into resources (id, tenant_id, location_id, name, capacity_children) values ($1, $2, $3, $4, $5)`,
-      [resourceId, tenantA, locationA, `Tisch ${seat.id}`, seat.seats],
-    );
-    await client.query(
-      `insert into combinations (id, tenant_id, location_id, name, min_children, max_children, max_adults) values ($1, $2, $3, $4, 1, $5, 40)`,
-      [comboId, tenantA, locationA, `Tisch ${seat.id}`, seat.seats],
-    );
-    await client.query(
-      `insert into combination_resources (tenant_id, combination_id, resource_id) values ($1, $2, $3)`,
-      [tenantA, comboId, resourceId],
+      [resourceId, tenantA, locationA, module.name, module.seats],
     );
   }
   const homeSeat = homeTableSeat();
   const beispiel = workplaceFixtures[0];
   const anfrage = workplaceFixtures[1];
   if (!beispiel?.task || !anfrage) throw new Error("Workplace fixtures are missing");
-  const homeCombo = comboIds.get(homeSeat.id);
-  const homeResource = resourceIds.get(homeSeat.id);
-  if (!homeCombo || !homeResource) throw new Error("Floor table was not inserted");
+  const homeResource = resourceIds.get(`Tisch ${homeSeat.id}.1`);
+  if (!homeResource) throw new Error("Floor table was not inserted");
   const packageId = randomUUID();
   await client.query(
     `insert into packages (
@@ -328,7 +316,7 @@ try {
       locationA,
       packageId,
       ruleId,
-      homeCombo,
+      null,
       reception,
       beispiel.reference,
       beispiel.status,

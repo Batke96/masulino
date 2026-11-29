@@ -6,8 +6,6 @@ import {
   isReservationEmail,
   readStoredWebsiteBooking,
   windowStart,
-  type AllocationInput,
-  type AllocationResult,
   type WebsiteBirthday,
   type WebsiteBooking,
   type WebsiteKita,
@@ -17,11 +15,10 @@ import { pgCode, rows, withPublic, withTenant, type Tx } from "@masulino/databas
 import { sql } from "drizzle-orm";
 import { DateTime } from "luxon";
 import { createStaffBooking } from "./booking";
+import { type PlanFloor } from "./floor-seat";
 import { bumpRate } from "./context";
 import { enqueueConfirmationAndReminder } from "./delivery";
 import { parseVenueLocal } from "./time";
-
-type Allocate = (input: AllocationInput) => AllocationResult;
 
 const GROUP_CODE = "gruppenbesuch";
 const GROUP_NAME = "Kita- und Schulbesuch";
@@ -326,7 +323,7 @@ async function acceptBirthday(args: {
   locationId: string;
   requestId: string;
   booking: WebsiteBirthday;
-  allocate: Allocate;
+  planFloor: PlanFloor;
   preparationTasks: string[];
   correlationId: string;
 }): Promise<AcceptWebsiteRequestResult> {
@@ -391,7 +388,7 @@ async function acceptBirthday(args: {
       actor: args.actor,
       input: parsed.data,
       correlationId: args.correlationId,
-      allocate: args.allocate,
+      planFloor: args.planFloor,
       preparationTasks: () => args.preparationTasks,
     });
   } catch (error) {
@@ -403,7 +400,8 @@ async function acceptBirthday(args: {
   if (!result.ok) {
     const times = [...new Set(result.alternatives.map((slot) => slot.localTime))];
     const hint = times.length > 0 ? ` Mögliche Zeiten: ${times.join(", ")}.` : "";
-    return { ok: false, reason: `Kein Tisch ist für ${parsed.data.localTime} frei.${hint}` };
+    const corner = result.suggestions.length > 0 ? ` Übergang vor Ort prüfen: ${result.suggestions.join(" und ")}.` : "";
+    return { ok: false, reason: `Kein Tisch ist für ${parsed.data.localTime} frei.${hint}${corner}` };
   }
   const created = result.booking;
   const request = await withTenant(args.actor.tenantId, async (tx) => {
@@ -575,7 +573,7 @@ export async function acceptWebsiteRequest(args: {
   actor: ActorContext;
   locationId: string;
   requestId: string;
-  allocate: Allocate;
+  planFloor: PlanFloor;
   preparationTasks: string[];
   correlationId: string;
 }): Promise<AcceptWebsiteRequestResult> {

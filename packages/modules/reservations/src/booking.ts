@@ -3,30 +3,28 @@ import {
   AppError,
   adultFlatRateMinor,
   isAppError,
-  type AllocationInput,
-  type AllocationResult,
   type AlternativeSlot,
   type CreateBookingInput,
 } from "@masulino/contracts";
 import { insertAudit, requirePermission, type ActorContext } from "@masulino/core";
-import { pgCode, rows, withTenant } from "@masulino/database";
+import { pgCode, rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { issueExchangeToken } from "./access";
 import {
-  allocationInput,
   assertModuleEnabled,
   assertPublishedVenue,
   bumpRate,
   hashPayload,
+  formatMinute,
   loadBookingContext,
+  openingFor,
   readBooking,
-  suggest,
+  type Loaded,
 } from "./context";
+import { applySeating, groupTableNames, prepareSeating, seatLabel, type PlanFloor, type SeatCorner } from "./floor-seat";
 import { enqueueCancellation, enqueueConfirmationAndReminder, invalidateQueuedReminders } from "./delivery";
-import { minutesOfDay, parseVenueLocal } from "./time";
+import { parseVenueLocal } from "./time";
 import { DateTime } from "luxon";
-
-type Allocate = (input: AllocationInput) => AllocationResult;
 
 export type GuestCaller = {
   kind: "guest";
@@ -52,7 +50,7 @@ export type BookingResult =
         exchangeToken?: string;
       };
     }
-  | { ok: false; code: "conflict"; alternatives: AlternativeSlot[] };
+  | { ok: false; code: "conflict"; alternatives: AlternativeSlot[]; suggestions: SeatCorner[] };
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -69,7 +67,7 @@ export async function createStaffBooking(args: {
   actor: ActorContext;
   input: CreateBookingInput;
   correlationId: string;
-  allocate: Allocate;
+  planFloor: PlanFloor;
   preparationTasks: () => string[];
 }): Promise<BookingResult> {
   requirePermission(args.actor, "reservations.booking.create", args.input.locationId);
@@ -80,7 +78,7 @@ export async function createGuestBooking(args: {
   caller: GuestCaller;
   input: CreateBookingInput;
   correlationId: string;
-  allocate: Allocate;
+  planFloor: PlanFloor;
   preparationTasks: () => string[];
   createLimit?: number;
 }): Promise<BookingResult> {
@@ -93,7 +91,7 @@ export async function createGuestBooking(args: {
     caller: args.caller,
     input: args.input,
     correlationId: args.correlationId,
-    allocate: args.allocate,
+    planFloor: args.planFloor,
     preparationTasks: args.preparationTasks,
     guestCreateLimit: args.createLimit ?? 10,
   });
@@ -103,7 +101,7 @@ async function createReservation(args: {
   caller: BookingCaller;
   input: CreateBookingInput;
   correlationId: string;
-  allocate: Allocate;
+  planFloor: PlanFloor;
   preparationTasks: () => string[];
   guestCreateLimit?: number;
 }): Promise<BookingResult> {
@@ -144,26 +142,37 @@ async function createReservation(args: {
       if (end.toISODate() !== start.toISODate()) {
         throw new AppError("validation", "cross_midnight");
       }
-      const startMinute = minutesOfDay(start);
-      const endMinute = minutesOfDay(end);
-      let combinationId: string | null = null;
-      let resourceIds: string[] = [];
-      let occupancyStart: Date | null = null;
-      let occupancyEnd: Date | null = null;
       const status = args.input.mode === "request" ? "requested" : "confirmed";
+      const id = randomUUID();
+      let seated: Awaited<ReturnType<typeof prepareSeating>> | null = null;
       if (args.input.mode === "confirm") {
-        const decision = args.allocate(allocationInput(loaded, args.input, startMinute, endMinute, start, end));
-        if (!decision.ok) {
+        const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
+        const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
+        seated = await prepareSeating({
+          tx,
+          locationId: args.input.locationId,
+          serviceDate: args.input.localDate,
+          timeZone: loaded.rule.timezone,
+          now: new Date(),
+          plan: args.planFloor,
+          focus: {
+            id,
+            children: args.input.childrenCount,
+            start: instant(occupancyStart),
+            end: instant(occupancyEnd),
+            modules: [],
+            revise: false,
+          },
+          anchorStart: occupancyStart.toJSDate(),
+          anchorEnd: occupancyEnd.toJSDate(),
+        });
+        if (!seated.ok) {
           throw new AppError("conflict", "unavailable", {
-            alternatives: suggest(loaded, args.input, args.allocate, startMinute),
+            alternatives: await openAlternatives(tx, args, loaded, id),
+            suggestions: seated.suggestions,
           });
         }
-        combinationId = decision.choice.combinationId;
-        resourceIds = decision.choice.resourceIds;
-        occupancyStart = decision.choice.occupancyStart;
-        occupancyEnd = decision.choice.occupancyEnd;
       }
-      const id = randomUUID();
       const reference = `MS-${randomBytes(5).toString("hex").toUpperCase()}`;
       const flatUnit = args.input.adultFlatRate ? adultFlatRateMinor : 0;
       const flatTotal = flatUnit * args.input.adultCount;
@@ -186,17 +195,17 @@ async function createReservation(args: {
           ${end.toJSDate().toISOString()}::timestamptz, ${args.input.localDate}::date,
           ${args.input.childrenCount}, ${args.input.adultCount}, ${loaded.pkg.id}, ${loaded.pkg.name},
           ${loaded.pkg.priceMinor}, ${loaded.pkg.currency}, ${loaded.rule.id}, ${loaded.rule.version},
-          ${combinationId}, ${args.input.sourceChannel}, ${args.input.notes}, 1, ${principalId}
+          ${null}, ${args.input.sourceChannel}, ${args.input.notes}, 1, ${principalId}
         )
       `);
-      for (const resourceId of resourceIds) {
-        await tx.execute(sql`
-          insert into allocations (tenant_id, location_id, reservation_id, resource_id, occupancy)
-          values (
-            ${tenantId}, ${args.input.locationId}, ${id}, ${resourceId},
-            tstzrange(${occupancyStart!.toISOString()}::timestamptz, ${occupancyEnd!.toISOString()}::timestamptz, '[)')
-          )
-        `);
+      if (seated?.ok) {
+        await applySeating({
+          tx,
+          tenantId,
+          locationId: args.input.locationId,
+          prepared: seated.prepared,
+          occupancy: seated.prepared.occupancy,
+        });
       }
       if (status === "confirmed") {
         for (const title of args.preparationTasks()) {
@@ -266,16 +275,20 @@ async function createReservation(args: {
     });
   } catch (error) {
     if (isAppError(error) && error.code === "conflict") {
-      const details = error.details as { alternatives?: AlternativeSlot[] } | undefined;
-      return { ok: false, code: "conflict", alternatives: details?.alternatives ?? [] };
+      const details = error.details as { alternatives?: AlternativeSlot[]; suggestions?: SeatCorner[] } | undefined;
+      return {
+        ok: false,
+        code: "conflict",
+        alternatives: details?.alternatives ?? [],
+        suggestions: details?.suggestions ?? [],
+      };
     }
     if (pgCode(error) === "23P01") {
       const alternatives = await withTenant(tenantId, async (tx) => {
         const loaded = await loadBookingContext(tx, args.input.locationId, args.input.packageId, args.input.localDate);
-        const start = parseVenueLocal(args.input.localDate, args.input.localTime, loaded.rule.timezone);
-        return suggest(loaded, args.input, args.allocate, minutesOfDay(start));
+        return openAlternatives(tx, args, loaded, randomUUID());
       });
-      return { ok: false, code: "conflict", alternatives };
+      return { ok: false, code: "conflict", alternatives, suggestions: [] };
     }
     throw error;
   }
@@ -349,6 +362,7 @@ export async function cancelReservation(args: {
   reservationId: string;
   expectedVersion: number;
   correlationId: string;
+  planFloor: PlanFloor;
 }): Promise<{ id: string; status: string; version: number }> {
   return withTenant(args.actor.tenantId, async (tx) => {
     const found = await rows<{
@@ -357,11 +371,23 @@ export async function cancelReservation(args: {
       status: string;
       version: number;
       reference: string;
+      local_date: string;
+      starts_at: Date;
+      ends_at: Date;
+      timezone: string;
+      occ_start: Date | null;
+      occ_end: Date | null;
     }>(
       tx,
       sql`
-        select id, location_id, status, version, reference
-        from reservations where id = ${args.reservationId}
+        select r.id, r.location_id, r.status, r.version, r.reference,
+               r.local_date::text as local_date, r.starts_at, r.ends_at, l.timezone,
+               min(lower(a.occupancy)) as occ_start, max(upper(a.occupancy)) as occ_end
+        from reservations r
+        join locations l on l.id = r.location_id
+        left join allocations a on a.reservation_id = r.id
+        where r.id = ${args.reservationId}
+        group by r.id, l.timezone
       `,
     );
     const current = found[0];
@@ -374,6 +400,23 @@ export async function cancelReservation(args: {
     if (current.status !== "confirmed" && current.status !== "requested") {
       throw new AppError("conflict", "invalid_transition");
     }
+    const seated =
+      current.status === "confirmed"
+        ? await prepareSeating({
+            tx,
+            locationId: current.location_id,
+            serviceDate: current.local_date,
+            timeZone: current.timezone,
+            now: new Date(),
+            plan: args.planFloor,
+            omitId: current.id,
+            anchorStart: new Date(current.occ_start ?? current.starts_at),
+            anchorEnd: new Date(current.occ_end ?? current.ends_at),
+          })
+        : null;
+    if (seated && !seated.ok) {
+      throw new AppError("conflict", "unavailable", { suggestions: seated.suggestions });
+    }
     const updated = await rows<{ id: string; version: number }>(
       tx,
       sql`
@@ -384,7 +427,17 @@ export async function cancelReservation(args: {
       `,
     );
     if (!updated[0]) throw new AppError("stale", "stale_version");
-    await tx.execute(sql`delete from allocations where reservation_id = ${current.id}`);
+    if (seated?.ok) {
+      await applySeating({
+        tx,
+        tenantId: args.actor.tenantId,
+        locationId: current.location_id,
+        prepared: seated.prepared,
+        occupancy: seated.prepared.occupancy,
+      });
+    } else {
+      await tx.execute(sql`delete from allocations where reservation_id = ${current.id}`);
+    }
     await invalidateQueuedReminders(tx, current.id);
     if (current.status === "confirmed") {
       await enqueueCancellation(tx, {
@@ -495,7 +548,7 @@ export async function dailyView(args: {
       packageName: row.package_name_snapshot,
       priceMinor: row.price_minor_snapshot,
       currency: row.currency_snapshot.trim(),
-      tables: tables.filter((table) => table.reservation_id === row.id).map((table) => table.name),
+      tables: groupTableNames(tables.filter((table) => table.reservation_id === row.id).map((table) => table.name)),
       tasks: tasks
         .filter((task) => task.reservation_id === row.id)
         .map((task) => ({ title: task.title, status: task.status })),
@@ -578,7 +631,7 @@ export async function readReservation(args: {
       packageName: row.package_name_snapshot,
       priceMinor: row.price_minor_snapshot,
       currency: row.currency_snapshot.trim(),
-      tables: tables.map((table) => table.name),
+      tables: groupTableNames(tables.map((table) => table.name)),
       tasks,
       version: row.version,
       localDate: row.local_date,
@@ -649,4 +702,54 @@ export async function listStaffReservations(args: {
       packageName: row.package_name_snapshot,
     }));
   });
+}
+
+function instant(value: DateTime): string {
+  return value.toUTC().toISO() ?? value.toJSDate().toISOString();
+}
+
+async function openAlternatives(
+  tx: Tx,
+  args: { planFloor: PlanFloor; input: CreateBookingInput },
+  loaded: Loaded,
+  previewId: string,
+): Promise<AlternativeSlot[]> {
+  const opening = openingFor(loaded, args.input.localDate);
+  if (!opening || loaded.closed) return [];
+  const duration = loaded.pkg.durationMinutes;
+  const alternatives: AlternativeSlot[] = [];
+  let checked = 0;
+  for (let minute = opening.startMinute; minute + duration <= opening.endMinute; minute += loaded.rule.slotMinutes) {
+    const localTime = formatMinute(minute);
+    if (localTime === args.input.localTime) continue;
+    checked += 1;
+    if (checked > 20) break;
+    const start = parseVenueLocal(args.input.localDate, localTime, loaded.rule.timezone);
+    const end = start.plus({ minutes: duration });
+    const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
+    const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
+    const prepared = await prepareSeating({
+      tx,
+      locationId: args.input.locationId,
+      serviceDate: args.input.localDate,
+      timeZone: loaded.rule.timezone,
+      now: new Date(),
+      plan: args.planFloor,
+      focus: {
+        id: previewId,
+        children: args.input.childrenCount,
+        start: instant(occupancyStart),
+        end: instant(occupancyEnd),
+        modules: [],
+        revise: false,
+      },
+      anchorStart: occupancyStart.toJSDate(),
+      anchorEnd: occupancyEnd.toJSDate(),
+    });
+    if (!prepared.ok) continue;
+    const modules = prepared.prepared.plan.assignments.find((row) => row.id === previewId)?.modules ?? [];
+    alternatives.push({ localTime, combinationName: seatLabel(modules) });
+    if (alternatives.length >= 5) break;
+  }
+  return alternatives;
 }

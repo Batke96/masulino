@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { parseWebsiteBooking } from "./website-bookings";
+import { parseWebsiteApplication } from "./website-applications";
+import { parseWebsiteBirthday, parseWebsiteBooking, parseWebsiteKita } from "./website-bookings";
+import { birthdayPreviewTotal, kitaPreviewTotal } from "./website-pricing";
 
 const birthday = {
   buchung: "geburtstag",
@@ -48,10 +50,38 @@ const kita = {
   website: "",
 };
 
+const application = {
+  kind: "bewerbung",
+  name: "Lea Beispiel",
+  telefon: "015100000000",
+  email: "lea@example.com",
+  alter: "17",
+  stelle: "Service, Kasse & Spielbereich",
+  beschaeftigung: "Minijob",
+  tage: ["Freitag", "Samstag"],
+  uhrzeiten: "nachmittags",
+  stunden: "6–10 Stunden",
+  start: "Ab sofort",
+  startdatum: "",
+  erfahrung: ["Kasse / Verkauf"],
+  nachricht: "",
+  datenschutz: "on",
+  website: "",
+};
+
 describe("website booking intake", () => {
   it("accepts the birthday and kita examples", () => {
     expect(parseWebsiteBooking(birthday, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
     expect(parseWebsiteBooking(kita, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
+    expect(birthdayPreviewTotal({
+      paket: "deluxe",
+      kinder: 8,
+      erwachsene: 4,
+      erwachsenenZusatz: true,
+      datum: "2026-11-07",
+      kleinkinder: 0,
+    })).toBe(21760);
+    expect(kitaPreviewTotal(20, 0)).toBe(19800);
   });
 
   it("rejects a past date, a Saturday kita visit, a hyphen, and other booking kinds", () => {
@@ -62,9 +92,39 @@ describe("website booking intake", () => {
   });
 
   it("accepts only the window the date offers", () => {
-    expect(parseWebsiteBooking({ ...birthday, datum: "2026-11-10", zeitfenster: "14:30\u201319:00 Uhr" }, "2026-11-07").ok).toBe(true);
+    const weekdayCampaign = birthdayPreviewTotal({
+      paket: "deluxe",
+      kinder: 8,
+      erwachsene: 4,
+      erwachsenenZusatz: true,
+      datum: "2026-11-10",
+      kleinkinder: 0,
+    });
+    expect(
+      parseWebsiteBooking(
+        { ...birthday, datum: "2026-11-10", zeitfenster: "14:30\u201319:00 Uhr", summeVorschau: weekdayCampaign },
+        "2026-11-07",
+      ).ok,
+    ).toBe(true);
     expect(parseWebsiteBooking({ ...birthday, zeitfenster: "14:30\u201319:00 Uhr" }, "2026-11-07").ok).toBe(false);
-    expect(parseWebsiteBooking({ ...birthday, datum: "2026-12-24", zeitfenster: "12:00\u201317:00 Uhr" }, "2026-11-07").ok).toBe(true);
+    expect(
+      parseWebsiteBooking(
+        {
+          ...birthday,
+          datum: "2026-12-24",
+          zeitfenster: "12:00\u201317:00 Uhr",
+          summeVorschau: birthdayPreviewTotal({
+            paket: "deluxe",
+            kinder: 8,
+            erwachsene: 4,
+            erwachsenenZusatz: true,
+            datum: "2026-12-24",
+            kleinkinder: 0,
+          }),
+        },
+        "2026-11-07",
+      ).ok,
+    ).toBe(true);
     expect(parseWebsiteBooking({ ...birthday, datum: "2026-12-24", zeitfenster: "14:30\u201319:00 Uhr" }, "2026-11-07").ok).toBe(false);
     expect(parseWebsiteBooking({ ...birthday, quelle: "Flyer" }, "2026-11-07").ok).toBe(true);
     expect(parseWebsiteBooking({ ...birthday, quelle: "Flyer / Plakat" }, "2026-11-07").ok).toBe(false);
@@ -84,12 +144,25 @@ describe("website booking intake", () => {
     });
   });
 
-  it("rejects the wrong types and a missing honeypot field", () => {
+  it("accepts optional fields and a numeric age, and rejects a wrong preview sum", () => {
+    const { kleinkinder: _k, nachricht: _n, quelle: _q, ...withoutOptional } = birthday;
+    expect(parseWebsiteBirthday(withoutOptional, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
+    expect(parseWebsiteBirthday({ ...birthday, kind_alter: 7 }, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
+    expect(parseWebsiteBirthday({ ...birthday, kinder: 2 }, "2026-11-07").ok).toBe(false);
+    expect(parseWebsiteBirthday({ ...birthday, summeVorschau: 1000 }, "2026-11-07").ok).toBe(false);
+    expect(parseWebsiteBirthday({ ...birthday, kinder: "8" }, "2026-11-07").ok).toBe(false);
+    expect(parseWebsiteBirthday({ ...birthday, summeVorschau: 21760.5 }, "2026-11-07").ok).toBe(false);
+    expect(parseWebsiteBirthday({ ...birthday, extra: true }, "2026-11-07").ok).toBe(false);
     const { website: _website, ...withoutWebsite } = birthday;
-    expect(parseWebsiteBooking(withoutWebsite, "2026-11-07").ok).toBe(false);
-    expect(parseWebsiteBooking({ ...birthday, kinder: "8" }, "2026-11-07").ok).toBe(false);
-    expect(parseWebsiteBooking({ ...birthday, kind_alter: 7 }, "2026-11-07").ok).toBe(false);
-    expect(parseWebsiteBooking({ ...birthday, summeVorschau: 21760.5 }, "2026-11-07").ok).toBe(false);
-    expect(parseWebsiteBooking({ ...birthday, extra: true }, "2026-11-07").ok).toBe(false);
+    expect(parseWebsiteBirthday(withoutWebsite, "2026-11-07").ok).toBe(false);
+  });
+
+  it("parses kita and applications on their own routes", () => {
+    expect(parseWebsiteKita(kita, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
+    expect(parseWebsiteApplication(application)).toMatchObject({ ok: true, kind: "application" });
+    expect(parseWebsiteApplication({ ...application, website: "bot" })).toEqual({ ok: true, kind: "honeypot" });
+    expect(parseWebsiteApplication({ ...application, start: "Zu einem späteren Zeitpunkt", startdatum: "" }).ok).toBe(
+      false,
+    );
   });
 });

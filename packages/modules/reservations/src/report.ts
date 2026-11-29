@@ -3,6 +3,7 @@ import { requirePermission, type ActorContext } from "@masulino/core";
 import { rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { DateTime } from "luxon";
+import { groupTableNames } from "./floor-seat";
 
 export const bookedValueStatuses = ["confirmed", "completed"] as const;
 
@@ -223,7 +224,7 @@ export async function readReservationSpan(args: {
       party: isBirthdayPackage(row.package_name_snapshot ?? ""),
       childrenCount: row.children_count,
       adultCount: row.adult_count,
-      tables: tables.filter((table) => table.reservation_id === row.id).map((table) => table.name),
+      tables: groupTableNames(tables.filter((table) => table.reservation_id === row.id).map((table) => table.name)),
       bookedValueMinor: row.booked_value_minor,
       currency: (row.currency_snapshot ?? "EUR").trim() || "EUR",
     }));

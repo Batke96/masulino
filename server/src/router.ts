@@ -29,7 +29,14 @@ import {
 } from "./handlers/sections";
 import { handleFeedback } from "./handlers/feedback";
 import { handlePosReport, handlePosSync } from "./handlers/pos";
-import { handleListWebsiteRequests, handleWebsiteDecision, handleWebsiteIntake } from "./handlers/buchungen";
+import { handleListWebsiteRequests, handleWebsiteDecision } from "./handlers/buchungen";
+import {
+  handlePublicApplicationIntake,
+  handlePublicBirthdayIntake,
+  handlePublicBirthdayTimes,
+  handlePublicKitaIntake,
+  handlePublicOpeningHours,
+} from "./handlers/public-website";
 import { handleReservationSpan } from "./handlers/reservation-span";
 import { handleComposedOutbox } from "./outbox";
 import { bearerMatches } from "./security";
@@ -100,8 +107,24 @@ export async function route(request: Request): Promise<Response> {
     return handlePackages(request);
   }
 
-  if (pathname === "/api/buchungen" && request.method === "POST") {
-    return handleWebsiteIntake(request);
+  if (pathname === "/api/public/oeffnungszeiten" && request.method === "GET") {
+    return handlePublicOpeningHours(request);
+  }
+
+  if (pathname === "/api/public/geburtstage/zeiten" && request.method === "GET") {
+    return handlePublicBirthdayTimes(request);
+  }
+
+  if (pathname === "/api/public/geburtstage" && request.method === "POST") {
+    return handlePublicBirthdayIntake(request);
+  }
+
+  if (pathname === "/api/public/kitas" && request.method === "POST") {
+    return handlePublicKitaIntake(request);
+  }
+
+  if (pathname === "/api/public/bewerbungen" && request.method === "POST") {
+    return handlePublicApplicationIntake(request);
   }
 
   if (pathname === "/api/buchungen" && request.method === "GET") {

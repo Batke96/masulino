@@ -1,0 +1,168 @@
+import {
+  isAppError,
+  parseWebsiteApplication,
+  parseWebsiteBirthday,
+  parseWebsiteKita,
+} from "@masulino/contracts";
+import {
+  readBirthdayWindows,
+  readPublicOpeningDays,
+  storePublicApplication,
+  storePublicBirthday,
+  storePublicKita,
+} from "@masulino/reservations";
+import { planSeating } from "../../../lib/booking/seating";
+import { env } from "../env";
+import { json } from "../errors";
+import { bearerMatches } from "../security";
+
+function berlinToday(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function requireSiteKey(request: Request): Response | null {
+  const key = env().MASULINO_SITE_KEY;
+  if (!key) return json({ error: "unavailable" }, 503);
+  if (!bearerMatches(request.headers.get("authorization"), key)) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  return null;
+}
+
+function idempotencyKey(request: Request): string | null {
+  const raw = request.headers.get("idempotency-key")?.trim() ?? "";
+  if (!raw) return null;
+  if (raw.length < 8 || raw.length > 80) return null;
+  return raw;
+}
+
+function declined(): Response {
+  return json({ ok: false }, 400);
+}
+
+function unavailable(error: unknown): Response {
+  if (isAppError(error) && error.code === "not_found") return json({ error: "unavailable" }, 503);
+  if (isAppError(error) && error.code === "rate_limited") return json({ error: "rate_limited" }, 429);
+  if (isAppError(error) && error.code === "idempotency_mismatch") {
+    return json({ error: "idempotency_mismatch" }, 400);
+  }
+  if (isAppError(error) && error.code === "validation") return declined();
+  throw error;
+}
+
+export async function handlePublicOpeningHours(request: Request): Promise<Response> {
+  const auth = requireSiteKey(request);
+  if (auth) return auth;
+  const url = new URL(request.url);
+  const from = url.searchParams.get("von") ?? "";
+  const to = url.searchParams.get("bis") ?? "";
+  try {
+    const days = await readPublicOpeningDays({ from, to });
+    return json({ days });
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function handlePublicBirthdayTimes(request: Request): Promise<Response> {
+  const auth = requireSiteKey(request);
+  if (auth) return auth;
+  const url = new URL(request.url);
+  const datum = url.searchParams.get("datum") ?? "";
+  const kinder = Number(url.searchParams.get("kinder"));
+  const paket = url.searchParams.get("paket");
+  if (paket !== "comfort" && paket !== "deluxe") return declined();
+  try {
+    const result = await readBirthdayWindows({
+      datum,
+      kinder,
+      paket,
+      today: berlinToday(),
+      planFloor: planSeating,
+    });
+    return json(result);
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function handlePublicBirthdayIntake(request: Request): Promise<Response> {
+  const auth = requireSiteKey(request);
+  if (auth) return auth;
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return declined();
+  }
+  const parsed = parseWebsiteBirthday(payload, berlinToday());
+  if (!parsed.ok) return declined();
+  if (parsed.kind === "honeypot") return json({ ok: true, status: "angefragt", replayed: false });
+  try {
+    const result = await storePublicBirthday({
+      booking: parsed.booking,
+      idempotencyKey: idempotencyKey(request),
+      planFloor: planSeating,
+    });
+    if (!result.ok) {
+      return json({ ok: false, error: "conflict", times: result.times }, 409);
+    }
+    return json({ ok: true, status: result.status, replayed: result.replayed });
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function handlePublicKitaIntake(request: Request): Promise<Response> {
+  const auth = requireSiteKey(request);
+  if (auth) return auth;
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return declined();
+  }
+  const parsed = parseWebsiteKita(payload, berlinToday());
+  if (!parsed.ok) return declined();
+  if (parsed.kind === "honeypot") return json({ ok: true, status: "angefragt", replayed: false });
+  try {
+    const result = await storePublicKita({
+      booking: parsed.booking,
+      idempotencyKey: idempotencyKey(request),
+    });
+    if (!result.ok) {
+      return json({ ok: false, error: "conflict", times: result.times }, 409);
+    }
+    return json({ ok: true, status: result.status, replayed: result.replayed });
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function handlePublicApplicationIntake(request: Request): Promise<Response> {
+  const auth = requireSiteKey(request);
+  if (auth) return auth;
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return declined();
+  }
+  const parsed = parseWebsiteApplication(payload);
+  if (!parsed.ok) return declined();
+  if (parsed.kind === "honeypot") return json({ ok: true, status: "eingegangen", replayed: false });
+  try {
+    const result = await storePublicApplication({
+      application: parsed.application,
+      idempotencyKey: idempotencyKey(request),
+    });
+    return json({ ok: true, status: result.status, replayed: result.replayed });
+  } catch (error) {
+    return unavailable(error);
+  }
+}

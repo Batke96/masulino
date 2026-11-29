@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { tableSeats } from "../lib/booking/tables.ts";
+import { floorModules } from "../lib/booking/tables.ts";
 import { loadRootEnv } from "./load-env";
 
 loadRootEnv();
@@ -17,13 +17,14 @@ await client.query("begin");
 const locations = await client.query<{ tenant_id: string; location_id: string }>(
   `select distinct tenant_id, id as location_id from locations where name = 'Äppelallee (Biebrich)' and status = 'active'`,
 );
-const names = tableSeats.map((seat) => `Tisch ${seat.id}`);
+const modules = floorModules();
+const names = modules.map((module) => module.name);
 
 for (const location of locations.rows) {
   const resourceIds = new Map<string, string>();
   const comboIds = new Map<string, string>();
-  for (const seat of tableSeats) {
-    const name = `Tisch ${seat.id}`;
+  for (const module of modules) {
+    const name = module.name;
     const existing = await client.query<{ id: string }>(
       `select id from resources where tenant_id = $1 and location_id = $2 and name = $3 order by created_at limit 1`,
       [location.tenant_id, location.location_id, name],
@@ -32,12 +33,12 @@ for (const location of locations.rows) {
     if (existing.rows[0]) {
       await client.query(
         `update resources set capacity_children = $2, status = 'active' where id = $1`,
-        [resourceId, seat.seats],
+        [resourceId, module.seats],
       );
     } else {
       await client.query(
         `insert into resources (id, tenant_id, location_id, name, capacity_children) values ($1, $2, $3, $4, $5)`,
-        [resourceId, location.tenant_id, location.location_id, name, seat.seats],
+        [resourceId, location.tenant_id, location.location_id, name, module.seats],
       );
     }
     resourceIds.set(name, resourceId);
@@ -50,12 +51,12 @@ for (const location of locations.rows) {
     if (combo.rows[0]) {
       await client.query(
         `update combinations set min_children = 1, max_children = $2, max_adults = 40, status = 'active' where id = $1`,
-        [comboId, seat.seats],
+        [comboId, module.seats],
       );
     } else {
       await client.query(
         `insert into combinations (id, tenant_id, location_id, name, min_children, max_children, max_adults) values ($1, $2, $3, $4, 1, $5, 40)`,
-        [comboId, location.tenant_id, location.location_id, name, seat.seats],
+        [comboId, location.tenant_id, location.location_id, name, module.seats],
       );
     }
     comboIds.set(name, comboId);
@@ -70,6 +71,36 @@ for (const location of locations.rows) {
     `update combinations set status = 'inactive' where tenant_id = $1 and location_id = $2 and not (name = any($3::text[]))`,
     [location.tenant_id, location.location_id, names],
   );
+  await client.query(
+    `update resources set status = 'inactive'
+     where tenant_id = $1 and location_id = $2 and name ~ '^Tisch [0-9]+$'`,
+    [location.tenant_id, location.location_id],
+  );
+  const stale = await client.query<{ reservation_id: string; name: string; children_count: number }>(
+    `select a.reservation_id, r.name, res.children_count
+     from allocations a
+     join resources r on r.id = a.resource_id
+     join reservations res on res.id = a.reservation_id
+     where r.tenant_id = $1 and r.location_id = $2 and r.name ~ '^Tisch [0-9]+$'`,
+    [location.tenant_id, location.location_id],
+  );
+  for (const row of stale.rows) {
+    const target = await client.query<{ id: string; name: string }>(
+      `select id, name from resources
+       where tenant_id = $1 and location_id = $2 and status = 'active' and name ~ $3
+       order by case when capacity_children >= $4 then capacity_children else 1000 end,
+                capacity_children desc, name
+       limit 1`,
+      [location.tenant_id, location.location_id, `^${row.name}\\.[0-9]+$`, row.children_count],
+    );
+    const chosen = target.rows[0];
+    if (!chosen) throw new Error(`No module replaces ${row.name}`);
+    await client.query(
+      `update allocations set resource_id = $2 where reservation_id = $1`,
+      [row.reservation_id, chosen.id],
+    );
+    console.log(`Moved ${row.reservation_id} from ${row.name} to ${chosen.name}`);
+  }
 
   const oversized = await client.query<{
     reservation_id: string;
@@ -104,7 +135,8 @@ for (const location of locations.rows) {
     const chosen = target.rows[0];
     const comboId = chosen ? comboIds.get(chosen.name) : undefined;
     if (!chosen || !comboId) {
-      throw new Error(`No free table fits reservation ${row.reservation_id}`);
+      console.log(`Left ${row.reservation_id} on its module; no single module holds ${row.children_count}`);
+      continue;
     }
     await client.query(`update allocations set resource_id = $2 where reservation_id = $1`, [row.reservation_id, chosen.id]);
     await client.query(`update reservations set combination_id = $2 where id = $1`, [row.reservation_id, comboId]);

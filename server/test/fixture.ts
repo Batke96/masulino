@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { floorModules } from "../../lib/booking/tables";
 import pg from "pg";
 import type { ActorContext } from "@masulino/core";
 
@@ -70,8 +71,6 @@ export async function seed(): Promise<Fixture> {
   const locationA = randomUUID();
   const principalA = randomUUID();
   const packageId = randomUUID();
-  const resourceA = randomUUID();
-  const resourceB = randomUUID();
   const combo = randomUUID();
   const ruleId = randomUUID();
   await client.query(`insert into tenants (id, slug, name) values ($1, 'a', 'A'), ($2, 'b', 'B')`, [
@@ -86,19 +85,16 @@ export async function seed(): Promise<Fixture> {
     `insert into principals (id, issuer, subject, email, display_name) values ($1, 'urn:masulino:better-auth', 'subject-a', 'a@example.test', 'A')`,
     [principalA],
   );
-  await client.query(
-    `insert into resources (id, tenant_id, location_id, name, capacity_children) values
-      ($1, $2, $3, 'Tisch 1', 8), ($4, $2, $3, 'Tisch 2', 8)`,
-    [resourceA, tenantA, locationA, resourceB],
-  );
+  for (const module of floorModules()) {
+    await client.query(
+      `insert into resources (id, tenant_id, location_id, name, capacity_children) values ($1, $2, $3, $4, $5)`,
+      [randomUUID(), tenantA, locationA, module.name, module.seats],
+    );
+  }
   await client.query(
     `insert into combinations (id, tenant_id, location_id, name, min_children, max_children, max_adults)
      values ($1, $2, $3, 'Nur Tisch 1', 1, 8, 20)`,
     [combo, tenantA, locationA],
-  );
-  await client.query(
-    `insert into combination_resources (tenant_id, combination_id, resource_id) values ($1, $2, $3)`,
-    [tenantA, combo, resourceA],
   );
   await client.query(
     `insert into packages (id, tenant_id, location_id, name, duration_minutes, price_minor, currency, min_children, max_children, fixture)

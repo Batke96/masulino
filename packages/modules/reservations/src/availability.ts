@@ -1,10 +1,10 @@
-import { AppError, type AllocationInput, type AllocationResult } from "@masulino/contracts";
+import { randomUUID } from "node:crypto";
+import { AppError } from "@masulino/contracts";
 import { rows, withPublic, withTenant } from "@masulino/database";
 import { sql } from "drizzle-orm";
-import { allocationInput, assertModuleEnabled, bumpRate, formatMinute, loadBookingContext, openingFor } from "./context";
+import { assertModuleEnabled, bumpRate, formatMinute, loadBookingContext, openingFor } from "./context";
+import { prepareSeating, type PlanFloor } from "./floor-seat";
 import { parseVenueLocal } from "./time";
-
-type Allocate = (input: AllocationInput) => AllocationResult;
 
 export type PublishedVenue = {
   tenantId: string;
@@ -72,7 +72,7 @@ export async function publicAvailability(args: {
   childrenCount: number;
   adultCount: number;
   packageId: string;
-  allocate: Allocate;
+  planFloor: PlanFloor;
 }): Promise<{ closed: boolean; slots: AvailabilitySlot[] }> {
   const venue = await resolvePublishedVenue(args.slug);
   if (!venue) throw new AppError("not_found", "venue");
@@ -84,6 +84,7 @@ export async function publicAvailability(args: {
     if (!opening || loaded.closed) return { closed: true, slots: [] };
     const duration = loaded.pkg.durationMinutes;
     const slots: AvailabilitySlot[] = [];
+    const previewId = randomUUID();
     let checked = 0;
     for (let minute = opening.startMinute; minute + duration <= opening.endMinute; minute += loaded.rule.slotMinutes) {
       checked += 1;
@@ -91,17 +92,27 @@ export async function publicAvailability(args: {
       const localTime = formatMinute(minute);
       const start = parseVenueLocal(args.localDate, localTime, loaded.rule.timezone);
       const end = start.plus({ minutes: duration });
-      const decision = args.allocate(
-        allocationInput(
-          loaded,
-          { childrenCount: args.childrenCount, adultCount: args.adultCount, localDate: args.localDate },
-          minute,
-          minute + duration,
-          start,
-          end,
-        ),
-      );
-      slots.push({ localTime, available: decision.ok });
+      const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
+      const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
+      const prepared = await prepareSeating({
+        tx,
+        locationId: venue.locationId,
+        serviceDate: args.localDate,
+        timeZone: loaded.rule.timezone,
+        now: new Date(),
+        plan: args.planFloor,
+        focus: {
+          id: previewId,
+          children: args.childrenCount,
+          start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
+          end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
+          modules: [],
+          revise: false,
+        },
+        anchorStart: occupancyStart.toJSDate(),
+        anchorEnd: occupancyEnd.toJSDate(),
+      });
+      slots.push({ localTime, available: prepared.ok });
     }
     return { closed: false, slots };
   });
@@ -137,7 +148,7 @@ export async function birthdayTimes(args: {
   childrenCount: number;
   adultCount: number;
   packageCodes: readonly string[];
-  allocate: Allocate;
+  planFloor: PlanFloor;
 }): Promise<{ closed: boolean; times: string[] }> {
   const venue = await resolvePublishedVenue(args.slug);
   if (!venue) throw new AppError("not_found", "venue");
@@ -172,7 +183,7 @@ export async function birthdayTimes(args: {
       childrenCount: args.childrenCount,
       adultCount: args.adultCount,
       packageId: pkg.id,
-      allocate: args.allocate,
+      planFloor: args.planFloor,
     });
     if (result.closed) return { closed: true, times: [] };
     lists.push(result.slots.filter((slot) => slot.available).map((slot) => slot.localTime));

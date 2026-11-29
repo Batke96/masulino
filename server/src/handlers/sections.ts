@@ -8,7 +8,8 @@ import {
   createBookingSchema,
   isAppError,
 } from "@masulino/contracts";
-import { allocate, defaultPreparationTasks } from "@masulino/indoor-play";
+import { defaultPreparationTasks } from "@masulino/indoor-play";
+import { planSeating } from "../../../lib/booking/seating";
 import {
   cancelReservation,
   createStaffBooking,
@@ -273,7 +274,7 @@ export async function handleCreateBooking(request: Request): Promise<Response> {
       actor: resolved.actor,
       input: parsed.data,
       correlationId: randomUUID(),
-      allocate,
+      planFloor: planSeating,
       preparationTasks: defaultPreparationTasks,
     });
     if (!result.ok) {
@@ -283,6 +284,7 @@ export async function handleCreateBooking(request: Request): Promise<Response> {
           alternatives: result.alternatives.map(
             (slot) => `${slot.localTime} · ${slot.combinationName}`,
           ),
+          suggestions: result.suggestions,
         },
         409,
       );
@@ -317,6 +319,7 @@ export async function handleCancelBooking(request: Request): Promise<Response> {
       reservationId: parsed.data.reservationId,
       expectedVersion: parsed.data.expectedVersion,
       correlationId: randomUUID(),
+      planFloor: planSeating,
     });
     return json({ source: "live", ok: true });
   } catch (error) {

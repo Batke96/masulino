@@ -1,20 +1,25 @@
-import { AppError, type AllocationInput, type AllocationResult, type RescheduleBookingInput } from "@masulino/contracts";
+import { AppError, type RescheduleBookingInput } from "@masulino/contracts";
 import { insertAudit, requirePermission, type ActorContext } from "@masulino/core";
 import { pgCode, rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { requireGuestSession } from "./access";
-import { allocationInput, loadBookingContext } from "./context";
+import { loadBookingContext } from "./context";
 import { replaceReminder } from "./delivery";
+import { applySeating, prepareSeating, type PlanFloor, type SeatModule } from "./floor-seat";
 import { classifyGuestPatch } from "./guest-policy";
-import { minutesOfDay, parseVenueLocal } from "./time";
+import { parseVenueLocal } from "./time";
 
-type Allocate = (input: AllocationInput) => AllocationResult;
+const moduleName = /^Tisch (\d+)\.(\d+)$/;
+
+function instant(value: { toUTC: () => { toISO: () => string | null }; toJSDate: () => Date }): string {
+  return value.toUTC().toISO() ?? value.toJSDate().toISOString();
+}
 
 export async function rescheduleReservation(args: {
   actor: ActorContext;
   input: RescheduleBookingInput;
   correlationId: string;
-  allocate: Allocate;
+  planFloor: PlanFloor;
 }): Promise<{ id: string; version: number; localDate: string; localTime: string }> {
   try {
     return await withTenant(args.actor.tenantId, async (tx) => {
@@ -28,11 +33,13 @@ export async function rescheduleReservation(args: {
         children_count: number;
         adult_count: number;
         local_date: string;
+        starts_at: Date;
+        ends_at: Date;
       }>(
         tx,
         sql`
           select id, location_id, status, version, reference, package_id, children_count, adult_count,
-                 local_date::text as local_date
+                 local_date::text as local_date, starts_at, ends_at
           from reservations
           where id = ${args.input.reservationId}
           for update
@@ -54,17 +61,66 @@ export async function rescheduleReservation(args: {
       const start = parseVenueLocal(args.input.localDate, args.input.localTime, loaded.rule.timezone);
       const end = start.plus({ minutes: loaded.pkg.durationMinutes });
       if (end.toISODate() !== start.toISODate()) throw new AppError("validation", "cross_midnight");
-      const decision = args.allocate(
-        allocationInput(
-          loaded,
-          { childrenCount: children, adultCount: adults, localDate: args.input.localDate },
-          minutesOfDay(start),
-          minutesOfDay(end),
-          start,
-          end,
-        ),
+      const held = await rows<{ name: string; occ_start: Date; occ_end: Date }>(
+        tx,
+        sql`
+          select res.name, lower(a.occupancy) as occ_start, upper(a.occupancy) as occ_end
+          from allocations a
+          join resources res on res.id = a.resource_id
+          where a.reservation_id = ${current.id}
+        `,
       );
-      if (!decision.ok) throw new AppError("conflict", "unavailable");
+      const modules: SeatModule[] = [];
+      for (const row of held) {
+        const match = moduleName.exec(row.name);
+        if (!match) continue;
+        modules.push({ table: Number(match[1]), module: Number(match[2]) });
+      }
+      const oldStart = held[0] ? new Date(held[0].occ_start) : new Date(current.starts_at);
+      const oldEnd = held[0] ? new Date(held[0].occ_end) : new Date(current.ends_at);
+      if (current.local_date !== args.input.localDate) {
+        const previous = await prepareSeating({
+          tx,
+          locationId: current.location_id,
+          serviceDate: current.local_date,
+          timeZone: loaded.rule.timezone,
+          now: new Date(),
+          plan: args.planFloor,
+          omitId: current.id,
+          anchorStart: oldStart,
+          anchorEnd: oldEnd,
+        });
+        if (!previous.ok) throw new AppError("conflict", "unavailable", { suggestions: previous.suggestions });
+        await applySeating({
+          tx,
+          tenantId: args.actor.tenantId,
+          locationId: current.location_id,
+          prepared: previous.prepared,
+          occupancy: previous.prepared.occupancy,
+        });
+      }
+      const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
+      const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
+      const sameDay = current.local_date === args.input.localDate;
+      const seated = await prepareSeating({
+        tx,
+        locationId: current.location_id,
+        serviceDate: args.input.localDate,
+        timeZone: loaded.rule.timezone,
+        now: new Date(),
+        plan: args.planFloor,
+        focus: {
+          id: current.id,
+          children,
+          start: instant(occupancyStart),
+          end: instant(occupancyEnd),
+          modules,
+          revise: modules.length > 0,
+        },
+        anchorStart: sameDay && oldStart < occupancyStart.toJSDate() ? oldStart : occupancyStart.toJSDate(),
+        anchorEnd: sameDay && oldEnd > occupancyEnd.toJSDate() ? oldEnd : occupancyEnd.toJSDate(),
+      });
+      if (!seated.ok) throw new AppError("conflict", "unavailable", { suggestions: seated.suggestions });
       const updated = await rows<{ version: number }>(
         tx,
         sql`
@@ -74,7 +130,7 @@ export async function rescheduleReservation(args: {
               local_date = ${args.input.localDate}::date,
               children_count = ${children},
               adult_count = ${adults},
-              combination_id = ${decision.choice.combinationId},
+              combination_id = null,
               version = version + 1,
               updated_at = now()
           where id = ${current.id} and version = ${args.input.expectedVersion}
@@ -83,20 +139,13 @@ export async function rescheduleReservation(args: {
       );
       const next = updated[0];
       if (!next) throw new AppError("stale", "stale_version");
-      await tx.execute(sql`delete from allocations where reservation_id = ${current.id}`);
-      for (const resourceId of decision.choice.resourceIds) {
-        await tx.execute(sql`
-          insert into allocations (tenant_id, location_id, reservation_id, resource_id, occupancy)
-          values (
-            ${args.actor.tenantId}, ${current.location_id}, ${current.id}, ${resourceId},
-            tstzrange(
-              ${decision.choice.occupancyStart.toISOString()}::timestamptz,
-              ${decision.choice.occupancyEnd.toISOString()}::timestamptz,
-              '[)'
-            )
-          )
-        `);
-      }
+      await applySeating({
+        tx,
+        tenantId: args.actor.tenantId,
+        locationId: current.location_id,
+        prepared: seated.prepared,
+        occupancy: seated.prepared.occupancy,
+      });
       await replaceReminder(tx, {
         tenantId: args.actor.tenantId,
         locationId: current.location_id,

@@ -1,7 +1,7 @@
 import { birthdayPackages } from "@masulino/contracts";
 import { rows, withTenant } from "@masulino/database";
 import { sql } from "drizzle-orm";
-import { tableSeats } from "../../lib/booking/tables";
+import { floorModules, tableGroupLabel, tableRef } from "../../lib/booking/tables";
 import { startsWithin, windowsFor } from "../../lib/booking/slots";
 import { fixturePackage, homeTableSeat, shiftClock, workplaceFixtures } from "../../lib/demo/workplace";
 import { exampleBookings } from "../../lib/tagesmappe/folder";
@@ -91,7 +91,7 @@ export async function ensureMockParties(scope: {
         row &&
         row.day === day &&
         row.email.endsWith("@example.test") &&
-        row.table_name === booking.tables[0]
+        tableGroupLabel(row.table_name ?? "") === booking.tables[0]
       );
     });
     const fixturesReady = workplaceFixtures.every((booking) => {
@@ -99,15 +99,25 @@ export async function ensureMockParties(scope: {
       if (!row) return false;
       if (!row.email.endsWith("@example.test")) return true;
       const table = booking.seated ? homeName : null;
-      return row.day === day && row.status === booking.status && row.table_name === table;
+      const seated = row.table_name ? tableGroupLabel(row.table_name) : null;
+      return row.day === day && row.status === booking.status && seated === table;
     });
     if (partiesReady && fixturesReady) return;
 
     const tables = new Map<string, { resourceId: string; combinationId: string }>();
-    for (const seat of tableSeats) {
-      const name = `Tisch ${seat.id}`;
-      tables.set(name, await ensureTable(tx, scope, name, seat.seats));
+    for (const module of floorModules()) {
+      tables.set(module.name, await ensureTable(tx, scope, module.name, module.seats));
     }
+    const modulesFor = (label: string) => {
+      const ref = tableRef(label);
+      if (!ref) return [];
+      return floorModules().flatMap((module) => {
+        if (module.table !== ref.table) return [];
+        if (ref.module !== null && module.module !== ref.module) return [];
+        const stored = tables.get(module.name);
+        return stored ? [stored] : [];
+      });
+    };
 
     const packages = new Map<string, { id: string; name: string; priceMinor: number; currency: string }>();
     for (const pkg of birthdayPackages) {
@@ -120,10 +130,10 @@ export async function ensureMockParties(scope: {
     if (!partiesReady) {
     for (const booking of exampleBookings) {
       const contact = contacts[booking.reference];
-      const table = tables.get(booking.tables[0] ?? "");
+      const seated = modulesFor(booking.tables[0] ?? "");
       const code = /deluxe/i.test(booking.packageName) ? "deluxe" : "comfort";
       const pkg = packages.get(code);
-      if (!contact || !table || !pkg) throw new Error(`Incomplete mock party ${booking.reference}.`);
+      if (!contact || seated.length === 0 || !pkg) throw new Error(`Incomplete mock party ${booking.reference}.`);
       const window = windowsFor(day, "birthday").find((item) => startsWithin(booking.time, item));
       const end = window?.end ?? "19:00";
       await upsertParty(tx, scope, {
@@ -144,15 +154,15 @@ export async function ensureMockParties(scope: {
         currency: pkg.currency,
         ruleId: rule.id,
         ruleVersion: rule.version,
-        combinationId: table.combinationId,
-        resourceId: table.resourceId,
+        combinationId: null,
+        resourceIds: seated.map((module) => module.resourceId),
       });
     }
     }
 
     if (!fixturesReady) {
-      const table = tables.get(homeName);
-      if (!table) throw new Error(`Incomplete mock party ${homeName}.`);
+      const seated = modulesFor(homeName);
+      if (seated.length === 0) throw new Error(`Incomplete mock party ${homeName}.`);
       for (const booking of workplaceFixtures) {
         if (booking.seated) {
           const before = shiftClock(booking.start, -30);
@@ -163,7 +173,7 @@ export async function ensureMockParties(scope: {
               select a.id
               from allocations a
               where a.tenant_id = ${scope.tenantId}
-                and a.resource_id = ${table.resourceId}
+                and a.resource_id in (${sql.join(seated.map((module) => sql`${module.resourceId}`), sql`, `)})
                 and a.occupancy && tstzrange(
                   (${day}::date + ${before}::time) at time zone 'Europe/Berlin',
                   (${day}::date + ${after}::time) at time zone 'Europe/Berlin',
@@ -198,8 +208,8 @@ export async function ensureMockParties(scope: {
           currency: sample.currency,
           ruleId: rule.id,
           ruleVersion: rule.version,
-          combinationId: booking.seated ? table.combinationId : null,
-          resourceId: booking.seated ? table.resourceId : null,
+          combinationId: null,
+          resourceIds: booking.seated ? seated.map((module) => module.resourceId) : [],
           status: booking.status,
           source: booking.source,
           notes: "",
@@ -391,7 +401,7 @@ async function upsertParty(
     ruleId: string;
     ruleVersion: number;
     combinationId?: string | null;
-    resourceId?: string | null;
+    resourceIds?: string[];
     status?: "confirmed" | "requested";
     source?: "staff_phone" | "staff_walk_in";
     notes?: string | null;
@@ -464,11 +474,11 @@ async function upsertParty(
   await tx.execute(sql`
     delete from allocations where tenant_id = ${scope.tenantId} and reservation_id = ${reservationId}
   `);
-  if (party.resourceId) {
+  for (const resourceId of party.resourceIds ?? []) {
     await tx.execute(sql`
       insert into allocations (tenant_id, location_id, reservation_id, resource_id, occupancy)
       values (
-        ${scope.tenantId}, ${scope.locationId}, ${reservationId}, ${party.resourceId},
+        ${scope.tenantId}, ${scope.locationId}, ${reservationId}, ${resourceId},
         tstzrange(
           (${party.day}::date + ${party.before}::time) at time zone 'Europe/Berlin',
           (${party.day}::date + ${party.after}::time) at time zone 'Europe/Berlin',

@@ -1,55 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { parseWebsiteBooking, websiteRequestDecisionSchema } from "@masulino/contracts";
-import { allocate, defaultPreparationTasks } from "@masulino/indoor-play";
+import { websiteRequestDecisionSchema } from "@masulino/contracts";
+import { defaultPreparationTasks } from "@masulino/indoor-play";
+import { planSeating } from "../../../lib/booking/seating";
 import {
   acceptWebsiteRequest,
   listWebsiteRequests,
   rejectWebsiteRequest,
-  resolveIntakeLocation,
   reviewWebsiteRequest,
-  storeWebsiteRequest,
 } from "@masulino/reservations";
 import { errorResponse, json } from "../errors";
 import { resolveDefaultScope } from "../session";
-
-function berlinToday(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Berlin",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-function declined(): Response {
-  return json({ ok: false }, 400);
-}
-
-export async function handleWebsiteIntake(request: Request): Promise<Response> {
-  let payload: unknown;
-  try {
-    payload = await request.json();
-  } catch {
-    return declined();
-  }
-
-  const parsed = parseWebsiteBooking(payload, berlinToday());
-  if (!parsed.ok) return declined();
-  if (parsed.kind === "honeypot") return json({ ok: true });
-
-  try {
-    const location = await resolveIntakeLocation();
-    if (!location) return json({ ok: false }, 503);
-    await storeWebsiteRequest({
-      tenantId: location.tenantId,
-      locationId: location.locationId,
-      booking: parsed.booking,
-    });
-    return json({ ok: true });
-  } catch {
-    return declined();
-  }
-}
 
 export async function handleListWebsiteRequests(request: Request): Promise<Response> {
   try {
@@ -92,7 +52,7 @@ export async function handleWebsiteDecision(
     }
     const result = await acceptWebsiteRequest({
       ...shared,
-      allocate,
+      planFloor: planSeating,
       preparationTasks: defaultPreparationTasks(),
       correlationId: randomUUID(),
     });

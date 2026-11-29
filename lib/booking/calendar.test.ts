@@ -80,11 +80,13 @@ describe("venue windows", () => {
 });
 
 describe("table names", () => {
-  it("reads T1 to T16 and leaves other names unmatched", () => {
+  it("reads T1 to T14, including a module suffix", () => {
     expect(tableIndex("T5")).toBe(5);
     expect(tableIndex("Tisch 12")).toBe(12);
     expect(tableIndex("tisch12")).toBe(12);
+    expect(tableIndex("Tisch 4.2")).toBe(4);
     expect(tableIndex("Dschungelraum")).toBeNull();
+    expect(tableIndex("Tisch 15")).toBeNull();
     expect(tableIndex("Tisch 17")).toBeNull();
   });
 
@@ -116,9 +118,10 @@ describe("table occupancy", () => {
     const tisch1 = heatmap.rows.find((row) => row.label === "Tisch 1");
     expect(heatmap.columns).toEqual(["Mi 11.", "Do 12."]);
     expect(tisch8?.people).toEqual([12, 4]);
-    expect(tisch8?.values[0]).toBeCloseTo(12 / 9);
+    expect(tisch8?.seats).toBe(12);
+    expect(tisch8?.values[0]).toBe(1);
     expect(tisch1?.people).toEqual([6, 0]);
-    expect(tisch1?.values[0]).toBe(1);
+    expect(tisch1?.values[0]).toBeCloseTo(6 / 10);
     const seats = tableSeats.reduce((sum, seat) => sum + seat.seats, 0);
     expect(heatmap.house.seats).toBe(seats);
     expect(heatmap.house.people).toEqual([18, 4]);

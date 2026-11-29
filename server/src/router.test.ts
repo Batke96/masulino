@@ -1,7 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { handleApiRequest } from "./api-entry";
 
+const siteKey = "local-dev-site-key-16";
+
 describe("api entry", () => {
+  const previousKey = process.env.MASULINO_SITE_KEY;
+
+  afterEach(() => {
+    if (previousKey === undefined) delete process.env.MASULINO_SITE_KEY;
+    else process.env.MASULINO_SITE_KEY = previousKey;
+  });
+
   it("answers health without opening the database", async () => {
     const response = await handleApiRequest(new Request("http://staff.test/api/health"));
     expect(response.status).toBe(200);
@@ -15,11 +24,28 @@ describe("api entry", () => {
     expect(response.status).toBe(404);
   });
 
-  it("accepts a website honeypot with the marker the site looks for", async () => {
+  it("refuses a public birthday call without the site key", async () => {
+    delete process.env.MASULINO_SITE_KEY;
     const response = await handleApiRequest(
-      new Request("http://staff.test/api/buchungen", {
+      new Request("http://staff.test/api/public/geburtstage", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        body: JSON.stringify({ buchung: "geburtstag", website: "bot" }),
+      }),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "unavailable" });
+  });
+
+  it("accepts a website honeypot on the birthday route", async () => {
+    process.env.MASULINO_SITE_KEY = siteKey;
+    const response = await handleApiRequest(
+      new Request("http://staff.test/api/public/geburtstage", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${siteKey}`,
+        },
         body: JSON.stringify({ buchung: "geburtstag", website: "bot" }),
       }),
     );
@@ -28,10 +54,14 @@ describe("api entry", () => {
   });
 
   it("refuses a birthday request whose window is not offered that day", async () => {
+    process.env.MASULINO_SITE_KEY = siteKey;
     const response = await handleApiRequest(
-      new Request("http://staff.test/api/buchungen", {
+      new Request("http://staff.test/api/public/geburtstage", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${siteKey}`,
+        },
         body: JSON.stringify({
           buchung: "geburtstag",
           datum: "2026-11-24",
@@ -64,4 +94,14 @@ describe("api entry", () => {
     expect(body).not.toContain('"ok":true');
   });
 
+  it("refuses a wrong bearer on the opening-hours route", async () => {
+    process.env.MASULINO_SITE_KEY = siteKey;
+    const response = await handleApiRequest(
+      new Request("http://staff.test/api/public/oeffnungszeiten?von=2026-11-14&bis=2026-11-14", {
+        headers: { authorization: "Bearer wrong-key-at-least-16" },
+      }),
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+  });
 });
