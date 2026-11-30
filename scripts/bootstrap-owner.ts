@@ -1,8 +1,9 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import pg from "pg";
-import { loadRootEnv } from "./load-env";
+import { loadProductionOperatorEnv, loadRootEnv } from "./load-env";
 
 loadRootEnv();
+loadProductionOperatorEnv();
 
 const expected = process.env.BOOTSTRAP_TOKEN;
 const provided = process.env.BOOTSTRAP_TOKEN_CONFIRM;
