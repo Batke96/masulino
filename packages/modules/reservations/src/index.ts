@@ -26,8 +26,14 @@ export { exchangeBookingLink, previewBookingLink, readGuestReservation, requireG
 export type { GuestReservationView } from "./access";
 export { birthdayPackage, birthdayTimes, publicAvailability, publicPackages, resolvePublishedVenue } from "./availability";
 export type { AvailabilitySlot, PublishedVenue } from "./availability";
-export { handleOutboxJob, listDeliveries, retryDelivery } from "./delivery";
-export type { DeliveryRow } from "./delivery";
+export {
+  formatGermanDate,
+  formatReservationMail,
+  handleOutboxJob,
+  listDeliveries,
+  retryDelivery,
+} from "./delivery";
+export type { DeliveryRow, ReservationMailPayload } from "./delivery";
 export { generatePreparationSheet, readPreparationSheet } from "./print";
 export type { PreparationSheet, PrintLine } from "./print";
 export { assertCanUsePublishedRule } from "./rules";

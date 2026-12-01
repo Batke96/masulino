@@ -134,7 +134,7 @@ A save is limited to 30 requests per minute for the whole website key. Time look
 
 ## What is stored
 
-The row is a normal reservation. Staff see it under Geburtstage. Stored with it: child name and age, both contact names, email, phone, message, referral, package code, party size, and the price snapshot including the adult flat rate. Nothing is written to payments. A confirmation email is not sent; the outbox keeps a local preview until a mailbox is chosen.
+The row is a normal reservation. Staff see it under Geburtstage. Stored with it: child name and age, both contact names, email, phone, message, referral, package code, party size, and the price snapshot including the adult flat rate. Nothing is written to payments. Confirming the booking enqueues confirmation and reminder jobs; `/api/cron/outbox` sends them over SMTP when `SMTP_*` is set.
 
 ## Production
 

@@ -11,7 +11,7 @@ Die Website ruft diese Routen nur vom PHP-Webserver auf. Der Browser erhält den
 
 `MASULINO_SITE_KEY` steht nur auf dem ERP und auf dem Website-Server. Ohne Schlüssel antwortet das ERP mit `503` und `{"error":"unavailable"}`. Ein falscher Schlüssel antwortet mit `401` und `{"error":"unauthorized"}`.
 
-Eine Anfrage ist keine bestätigte Reservierung. Personal nimmt sie unter den Staff-Routen `/api/buchungen/...` an. Die Bestätigungsmail an den Gast ist noch nicht angeschlossen.
+Eine Anfrage ist keine bestätigte Reservierung. Personal nimmt sie unter den Staff-Routen `/api/buchungen/...` an. Beim Annehmen entstehen Outbox-Jobs; der Cron `/api/cron/outbox` verschickt die Bestätigung (und später die Erinnerung) per SMTP, sobald `SMTP_*` auf dem Runtime gesetzt ist.
 
 ## Öffnungszeiten
 
@@ -59,7 +59,7 @@ Idempotency-Key: <UUID>
 
 Der Schlüssel im Header ist optional, aber empfohlen. Derselbe Wert bei einem erneuten Absenden derselben Anfrage. Ohne Header gilt ein gleicher JSON-Körper innerhalb von fünf Minuten als Wiederholung.
 
-Körper: deutsches JSON mit `buchung: "geburtstag"`. `kleinkinder`, `nachricht` und `quelle` dürfen fehlen. `kind_alter` darf Zahl oder Ziffernstring sein. `kinder` 3–60. `summeVorschau` muss der Preisformel in `packages/contracts/src/website-pricing.ts` entsprechen. `website` muss `""` sein; ein gefülltes Feld ist der Honeypot.
+Körper: deutsches JSON mit `buchung: "geburtstag"`. `kleinkinder`, `nachricht` und `quelle` dürfen fehlen. `kind_alter` darf Zahl oder Ziffernstring sein. `kinder` 3–60. `summeVorschau` ist die Website-Preisvorschau in Cent (Pflicht, ganzzahlig ≥ 0); sie darf von der Referenzformel in `packages/contracts/src/website-pricing.ts` abweichen. Keine Zahlung. `website` muss `""` sein; ein gefülltes Feld ist der Honeypot.
 
 Erfolg:
 

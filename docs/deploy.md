@@ -33,6 +33,7 @@ Set these on the API, not in the browser bundle:
 - `CRON_SECRET`
 - `MASULINO_SITE_KEY` (website server only; at least 16 characters. Public intake and opening-hours routes send it as `Authorization: Bearer`. Without it those routes answer `503 unavailable`. The contract is in `docs/website-api.md`.)
 - `MASULINO_PUBLIC_VENUE_SLUG` (optional published venue slug for older public helpers; intake uses the single active location)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (and optional `SMTP_FROM_NAME`, `SMTP_SECURE=1` for port 465). Used by the outbox cron to send booking confirmation mail.)
 - `GITHUB_FEEDBACK_TOKEN` (a GitHub token with Issues: Read and write on this repository. Senden creates the issue on the server and does not open GitHub. `GH_TOKEN` or `GITHUB_TOKEN` is used when this one is unset. With no token the request is refused. Vercel only applies a new value on the next Production deploy.)
 - `GITHUB_FEEDBACK_REPO` (optional `owner/name`. Defaults to `Batke96/masulino`.)
 - `NODE_ENV=production`
@@ -45,12 +46,22 @@ The UI build does not need a database URL. Signed-in requests call `/api` on the
 
 `BETTER_AUTH_URL` has to be the origin staff open in the browser, including the `https://` scheme. Preview hostnames are accepted as extra trusted origins from `VERCEL_URL`. They do not replace `BETTER_AUTH_URL`.
 
-Add a Vercel cron for `GET /api/cron/outbox` once the project plan allows the schedule you want. Vercel sends `Authorization: Bearer $CRON_SECRET`. The handler is safe to run twice. It writes local delivery previews. It does not send email, SMS, or push.
+Add a Vercel cron for `GET /api/cron/outbox` (also declared in `vercel.json`). Vercel sends `Authorization: Bearer $CRON_SECRET`. The handler drains `outbox_jobs` and sends booking confirmation mail over SMTP when `SMTP_*` is set. Without SMTP the job fails and retries.
+
+## Confirmed venue rule
+
+Recorded decisions live in `docs/business-decisions.md`. After migration and one active location, publish them onto Neon (direct migrate URL, never on the Vercel runtime):
+
+```sh
+VENUE_RULE_CONFIRM=1 pnpm db:publish-venue-rule
+```
+
+That writes a published `venue_rules` row with buffers 0, adult seating `required`, the cancellation policy, `fixture = false`, and `business_decisions_confirmed = true`. IT → Stammdaten does not flip that flag.
 
 ## What stays off until you decide
 
-- Venue hours, prices, deposits, cancellation wording, and guest-edit deadlines. Production refuses to confirm a booking on a fixture rule. Record the decisions in `docs/business-decisions.md` before publishing a rule.
-- A mailbox, SMS gateway, push provider, card processor, and Ready2Order. Campaign send and booking reminders stay previews. Booked value is not cash received.
+- Campaign pause windows, weather campaigns, loyalty rates, and working-time law copy remain unapproved where marked in `docs/business-decisions.md`.
+- SMS, push, card processor, and Ready2Order stay off. Booked value is not cash received.
 - A weather provider. The signed-in workplace does not show the sample forecast.
 - A second factor, until you set `MASULINO_REQUIRE_MFA=1`. There is no phishing-resistant key and no helpdesk reset.
 
