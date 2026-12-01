@@ -33,47 +33,26 @@ const invoice: ReadyInvoice = {
 };
 
 describe("ready2order till sync", () => {
-  it("starts on the open ready2order day once the csv gap is covered", () => {
+  it("continues from the last ready2order day when Neon already has lines", () => {
     expect(syncWindow({
       today: "2026-11-25",
-      firstReady: "2026-11-12",
       lastReady: "2026-11-20",
-      lastCsv: "2026-11-11",
     })).toEqual({
       from: "2026-11-20",
       to: "2026-11-25",
     });
   });
 
-  it("goes back to the day after the csv when the first api day leaves a gap", () => {
-    expect(syncWindow({
-      today: "2026-11-25",
-      firstReady: "2026-11-22",
-      lastReady: "2026-11-25",
-      lastCsv: "2026-11-11",
-    })).toEqual({
-      from: "2026-11-12",
-      to: "2026-11-25",
-    });
-  });
-
-  it("starts the day after the last csv day", () => {
-    expect(syncWindow({ today: "2026-11-25", firstReady: null, lastReady: null, lastCsv: "2026-11-11" })).toEqual({
-      from: "2026-11-12",
+  it("starts at the history floor when the till has no ready2order lines", () => {
+    expect(syncWindow({ today: "2026-11-25", lastReady: null })).toEqual({
+      from: "2015-01-01",
       to: "2026-11-25",
     });
     expect(shiftIsoDate("2026-11-30", 1)).toBe("2026-12-01");
   });
 
-  it("starts on 12 November when the till is empty", () => {
-    expect(syncWindow({ today: "2026-11-25", firstReady: null, lastReady: null, lastCsv: null })).toEqual({
-      from: "2026-11-12",
-      to: "2026-11-25",
-    });
-  });
-
   it("does not ask for a day after today", () => {
-    expect(syncWindow({ today: "2026-11-10", firstReady: null, lastReady: null, lastCsv: "2026-11-11" }).from).toBe("2026-11-10");
+    expect(syncWindow({ today: "2014-12-01", lastReady: null }).from).toBe("2014-12-01");
   });
 
   it("keeps a known article category and skips training and cancelled bills", () => {

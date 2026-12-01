@@ -60,6 +60,7 @@ Arbeitsstand gegen `6c1386d`.
 - Schema `packages/database/migrations/0010_pos.sql`, Modul `packages/modules/pos`.
 - Import einer CSV mit `pnpm db:import-pos -- "/pfad/kassenpositionen.csv"`.
 - Jahr, Monat und Wochentag werden aus dem Geschäftstag abgeleitet und nicht gespeichert.
+- Ready2Order-Nachladen: ohne vorhandene `ready2order`-Zeilen ab `2015-01-01` bis heute; danach immer ab dem letzten Ready2Order-Geschäftstag. Der frühere Schnitt `2026-11-12` und die CSV-Lückenlogik entfallen.
 
 ### Standort und Zuschnitt
 

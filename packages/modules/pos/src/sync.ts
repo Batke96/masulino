@@ -5,7 +5,8 @@ import { sql } from "drizzle-orm";
 import { classifyProduct } from "./classify";
 
 export const ready2orderSite = "Äppelallee (Biebrich)";
-export const ready2orderStart = "2026-11-12";
+/** Earliest day asked from Ready2Order when Neon has no ready2order lines yet. */
+export const ready2orderStart = "2015-01-01";
 
 const pageSize = 100;
 const userAgent = "ready2order/r2o-api-client-php (github.com/ready2order/r2o-api-client-php)";
@@ -90,13 +91,9 @@ export function todayInTimeZone(timeZone: string, now = new Date()): string {
 
 export function syncWindow(input: {
   today: string;
-  firstReady: string | null;
   lastReady: string | null;
-  lastCsv: string | null;
 }): { from: string; to: string } {
-  const floor = input.lastCsv ? shiftIsoDate(input.lastCsv, 1) : ready2orderStart;
-  const covered = input.firstReady !== null && input.firstReady <= floor;
-  const from = covered && input.lastReady ? input.lastReady : floor;
+  const from = input.lastReady ?? ready2orderStart;
   return { from: from > input.today ? input.today : from, to: input.today };
 }
 
@@ -284,20 +281,12 @@ export async function syncReady2order(input: {
     const site = sites[0];
     if (!site) throw new AppError("not_found", "location");
     requirePermission(input.actor, "reporting.booked_value.read", site.id);
-    const ready = await rows<{ first_date: string | null; last_date: string | null }>(
-      tx,
-      sql`
-        select min(business_date)::text as first_date, max(business_date)::text as last_date
-        from pos.lines
-        where location_id = ${site.id}::uuid and source = 'ready2order'
-      `,
-    );
-    const csv = await rows<{ last_date: string | null }>(
+    const ready = await rows<{ last_date: string | null }>(
       tx,
       sql`
         select max(business_date)::text as last_date
         from pos.lines
-        where location_id = ${site.id}::uuid and source = 'csv'
+        where location_id = ${site.id}::uuid and source = 'ready2order'
       `,
     );
     const today = todayInTimeZone(site.timezone || "Europe/Berlin", input.now);
@@ -305,9 +294,7 @@ export async function syncReady2order(input: {
       siteId: site.id,
       window: syncWindow({
         today,
-        firstReady: ready[0]?.first_date ?? null,
         lastReady: ready[0]?.last_date ?? null,
-        lastCsv: csv[0]?.last_date ?? null,
       }),
     };
   });
