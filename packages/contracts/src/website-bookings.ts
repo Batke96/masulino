@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { birthdaySlotLabels, birthdayTimeWindows, kitaTimeWindow } from "./schedule";
-import { birthdayPreviewTotal, kitaPreviewTotal } from "./website-pricing";
 
 export { birthdayTimeWindows, kitaTimeWindow };
 
@@ -76,40 +75,23 @@ export const websiteBirthdaySchema = z
     if (value.erwachsenenZusatz && (value.paket !== "deluxe" || value.erwachsene < 1)) {
       ctx.addIssue({ code: "custom", message: "erwachsenenZusatz", path: ["erwachsenenZusatz"] });
     }
-    const expected = birthdayPreviewTotal({
-      paket: value.paket,
-      kinder: value.kinder,
-      erwachsene: value.erwachsene,
-      erwachsenenZusatz: value.erwachsenenZusatz,
-      datum: value.datum,
-      kleinkinder: value.kleinkinder,
-    });
-    if (value.summeVorschau !== expected) {
-      ctx.addIssue({ code: "custom", message: "summeVorschau", path: ["summeVorschau"] });
-    }
   });
 
-export const websiteKitaSchema = z
-  .strictObject({
-    buchung: z.literal("kita"),
-    wunschtermin: calendarDate,
-    zeitfenster: z.literal(kitaTimeWindow),
-    kinder: z.number().int().min(1).max(500),
-    paedagogen: z.number().int().min(0).max(500).optional().default(0),
-    begleitpersonen: z.number().int().min(0).max(500).optional().default(0),
-    summeVorschau: previewCents,
-    einrichtung: z.string().min(1).max(160),
-    art: z.enum(kitaKinds),
-    ansprechpartner: personName,
-    quelle: z.enum(kitaSources).optional().default(""),
-    ...shared,
-  })
-  .superRefine((value, ctx) => {
-    const expected = kitaPreviewTotal(value.kinder, value.begleitpersonen);
-    if (value.summeVorschau !== expected) {
-      ctx.addIssue({ code: "custom", message: "summeVorschau", path: ["summeVorschau"] });
-    }
-  });
+export const websiteKitaSchema = z.strictObject({
+  buchung: z.literal("kita"),
+  wunschtermin: calendarDate,
+  zeitfenster: z.literal(kitaTimeWindow),
+  kinder: z.number().int().min(1).max(500),
+  paedagogen: z.number().int().min(0).max(500).optional().default(0),
+  begleitpersonen: z.number().int().min(0).max(500).optional().default(0),
+  /** Advisory website preview in euro cents; may differ from the reference formula. */
+  summeVorschau: previewCents,
+  einrichtung: z.string().min(1).max(160),
+  art: z.enum(kitaKinds),
+  ansprechpartner: personName,
+  quelle: z.enum(kitaSources).optional().default(""),
+  ...shared,
+});
 
 export type WebsiteBirthday = z.infer<typeof websiteBirthdaySchema>;
 export type WebsiteKita = z.infer<typeof websiteKitaSchema>;

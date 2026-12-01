@@ -1,4 +1,4 @@
-import { birthdayPackages } from "@masulino/contracts";
+import { birthdayPackages, publishedVenueRuleDefaults } from "@masulino/contracts";
 import { rows, withTenant } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { floorModules, tableGroupLabel, tableRef } from "../../lib/booking/tables";
@@ -28,15 +28,8 @@ const contacts: Record<string, { email: string; phone: string }> = {
 
 const note = "Beispiel aus der Tagesmappe vom 29.10.2026. Keine echten Gäste.";
 
-const openingHours = {
-  mon: { startMinute: 600, endMinute: 1080 },
-  tue: { startMinute: 600, endMinute: 1080 },
-  wed: { startMinute: 600, endMinute: 1080 },
-  thu: { startMinute: 600, endMinute: 1080 },
-  fri: { startMinute: 600, endMinute: 1080 },
-  sat: { startMinute: 600, endMinute: 1080 },
-  sun: { startMinute: 600, endMinute: 1080 },
-};
+const openingHours = publishedVenueRuleDefaults.openingHours;
+const venueDefaults = publishedVenueRuleDefaults;
 
 export async function ensureHostedDemoParties(scope: {
   tenantId: string;
@@ -366,17 +359,20 @@ async function ensureRule(
     sql`
       insert into venue_rules (
         tenant_id, location_id, version, status, timezone, buffer_before_minutes, buffer_after_minutes,
-        slot_minutes, horizon_days, opening_hours, adult_seating, fixture, published_at
+        slot_minutes, horizon_days, opening_hours, adult_seating, cancellation_policy,
+        business_decisions_confirmed, fixture, published_at
       ) values (
-        ${scope.tenantId}, ${scope.locationId}, 1, 'published', ${scope.timezone}, 30, 30,
-        30, 90, ${JSON.stringify(openingHours)}::jsonb, 'not_required', true, now()
+        ${scope.tenantId}, ${scope.locationId}, 1, 'published', ${scope.timezone},
+        ${venueDefaults.bufferBeforeMinutes}, ${venueDefaults.bufferAfterMinutes},
+        ${venueDefaults.slotMinutes}, ${venueDefaults.horizonDays}, ${JSON.stringify(openingHours)}::jsonb,
+        ${venueDefaults.adultSeating}, ${venueDefaults.cancellationPolicy}, true, false, now()
       )
       returning id, version
     `,
   );
-  const rule = inserted[0];
-  if (!rule) throw new Error("Could not store the venue rule.");
-  return rule;
+  const created = inserted[0];
+  if (!created) throw new Error("Could not store the venue rule.");
+  return created;
 }
 
 async function upsertParty(

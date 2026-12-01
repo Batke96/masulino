@@ -144,12 +144,15 @@ describe("website booking intake", () => {
     });
   });
 
-  it("accepts optional fields and a numeric age, and rejects a wrong preview sum", () => {
+  it("accepts optional fields, a numeric age, and an adjusted preview sum", () => {
     const { kleinkinder: _k, nachricht: _n, quelle: _q, ...withoutOptional } = birthday;
     expect(parseWebsiteBirthday(withoutOptional, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
     expect(parseWebsiteBirthday({ ...birthday, kind_alter: 7 }, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
     expect(parseWebsiteBirthday({ ...birthday, kinder: 2 }, "2026-11-07").ok).toBe(false);
-    expect(parseWebsiteBirthday({ ...birthday, summeVorschau: 1000 }, "2026-11-07").ok).toBe(false);
+    expect(parseWebsiteBirthday({ ...birthday, summeVorschau: 1000 }, "2026-11-07")).toMatchObject({
+      ok: true,
+      kind: "booking",
+    });
     expect(parseWebsiteBirthday({ ...birthday, kinder: "8" }, "2026-11-07").ok).toBe(false);
     expect(parseWebsiteBirthday({ ...birthday, summeVorschau: 21760.5 }, "2026-11-07").ok).toBe(false);
     expect(parseWebsiteBirthday({ ...birthday, extra: true }, "2026-11-07").ok).toBe(false);

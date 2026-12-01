@@ -1,17 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { publishedVenueRuleDefaults } from "@masulino/contracts";
 import { floorModules } from "../../lib/booking/tables";
 import pg from "pg";
 import type { ActorContext } from "@masulino/core";
 
-export const hours = {
-  mon: { startMinute: 600, endMinute: 1080 },
-  tue: { startMinute: 600, endMinute: 1080 },
-  wed: { startMinute: 600, endMinute: 1080 },
-  thu: { startMinute: 600, endMinute: 1080 },
-  fri: { startMinute: 600, endMinute: 1080 },
-  sat: { startMinute: 600, endMinute: 1080 },
-  sun: { startMinute: 600, endMinute: 1080 },
-};
+export const hours = publishedVenueRuleDefaults.openingHours;
 
 export type Fixture = {
   tenantA: string;
@@ -104,9 +97,24 @@ export async function seed(): Promise<Fixture> {
   await client.query(
     `insert into venue_rules (
       id, tenant_id, location_id, version, status, timezone, buffer_before_minutes, buffer_after_minutes,
-      slot_minutes, horizon_days, opening_hours, adult_seating, fixture, published_at
-    ) values ($1, $2, $3, 1, 'published', 'Europe/Berlin', 30, 30, 30, 30, $4::jsonb, 'not_required', true, now())`,
-    [ruleId, tenantA, locationA, JSON.stringify(hours)],
+      slot_minutes, horizon_days, opening_hours, adult_seating, cancellation_policy,
+      business_decisions_confirmed, fixture, published_at
+    ) values (
+      $1, $2, $3, 1, 'published', $5, $6, $7, $8, $9, $4::jsonb, $10, $11, true, false, now()
+    )`,
+    [
+      ruleId,
+      tenantA,
+      locationA,
+      JSON.stringify(hours),
+      publishedVenueRuleDefaults.timezone,
+      publishedVenueRuleDefaults.bufferBeforeMinutes,
+      publishedVenueRuleDefaults.bufferAfterMinutes,
+      publishedVenueRuleDefaults.slotMinutes,
+      publishedVenueRuleDefaults.horizonDays,
+      publishedVenueRuleDefaults.adultSeating,
+      publishedVenueRuleDefaults.cancellationPolicy,
+    ],
   );
   await client.query(
     `insert into module_entitlements (tenant_id, module_id, enabled) values

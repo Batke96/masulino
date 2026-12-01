@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
 import { birthdayPackages } from "../packages/contracts/src/reservations.ts";
+import { publishedVenueRuleDefaults } from "../packages/contracts/src/venue-policy.ts";
 import { floorModules } from "../lib/booking/tables.ts";
 import { fixturePackage, homeTableSeat, shiftClock, workplaceFixtures } from "../lib/demo/workplace.ts";
 import { ensureExampleParties } from "./example-parties.ts";
@@ -147,15 +148,7 @@ for (const user of users) {
 
 const tenantA = randomUUID();
 const locationA = randomUUID();
-const hours = {
-  mon: { startMinute: 600, endMinute: 1080 },
-  tue: { startMinute: 600, endMinute: 1080 },
-  wed: { startMinute: 600, endMinute: 1080 },
-  thu: { startMinute: 600, endMinute: 1080 },
-  fri: { startMinute: 600, endMinute: 1080 },
-  sat: { startMinute: 600, endMinute: 1080 },
-  sun: { startMinute: 600, endMinute: 1080 },
-};
+const hours = publishedVenueRuleDefaults.openingHours;
 
 await client.query("begin");
 try {
@@ -290,11 +283,24 @@ try {
   await client.query(
     `insert into venue_rules (
       id, tenant_id, location_id, version, status, timezone, buffer_before_minutes, buffer_after_minutes,
-      slot_minutes, horizon_days, opening_hours, adult_seating, fixture, published_at
+      slot_minutes, horizon_days, opening_hours, adult_seating, cancellation_policy,
+      business_decisions_confirmed, fixture, published_at
     ) values (
-      $1, $2, $3, 1, 'published', 'Europe/Berlin', 30, 30, 30, 90, $4::jsonb, 'not_required', true, now()
+      $1, $2, $3, 1, 'published', $5, $6, $7, $8, $9, $4::jsonb, $10, $11, true, false, now()
     )`,
-    [ruleId, tenantA, locationA, JSON.stringify(hours)],
+    [
+      ruleId,
+      tenantA,
+      locationA,
+      JSON.stringify(hours),
+      publishedVenueRuleDefaults.timezone,
+      publishedVenueRuleDefaults.bufferBeforeMinutes,
+      publishedVenueRuleDefaults.bufferAfterMinutes,
+      publishedVenueRuleDefaults.slotMinutes,
+      publishedVenueRuleDefaults.horizonDays,
+      publishedVenueRuleDefaults.adultSeating,
+      publishedVenueRuleDefaults.cancellationPolicy,
+    ],
   );
   const reservationId = randomUUID();
   await client.query(
