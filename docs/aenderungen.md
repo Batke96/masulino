@@ -37,7 +37,7 @@ Arbeitsstand gegen `9c9fcec` („Merge remote-tracking branch 'origin/main' into
 - Migration `0014_website_public_intake.sql` ergänzt Idempotenz an den Buchungsanfragen und die Tabelle `website_applications`.
 - Staff: `GET /api/buchungen` listet Anfragen. `POST /api/buchungen/bearbeitet`, `/ablehnen` und `/annehmen` setzen den Status. Annehmen legt die Reservierung an. `POST /api/buchungen` nimmt keine öffentlichen Anfragen mehr an.
 - `app/booking-requests.tsx` ruft die Staff-Routen auf. Die Fläche ist in `app/page.tsx` nicht eingehängt.
-- Bestätigungsmail: Beim Bestätigen (Staff-Buchung oder Annehmen) schreibt `enqueueConfirmationAndReminder` Jobs `reservation.confirmation` und `reservation.reminder` in `outbox_jobs`. `handleOutboxJob` sendet Text-Mails per SMTP (`nodemailer`, Env `SMTP_*`). Cron in `vercel.json` alle 5 Minuten auf `/api/cron/outbox`. Ohne SMTP schlagen die Jobs fehl und werden erneut versucht.
+- Bestätigungsmail: Beim Bestätigen (Staff-Buchung oder Annehmen) schreibt `enqueueConfirmationAndReminder` Jobs `reservation.confirmation` und `reservation.reminder` in `outbox_jobs`. `handleOutboxJob` sendet Text-Mails per SMTP (`nodemailer`, Env `SMTP_*`). Cron in `vercel.json` einmal täglich um 08:00 UTC auf `/api/cron/outbox` (Hobby-tauglich). Ohne SMTP schlagen die Jobs fehl und werden erneut versucht.
 
 ## Stand bis 9c9fcec
 

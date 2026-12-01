@@ -46,7 +46,7 @@ The UI build does not need a database URL. Signed-in requests call `/api` on the
 
 `BETTER_AUTH_URL` has to be the origin staff open in the browser, including the `https://` scheme. Preview hostnames are accepted as extra trusted origins from `VERCEL_URL`. They do not replace `BETTER_AUTH_URL`.
 
-Add a Vercel cron for `GET /api/cron/outbox` (also declared in `vercel.json`). Vercel sends `Authorization: Bearer $CRON_SECRET`. The handler drains `outbox_jobs` and sends booking confirmation mail over SMTP when `SMTP_*` is set. Without SMTP the job fails and retries.
+Add a Vercel cron for `GET /api/cron/outbox` (also declared in `vercel.json` as `0 8 * * *`, once daily at 08:00 UTC, compatible with Hobby). Vercel sends `Authorization: Bearer $CRON_SECRET`. The handler drains `outbox_jobs` and sends booking confirmation mail over SMTP when `SMTP_*` is set. Without SMTP the job fails and retries. On Hobby the run may land anywhere in that UTC hour.
 
 ## Confirmed venue rule
 
