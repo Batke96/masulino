@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Cake, Info, Users, X } from "lucide-react";
+import { Cake, Inbox, Info, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataColumn } from "@/components/data-table";
+import { ListSearch } from "@/app/booking-lists";
+import { Block } from "@/components/ui/block";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { ActionButton } from "@/components/ui/row-action";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { PeriodToggle } from "@/components/period-toggle";
+import { PillSelect } from "@/components/ui/pill-select";
+import { ActionButton, RowAction } from "@/components/ui/row-action";
 import { formatDayLabel, periodDates, type BookingPeriod } from "@/lib/booking/period";
 import {
   decideWebsiteRequest,
@@ -233,21 +234,32 @@ function acceptNote(row: WebsiteRequestRow): string {
   return `Annehmen legt eine bestätigte Buchung von 09:00 bis 13:00 ohne Tisch an. Der Paketpreis im Bericht ist 0 €. Die Vorschau ${euro(row.payload.summeVorschau)} bleibt an der Anfrage. Pädagogen stehen in der Notiz. Die Website erhält keine Antwort.`;
 }
 
+const requestScopes = [
+  { value: "open", label: "Offen" },
+  { value: "all", label: "Alle" },
+] as const;
+
+function isRequestScope(value: string): value is "open" | "all" {
+  return value === "open" || value === "all";
+}
+
 export function BookingRequests({
   enabled,
   anchorDate,
+  period,
   canAccept,
   canDecide,
   onChanged,
 }: {
   enabled: boolean;
   anchorDate: string | null;
+  period: BookingPeriod;
   canAccept: boolean;
   canDecide: boolean;
   onChanged: () => void;
 }) {
   const [scope, setScope] = useState<"open" | "all">("open");
-  const [period, setPeriod] = useState<BookingPeriod>("today");
+  const [query, setQuery] = useState("");
   const [rows, setRows] = useState<WebsiteRequestRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -330,60 +342,54 @@ export function BookingRequests({
     setReason(row.rejectionReason);
   }
 
+  const listed = visible ?? [];
+  const scopeFilter = (
+    <PillSelect
+      label="Anfragen"
+      icon={Inbox}
+      value={scope}
+      items={requestScopes}
+      onChange={(value) => {
+        if (isRequestScope(value)) setScope(value);
+      }}
+    />
+  );
+
   return (
-    <div className="list-block" aria-label="Buchungsanfragen">
-      <div className="section-head">
-        <div className="section-title">
-          <h2>Buchungsanfragen</h2>
-          <span className="pill amber">{enabled && visible ? String(visible.length) : "—"}</span>
-        </div>
-        {enabled ? (
-          <div className="toolbar-end">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              value={scope}
-              aria-label="Anfragen"
-              className="bg-background *:data-[slot=toggle-group-item]:bg-background *:data-[slot=toggle-group-item]:px-3"
-              onValueChange={(value) => {
-                if (value === "open" || value === "all") setScope(value);
-              }}
-            >
-              <ToggleGroupItem value="open">Offen</ToggleGroupItem>
-              <ToggleGroupItem value="all">Alle Anfragen</ToggleGroupItem>
-            </ToggleGroup>
-            <PeriodToggle value={period} onChange={setPeriod} label="Zeitraum Anfragen" />
-          </div>
-        ) : null}
-      </div>
-      <p className="fine-print">Eingang von der Website. Eine Anfrage ist noch keine bestätigte Buchung.</p>
-      <section className="surface">
+    <Block
+      title="Anfragen"
+      count={enabled && visible && !failed ? listed.length : undefined}
+      controls={enabled ? scopeFilter : undefined}
+      actions={enabled && rows ? <ListSearch query={query} onChange={setQuery} /> : undefined}
+      note="Eingang von der Website. Annehmen prüft den Platz und legt daraus eine Buchung an."
+    >
         {!enabled ? (
           <div className="empty-state">
             <Info size={22} />
-            <p>Buchungsanfragen von der Website erscheinen hier, sobald der Arbeitsplatz angemeldet ist.</p>
+            <p>Anfragen von der Website erscheinen hier, sobald der Arbeitsplatz angemeldet ist.</p>
           </div>
         ) : failed ? (
           <div className="callout amber" role="alert">
             <Info size={22} strokeWidth={1.8} />
             <div>
-              <strong>Buchungsanfragen nicht geladen</strong>
+              <strong>Anfragen nicht geladen</strong>
               <p>Der Eingang ist gerade nicht erreichbar. Die Liste bleibt leer, bis er wieder antwortet.</p>
             </div>
           </div>
         ) : rows === null ? (
           <div className="empty-state" aria-live="polite">
-            <h3>Buchungsanfragen werden geladen.</h3>
+            <h3>Anfragen werden geladen.</h3>
           </div>
         ) : (
           <DataTable
-            rows={visible ?? []}
+            rows={listed}
             columns={requestColumns}
             rowKey={(row) => row.id}
+            query={query}
+            onQueryChange={setQuery}
             initialSort={{ id: "date", direction: "asc" }}
             empty={
-              rows && rows.length > 0 ? (
+              rows.length > 0 ? (
                 <div className="empty-state">
                   <h3>Keine Anfrage in diesem Zeitraum</h3>
                   <p>Ein anderer Zeitraum zeigt die übrigen Anfragen.</p>
@@ -396,11 +402,10 @@ export function BookingRequests({
               )
             }
             actions={(row) => (
-              <button type="button" className="button soft" onClick={() => openRequest(row)}>Öffnen</button>
+              <RowAction action="open" rowName={requestName(row)} onClick={() => openRequest(row)} />
             )}
           />
         )}
-      </section>
       <Dialog open={selected !== null} onOpenChange={(openDialog) => { if (!openDialog) { setSelectedId(null); setActionError(""); setHoldingAccept(false); } }}>
         <DialogContent showCloseButton={false} className="request-dialog sm:max-w-none">
           <DialogClose className="icon-button modal-close" aria-label="Schließen"><X size={20} /></DialogClose>
@@ -441,6 +446,6 @@ export function BookingRequests({
           ) : null}
         </DialogContent>
       </Dialog>
-    </div>
+    </Block>
   );
 }

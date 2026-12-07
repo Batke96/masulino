@@ -51,6 +51,7 @@ import type { SpanBooking } from "@/lib/reports/booking-window";
 import { FeedbackWidget } from "@/components/feedback/feedback-widget";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { BookingSchedule, type ScheduleRow } from "@/app/booking-lists";
+import { BookingRequests } from "@/app/booking-requests";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { visitSortKey } from "@/lib/tables/sort";
 import { addDays, browserLocalDate, formatDayLabel, periodDates, periodLabel, type BookingPeriod } from "@/lib/booking/period";
@@ -552,6 +553,7 @@ function Workspace(){
     return <>
       {rangeFailed&&<div className="callout amber"><Info size={22}/><div><strong>Buchungen nicht geladen</strong><p>Der Zeitraum ist gerade nicht erreichbar.</p></div></div>}
       <div className="booking-groups">
+        <BookingRequests enabled={liveMode} anchorDate={anchorDate} period={bookingPeriod} canAccept={!staff || staff.capabilities.createBooking} canDecide={!staff || staff.capabilities.createBooking} onChanged={() => setBookingRevision((value) => value + 1)} />
         {loadingRange
           ? <Block title="Buchungen" actions={createBookingAction} controls={bookingTools}><div className="empty-state"><h3>Buchungen werden geladen.</h3></div></Block>
           : <BookingSchedule title="Buchungen" rows={listed.map((row)=>scheduleFrom(row, checkedIn.includes(row.id)))} canRemove={canRemove} actions={createBookingAction} tools={bookingTools} onOpen={setDetailBooking} onCheckIn={toggleCheckIn} onRemove={removeBooking}/>}
