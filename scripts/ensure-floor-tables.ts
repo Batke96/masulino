@@ -1,22 +1,52 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { floorModules } from "../lib/booking/tables.ts";
-import { loadRootEnv } from "./load-env";
+import { loadProductionOperatorEnv, loadRootEnv } from "./load-env";
 
+/**
+ * Write floorModules() onto resources and combinations.
+ *
+ *   pnpm db:ensure-floor-tables
+ *     Local only. Looks for the location named Äppelallee (Biebrich).
+ *
+ *   FLOOR_TABLES_CONFIRM=1 pnpm db:ensure-floor-tables
+ *     Loads .env.production.local and writes onto the single active location.
+ */
 loadRootEnv();
+const confirmed = process.env.FLOOR_TABLES_CONFIRM === "1";
+if (confirmed) loadProductionOperatorEnv();
 
 const migrateUrl = process.env.DATABASE_URL_MIGRATE;
-if (!migrateUrl || (!migrateUrl.includes("127.0.0.1") && !migrateUrl.includes("localhost"))) {
-  throw new Error("Refusing to update a non-local database");
+const localDatabase = Boolean(
+  migrateUrl?.includes("127.0.0.1") || migrateUrl?.includes("localhost"),
+);
+if (!migrateUrl || (!confirmed && !localDatabase)) {
+  throw new Error("Refusing to update a non-local database. Set FLOOR_TABLES_CONFIRM=1 to write the production location.");
 }
 
 const client = new pg.Client({ connectionString: migrateUrl });
 await client.connect();
 await client.query("begin");
 
-const locations = await client.query<{ tenant_id: string; location_id: string }>(
-  `select distinct tenant_id, id as location_id from locations where name = 'Äppelallee (Biebrich)' and status = 'active'`,
-);
+const locations = confirmed
+  ? await client.query<{ tenant_id: string; location_id: string; name: string }>(
+      `select tenant_id, id as location_id, name
+       from locations
+       where status = 'active'
+       order by created_at`,
+    )
+  : await client.query<{ tenant_id: string; location_id: string; name: string }>(
+      `select distinct tenant_id, id as location_id, name
+       from locations
+       where name = 'Äppelallee (Biebrich)' and status = 'active'`,
+    );
+if (confirmed && locations.rowCount !== 1) {
+  await client.query("rollback");
+  throw new Error(`Expected one active location, found ${locations.rowCount ?? 0}.`);
+}
+if (confirmed) {
+  console.log(`Writing floor tables for ${locations.rows[0]!.name}.`);
+}
 const modules = floorModules();
 const names = modules.map((module) => module.name);
 

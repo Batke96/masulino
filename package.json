@@ -28,6 +28,7 @@
     "db:birthday-packages": "tsx scripts/ensure-birthday-packages.ts",
     "db:import-pos": "tsx scripts/import-pos-csv.ts",
     "db:publish-venue-rule": "tsx scripts/publish-venue-rule.ts",
+    "db:ensure-floor-tables": "tsx scripts/ensure-floor-tables.ts",
     "staff:add": "tsx scripts/add-staff-user.ts"
   },
   "dependencies": {
