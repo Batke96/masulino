@@ -1,12 +1,16 @@
-import { AppError } from "@masulino/contracts";
+import { AppError, isAppError } from "@masulino/contracts";
 import { requirePermission, type ActorContext } from "@masulino/core";
-import { rows, withTenant } from "@masulino/database";
+import { rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { classifyProduct } from "./classify";
 
 export const ready2orderSite = "Äppelallee (Biebrich)";
-/** Earliest day asked from Ready2Order when Neon has no ready2order lines yet. */
+/** Earliest day asked from Ready2Order when nothing has been read yet. */
 export const ready2orderStart = "2015-01-01";
+/** One saved stretch. Short enough that a busy week still finishes inside the function limit. */
+export const ready2orderChunkDays = 7;
+const sectionBudgetMs = 45_000;
+const lineBatch = 80;
 
 const pageSize = 100;
 const userAgent = "ready2order/r2o-api-client-php (github.com/ready2order/r2o-api-client-php)";
@@ -91,10 +95,14 @@ export function todayInTimeZone(timeZone: string, now = new Date()): string {
 
 export function syncWindow(input: {
   today: string;
+  coveredThrough: string | null;
   lastReady: string | null;
-}): { from: string; to: string } {
-  const from = input.lastReady ?? ready2orderStart;
-  return { from: from > input.today ? input.today : from, to: input.today };
+}): { from: string; to: string; done: boolean } {
+  const anchor = input.coveredThrough ?? input.lastReady ?? ready2orderStart;
+  const from = anchor > input.today ? input.today : anchor;
+  const chunkEnd = shiftIsoDate(from, ready2orderChunkDays - 1);
+  const to = chunkEnd > input.today ? input.today : chunkEnd;
+  return { from, to, done: to >= input.today };
 }
 
 export function stampParts(timestamp: string): { date: string; time: string | null } {
@@ -262,13 +270,92 @@ export async function loadReadyInvoices(input: {
   return invoices;
 }
 
-export async function syncReady2order(input: {
+export type ReadySyncPause = "rate_limited" | "validation" | "generic";
+
+export type ReadySyncResult = {
+  written: number;
+  removed: number;
+  from: string;
+  to: string;
+  done: boolean;
+  paused?: ReadySyncPause;
+};
+
+function continuedPause(error: unknown): ReadySyncPause | null {
+  if (!isAppError(error)) return "generic";
+  if (error.code === "not_found" || error.code === "forbidden" || error.code === "unauthenticated") return null;
+  if (error.code === "rate_limited" || error.code === "validation") return error.code;
+  return "generic";
+}
+
+async function writeLines(tx: Tx, tenantId: string, siteId: string, lines: TillLine[]): Promise<void> {
+  for (let index = 0; index < lines.length; index += lineBatch) {
+    const values = lines.slice(index, index + lineBatch).map((line) => sql`(
+      ${tenantId}::uuid,
+      ${siteId}::uuid,
+      'ready2order',
+      ${line.externalInvoiceId},
+      ${line.externalItemId},
+      ${line.importKey},
+      ${line.zBon}::date,
+      ${line.bookedOn}::date,
+      ${line.bookedAt}::time,
+      ${line.invoiceNumber},
+      ${line.paymentMethod},
+      ${line.productName},
+      ${line.productGroup},
+      ${line.quantity},
+      ${line.unitGross},
+      ${line.unitNet},
+      ${line.discountGross},
+      ${line.discountNet},
+      ${line.lineGross},
+      ${line.lineNet},
+      ${line.vatRate},
+      ${line.vatAmount},
+      ${line.businessDate}::date,
+      ${line.siteName},
+      ${line.category}
+    )`);
+    await tx.execute(sql`
+      insert into pos.lines (
+        tenant_id, location_id, source, external_invoice_id, external_item_id, import_key,
+        z_bon, booked_on, booked_at, invoice_number, payment_method, product_name, product_group,
+        quantity, unit_gross, unit_net, discount_gross, discount_net, line_gross, line_net,
+        vat_rate, vat_amount, business_date, site_name, category
+      ) values ${sql.join(values, sql`, `)}
+      on conflict (tenant_id, import_key) do update set
+        external_invoice_id = excluded.external_invoice_id,
+        external_item_id = excluded.external_item_id,
+        z_bon = excluded.z_bon,
+        booked_on = excluded.booked_on,
+        booked_at = excluded.booked_at,
+        invoice_number = excluded.invoice_number,
+        payment_method = excluded.payment_method,
+        product_name = excluded.product_name,
+        product_group = excluded.product_group,
+        quantity = excluded.quantity,
+        unit_gross = excluded.unit_gross,
+        unit_net = excluded.unit_net,
+        discount_gross = excluded.discount_gross,
+        discount_net = excluded.discount_net,
+        line_gross = excluded.line_gross,
+        line_net = excluded.line_net,
+        vat_rate = excluded.vat_rate,
+        vat_amount = excluded.vat_amount,
+        business_date = excluded.business_date,
+        site_name = excluded.site_name,
+        category = excluded.category
+      where pos.lines.source = 'ready2order'
+    `);
+  }
+}
+
+async function readReadyBounds(input: {
   actor: ActorContext;
-  token: string;
   now?: Date;
-  fetchImpl?: typeof fetch;
-}): Promise<{ written: number; removed: number; from: string; to: string }> {
-  const bounds = await withTenant(input.actor.tenantId, async (tx) => {
+}): Promise<{ siteId: string; window: { from: string; to: string; done: boolean } }> {
+  return withTenant(input.actor.tenantId, async (tx) => {
     const sites = await rows<{ id: string; timezone: string }>(
       tx,
       sql`
@@ -289,30 +376,40 @@ export async function syncReady2order(input: {
         where location_id = ${site.id}::uuid and source = 'ready2order'
       `,
     );
+    const cursor = await rows<{ covered_through: string | null }>(
+      tx,
+      sql`
+        select covered_through::text as covered_through
+        from pos.sync_state
+        where tenant_id = ${input.actor.tenantId}::uuid
+          and location_id = ${site.id}::uuid
+      `,
+    );
     const today = todayInTimeZone(site.timezone || "Europe/Berlin", input.now);
     return {
       siteId: site.id,
       window: syncWindow({
         today,
+        coveredThrough: cursor[0]?.covered_through ?? null,
         lastReady: ready[0]?.last_date ?? null,
       }),
     };
   });
+}
 
-  const invoices = await loadReadyInvoices({
-    token: input.token,
-    from: bounds.window.from,
-    to: bounds.window.to,
-    fetchImpl: input.fetchImpl,
-  });
-
+async function storeReadyChunk(input: {
+  actor: ActorContext;
+  siteId: string;
+  coveredThrough: string;
+  invoices: ReadyInvoice[];
+}): Promise<{ written: number; removed: number }> {
   return withTenant(input.actor.tenantId, async (tx) => {
     const knownRows = await rows<{ product_name: string; category: string }>(
       tx,
       sql`select product_name, category from pos.product_categories`,
     );
     const known = new Map(knownRows.map((row) => [row.product_name, row.category]));
-    const applied = applyReadyInvoices(invoices, known);
+    const applied = applyReadyInvoices(input.invoices, known);
     let removed = 0;
     for (const invoiceId of applied.dropInvoiceIds) {
       const deleted = await rows<{ id: string }>(
@@ -343,70 +440,83 @@ export async function syncReady2order(input: {
         on conflict (tenant_id, product_name) do nothing
       `);
     }
-    for (const line of applied.lines) {
-      await tx.execute(sql`
-        insert into pos.lines (
-          tenant_id, location_id, source, external_invoice_id, external_item_id, import_key,
-          z_bon, booked_on, booked_at, invoice_number, payment_method, product_name, product_group,
-          quantity, unit_gross, unit_net, discount_gross, discount_net, line_gross, line_net,
-          vat_rate, vat_amount, business_date, site_name, category
-        ) values (
-          ${input.actor.tenantId}::uuid,
-          ${bounds.siteId}::uuid,
-          'ready2order',
-          ${line.externalInvoiceId},
-          ${line.externalItemId},
-          ${line.importKey},
-          ${line.zBon}::date,
-          ${line.bookedOn}::date,
-          ${line.bookedAt}::time,
-          ${line.invoiceNumber},
-          ${line.paymentMethod},
-          ${line.productName},
-          ${line.productGroup},
-          ${line.quantity},
-          ${line.unitGross},
-          ${line.unitNet},
-          ${line.discountGross},
-          ${line.discountNet},
-          ${line.lineGross},
-          ${line.lineNet},
-          ${line.vatRate},
-          ${line.vatAmount},
-          ${line.businessDate}::date,
-          ${line.siteName},
-          ${line.category}
-        )
-        on conflict (tenant_id, import_key) do update set
-          external_invoice_id = excluded.external_invoice_id,
-          external_item_id = excluded.external_item_id,
-          z_bon = excluded.z_bon,
-          booked_on = excluded.booked_on,
-          booked_at = excluded.booked_at,
-          invoice_number = excluded.invoice_number,
-          payment_method = excluded.payment_method,
-          product_name = excluded.product_name,
-          product_group = excluded.product_group,
-          quantity = excluded.quantity,
-          unit_gross = excluded.unit_gross,
-          unit_net = excluded.unit_net,
-          discount_gross = excluded.discount_gross,
-          discount_net = excluded.discount_net,
-          line_gross = excluded.line_gross,
-          line_net = excluded.line_net,
-          vat_rate = excluded.vat_rate,
-          vat_amount = excluded.vat_amount,
-          business_date = excluded.business_date,
-          site_name = excluded.site_name,
-          category = excluded.category
-        where pos.lines.source = 'ready2order'
-      `);
-    }
-    return {
-      written: applied.lines.length,
-      removed,
-      from: bounds.window.from,
-      to: bounds.window.to,
-    };
+    await writeLines(tx, input.actor.tenantId, input.siteId, applied.lines);
+    await tx.execute(sql`
+      insert into pos.sync_state (tenant_id, location_id, covered_through)
+      values (
+        ${input.actor.tenantId}::uuid,
+        ${input.siteId}::uuid,
+        ${input.coveredThrough}::date
+      )
+      on conflict (tenant_id, location_id) do update
+      set covered_through = excluded.covered_through
+    `);
+    return { written: applied.lines.length, removed };
   });
+}
+
+export async function syncReady2order(input: {
+  actor: ActorContext;
+  token: string;
+  now?: Date;
+  fetchImpl?: typeof fetch;
+  budgetMs?: number;
+}): Promise<ReadySyncResult> {
+  const started = Date.now();
+  const budget = input.budgetMs ?? sectionBudgetMs;
+  let written = 0;
+  let removed = 0;
+  let from = "";
+  let to = "";
+  let done = false;
+
+  while (true) {
+    let bounds: Awaited<ReturnType<typeof readReadyBounds>>;
+    try {
+      bounds = await readReadyBounds(input);
+    } catch (error) {
+      if (!from) throw error;
+      const paused = continuedPause(error);
+      if (!paused) throw error;
+      return { written, removed, from, to, done: false, paused };
+    }
+
+    let invoices: ReadyInvoice[];
+    try {
+      invoices = await loadReadyInvoices({
+        token: input.token,
+        from: bounds.window.from,
+        to: bounds.window.to,
+        fetchImpl: input.fetchImpl,
+      });
+    } catch (error) {
+      if (!from) throw error;
+      const paused = continuedPause(error);
+      if (!paused) throw error;
+      return { written, removed, from, to, done: false, paused };
+    }
+
+    try {
+      const stored = await storeReadyChunk({
+        actor: input.actor,
+        siteId: bounds.siteId,
+        coveredThrough: bounds.window.to,
+        invoices,
+      });
+      written += stored.written;
+      removed += stored.removed;
+    } catch (error) {
+      if (!from) throw error;
+      const paused = continuedPause(error);
+      if (!paused) throw error;
+      return { written, removed, from, to, done: false, paused };
+    }
+
+    if (!from) from = bounds.window.from;
+    to = bounds.window.to;
+    done = bounds.window.done;
+    if (done || Date.now() - started >= budget) break;
+  }
+
+  return { written, removed, from, to, done };
 }

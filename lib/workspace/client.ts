@@ -308,9 +308,18 @@ export function forgetPosReports(): void {
 }
 
 export async function syncPos(): Promise<
-  { ok: true; data: { written: number; removed: number; from: string; to: string } } | { ok: false; error: string }
+  | { ok: true; data: { written: number; removed: number; from: string; to: string; done: boolean; paused?: "rate_limited" | "validation" | "generic" } }
+  | { ok: false; error: string }
 > {
-  const result = await postJson<{ source: string; written: number; removed: number; from: string; to: string }>(
+  const result = await postJson<{
+    source: string;
+    written: number;
+    removed: number;
+    from: string;
+    to: string;
+    done?: boolean;
+    paused?: "rate_limited" | "validation" | "generic";
+  }>(
     "/api/pos/sync",
     {},
   );
@@ -324,6 +333,8 @@ export async function syncPos(): Promise<
       removed: result.data.removed,
       from: result.data.from,
       to: result.data.to,
+      done: result.data.done === true,
+      paused: result.data.paused,
     },
   };
 }

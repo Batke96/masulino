@@ -33,26 +33,45 @@ const invoice: ReadyInvoice = {
 };
 
 describe("ready2order till sync", () => {
-  it("continues from the last ready2order day when Neon already has lines", () => {
+  it("continues from the last ready2order day when that day is inside one section", () => {
     expect(syncWindow({
       today: "2026-11-25",
+      coveredThrough: null,
       lastReady: "2026-11-20",
     })).toEqual({
       from: "2026-11-20",
       to: "2026-11-25",
+      done: true,
     });
   });
 
-  it("starts at the history floor when the till has no ready2order lines", () => {
-    expect(syncWindow({ today: "2026-11-25", lastReady: null })).toEqual({
+  it("starts at the history floor and stops after one section", () => {
+    expect(syncWindow({ today: "2026-11-25", coveredThrough: null, lastReady: null })).toEqual({
       from: "2015-01-01",
-      to: "2026-11-25",
+      to: "2015-01-07",
+      done: false,
     });
     expect(shiftIsoDate("2026-11-30", 1)).toBe("2026-12-01");
   });
 
+  it("opens the next section on the last covered day", () => {
+    expect(syncWindow({
+      today: "2026-11-25",
+      coveredThrough: "2015-01-07",
+      lastReady: "2015-01-04",
+    })).toEqual({
+      from: "2015-01-07",
+      to: "2015-01-13",
+      done: false,
+    });
+  });
+
   it("does not ask for a day after today", () => {
-    expect(syncWindow({ today: "2014-12-01", lastReady: null }).from).toBe("2014-12-01");
+    expect(syncWindow({ today: "2014-12-01", coveredThrough: null, lastReady: null })).toEqual({
+      from: "2014-12-01",
+      to: "2014-12-01",
+      done: true,
+    });
   });
 
   it("keeps a known article category and skips training and cancelled bills", () => {

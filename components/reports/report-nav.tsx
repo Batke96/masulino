@@ -52,6 +52,7 @@ export function ReportPeriodTools({
   report,
   onReload,
   reloading,
+  reloadLabel,
 }: {
   tab: TabId
   view: "month" | "year"
@@ -61,6 +62,7 @@ export function ReportPeriodTools({
   report: PosReport | null
   onReload?: () => void
   reloading?: boolean
+  reloadLabel?: string
 }) {
   if (tab !== "kasse" && tab !== "besucher" && tab !== "ziel") return null
   const period = report && (report.months.length > 0 || report.years.length > 0) ? report : null
@@ -113,7 +115,7 @@ export function ReportPeriodTools({
         />
       ) : null}
       {tab === "kasse" && onReload ? (
-        <ActionButton action="reload" variant="soft" disabled={reloading} onClick={onReload} />
+        <ActionButton action="reload" variant="soft" disabled={reloading} label={reloadLabel} onClick={onReload} />
       ) : null}
     </div>
   )

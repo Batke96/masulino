@@ -3,6 +3,7 @@ import { handleApiRequest } from "@masulino/server/api-entry";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 async function handle(request: Request) {
   return handleApiRequest(request);

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { BuchungenTab } from "@/components/reports/buchungen-tab"
 import { BesucherTab } from "@/components/reports/besucher-tab"
 import { GeburtstageTab } from "@/components/reports/geburtstage-tab"
@@ -33,6 +33,13 @@ function rememberedPrevious(locationId?: string, month?: string): { report: PosR
   if (!next) return null
   if (next.empty || next.month !== target) return { report: null, state: "missing" }
   return { report: next, state: "ready" }
+}
+
+const reloadMonths = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+
+function reloadMark(iso: string): string {
+  const month = reloadMonths[Number(iso.slice(5, 7)) - 1] ?? iso
+  return `${month} ${iso.slice(0, 4)}`
 }
 
 function reportState(report: PosReport | null): LoadState {
@@ -68,6 +75,14 @@ export function PosDashboard() {
   })
   const [reloadTick, setReloadTick] = useState(0)
   const [reloading, setReloading] = useState(false)
+  const [reloadLabel, setReloadLabel] = useState<string | undefined>(undefined)
+  const reloadLive = useRef(true)
+  useEffect(() => {
+    reloadLive.current = true
+    return () => {
+      reloadLive.current = false
+    }
+  }, [])
   const [rowsState, setRowsState] = useState<"loading" | "ready" | "failed">(() => {
     const date = peekBootstrap()?.localDate
     if (!date) return "loading"
@@ -202,20 +217,58 @@ export function PosDashboard() {
   async function reloadTill() {
     if (reloading) return
     setReloading(true)
-    const result = await syncPos()
-    setReloading(false)
-    if (!result.ok) {
-      const description = result.error === "validation"
-        ? "Der ready2order-Zugang fehlt. Es wurde nichts geschrieben."
-        : result.error === "rate_limited"
-          ? "ready2order begrenzt gerade die Abrufe. Es wurde nichts geschrieben."
-          : "Es wurde nichts geschrieben."
-      toast("Die Kasse konnte nicht nachgeladen werden.", { description })
-      return
+    let written = 0
+    let previousTo = ""
+    try {
+      for (let step = 0; step < 800; step += 1) {
+        if (!reloadLive.current) return
+        const result = await syncPos()
+        if (!reloadLive.current) return
+        if (!result.ok) {
+          if (previousTo) {
+            const mark = reloadMark(previousTo)
+            toast("Die Kasse ist bis hier nachgeladen.", {
+              description: `Bis ${mark} geladen. Nochmal Nachladen setzt dort fort.`,
+            })
+            return
+          }
+          const description = result.error === "validation"
+            ? "Der ready2order-Zugang fehlt. Es wurde nichts geschrieben."
+            : result.error === "rate_limited"
+              ? "ready2order begrenzt gerade die Abrufe. Es wurde nichts geschrieben."
+              : "Es wurde nichts geschrieben."
+          toast("Die Kasse konnte nicht nachgeladen werden.", { description })
+          return
+        }
+        written += result.data.written
+        const mark = reloadMark(result.data.to)
+        setReloadLabel(`bis ${mark}`)
+        if (result.data.paused) {
+          const description = result.data.paused === "validation"
+            ? `Bis ${mark} geladen. Der ready2order-Zugang hat den nächsten Abschnitt abgelehnt. Nochmal Nachladen setzt dort fort.`
+            : result.data.paused === "rate_limited"
+              ? `Bis ${mark} geladen. ready2order begrenzt gerade die Abrufe. Nochmal Nachladen setzt dort fort.`
+              : `Bis ${mark} geladen. Der nächste Abschnitt ist abgebrochen. Nochmal Nachladen setzt dort fort.`
+          toast("Die Kasse ist bis hier nachgeladen.", { description })
+          return
+        }
+        if (result.data.done || result.data.to === previousTo) {
+          toast(`${written.toLocaleString("de-DE")} Positionen nachgeladen.`)
+          return
+        }
+        previousTo = result.data.to
+      }
+      toast("Die Kasse ist bis hier nachgeladen.", {
+        description: "Nochmal Nachladen setzt am letzten Abschnitt fort.",
+      })
+    } finally {
+      if (reloadLive.current) {
+        forgetPosReports()
+        setReloadTick((value) => value + 1)
+        setReloading(false)
+        setReloadLabel(undefined)
+      }
     }
-    forgetPosReports()
-    setReloadTick((value) => value + 1)
-    toast(`${result.data.written.toLocaleString("de-DE")} Positionen nachgeladen.`)
   }
 
   const choose = (id: TabId) => (index: number, choice: SlotChoice) => {
@@ -239,6 +292,7 @@ export function PosDashboard() {
           report={monthReport}
           onReload={() => { void reloadTill() }}
           reloading={reloading}
+          reloadLabel={reloadLabel}
         />
       </div>
       {tab === "kasse" ? (
