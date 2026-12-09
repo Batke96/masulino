@@ -22,6 +22,7 @@ export function DataTable<Row>({
   empty,
   emptyFiltered = "Keine Zeile passt zur Suche.",
   initialSort,
+  rank,
   query: controlledQuery,
   onQueryChange,
 }: {
@@ -33,6 +34,8 @@ export function DataTable<Row>({
   empty: ReactNode;
   emptyFiltered?: ReactNode;
   initialSort?: { id: string; direction: SortDirection };
+  /** Lower ranks stay above higher ranks, ahead of the column sort. */
+  rank?: (row: Row) => number;
   query?: string;
   onQueryChange?: (query: string) => void;
 }) {
@@ -45,13 +48,15 @@ export function DataTable<Row>({
   }
   const filtered = useMemo(() => {
     const matched = rows.filter((row) => matchesAnyColumn(query, columns.map((column) => column.text(row))));
-    if (!sort) return matched;
-    const column = columns.find((item) => item.id === sort.id);
-    if (!column) return matched;
-    return [...matched].sort((left, right) =>
-      compareSort(column.kind, column.raw(left), column.raw(right), sort.direction),
-    );
-  }, [columns, query, rows, sort]);
+    const column = sort ? columns.find((item) => item.id === sort.id) : undefined;
+    if (!sort && !rank) return matched;
+    return [...matched].sort((left, right) => {
+      const group = (rank?.(left) ?? 0) - (rank?.(right) ?? 0);
+      if (group !== 0) return group;
+      if (!column || !sort) return 0;
+      return compareSort(column.kind, column.raw(left), column.raw(right), sort.direction);
+    });
+  }, [columns, query, rank, rows, sort]);
 
   function toggleSort(id: string) {
     setSort((current) => {

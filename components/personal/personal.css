@@ -784,6 +784,12 @@ span.personal-issue-text {
   padding: 0;
   margin-bottom: var(--space-3);
 }
+.personal-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
 .personal-days-check {
   flex-direction: row;
   flex-wrap: wrap;
@@ -814,8 +820,14 @@ span.personal-issue-text {
 .personal-dialog .personal-section > .personal-field-error,
 .personal-dialog .personal-section > .fine-print,
 .personal-dialog .personal-section > .personal-exception-list,
+.personal-dialog .personal-section > .personal-exception-form,
+.personal-dialog .personal-section > .personal-week-edit,
+.personal-dialog .personal-section > .personal-form,
 .personal-dialog .personal-section > .personal-empty {
   margin-inline: 0;
+}
+.personal-dialog .personal-skills > legend {
+  margin-bottom: 0;
 }
 .personal-dialog-wide {
   max-width: 680px !important;
@@ -936,11 +948,13 @@ span.personal-issue-text {
 .personal-person-head .pill {
   margin-left: auto;
 }
-.personal-person-facts {
+.personal-person-facts,
+.personal-profile-grid {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
+  align-items: start;
 }
 .personal-person-facts dt {
   font-size: var(--text-label);
@@ -997,6 +1011,15 @@ span.personal-issue-text {
   align-items: flex-end;
   gap: var(--space-3);
 }
+.personal-section > .personal-exception-form {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.personal-exception-form + .personal-exception-list,
+.personal-exception-form + .personal-empty {
+  margin-top: var(--space-4);
+}
 .personal-compact-row > .personal-field {
   flex: 1 1 9rem;
   min-width: 0;
@@ -1052,11 +1075,58 @@ span.personal-issue-text {
 .personal-sheet .personal-pills {
   margin-top: var(--space-3);
 }
+.personal-sheet .personal-skills .personal-pills {
+  margin-top: 0;
+}
+.personal-week-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.personal-week-edit-row {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 7.5rem) auto minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+}
+.personal-week-edit-day {
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-heading);
+}
+.personal-week-edit-check {
+  align-items: center;
+  white-space: nowrap;
+}
+.personal-week-edit-check button[role="checkbox"] {
+  margin-top: 0;
+}
+.personal-week-edit-time {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.personal-week-edit-time .personal-field-label {
+  flex: 0 0 auto;
+}
+.personal-week-edit-time [data-slot="glide-select"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto !important;
+}
+.personal-week-edit-off {
+  grid-column: 3 / -1;
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-body);
+  color: var(--text-secondary);
+}
 .personal-availability-grid-wrap {
   overflow-x: auto;
 }
 .personal-availability-grid {
   width: 100%;
+  min-width: 36rem;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -1110,8 +1180,16 @@ span.personal-issue-text {
   font-size: var(--text-label);
 }
 .personal-exception-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.personal-exception-form + .personal-exception-list {
+  padding-top: var(--space-4);
   border-top: var(--border-width) solid var(--border);
-  margin-top: var(--space-4);
 }
 
 /* Zeiterfassung */
@@ -1346,6 +1424,20 @@ span.personal-issue-text {
   .personal-tester-fields,
   .personal-tester-result {
     grid-template-columns: 1fr;
+  }
+  .personal-person-facts,
+  .personal-profile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .personal-week-edit-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .personal-week-edit-day,
+  .personal-week-edit-check {
+    grid-column: 1 / -1;
+  }
+  .personal-week-edit-off {
+    grid-column: 1 / -1;
   }
   .personal-compact-row > .personal-field {
     flex-basis: 100%;

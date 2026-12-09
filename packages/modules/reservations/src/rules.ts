@@ -19,7 +19,6 @@ export function assertCanUsePublishedRule(rule: PublishedRule, env: string): voi
   if (!rule.openingHours) missing.push("openingHours");
   if (rule.bufferBeforeMinutes < 0 || rule.bufferAfterMinutes < 0) missing.push("buffers");
   if (rule.slotMinutes <= 0) missing.push("slotMinutes");
-  if (rule.combinationCount < 1) missing.push("combinations");
   if (rule.adultSeating === "unconfigured") missing.push("adultSeating");
   if (env === "production") {
     if (!rule.businessDecisionsConfirmed) missing.push("businessDecisionsConfirmed");

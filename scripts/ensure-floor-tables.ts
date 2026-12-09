@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import { planSeating } from "../lib/booking/seating.ts";
 import { floorModules } from "../lib/booking/tables.ts";
 import { loadProductionOperatorEnv, loadRootEnv } from "./load-env";
 
 /**
- * Write floorModules() onto resources and combinations.
+ * Write the fourteen whole tables onto resources and combinations.
+ * A name like Tisch 4.1 is an old segment and is retired onto Tisch 4.
  *
  *   pnpm db:ensure-floor-tables
  *     Local only. Looks for the location named Äppelallee (Biebrich).
@@ -103,33 +105,82 @@ for (const location of locations.rows) {
   );
   await client.query(
     `update resources set status = 'inactive'
-     where tenant_id = $1 and location_id = $2 and name ~ '^Tisch [0-9]+$'`,
+     where tenant_id = $1 and location_id = $2 and name ~ '^Tisch [0-9]+\\.[0-9]+$'`,
     [location.tenant_id, location.location_id],
   );
-  const stale = await client.query<{ reservation_id: string; name: string; children_count: number }>(
-    `select a.reservation_id, r.name, res.children_count
+  const seated = await client.query<{
+    reservation_id: string;
+    local_date: string;
+    children_count: number;
+    adult_count: number;
+    occ_start: Date;
+    occ_end: Date;
+    organizer_name: string;
+  }>(
+    `select distinct res.id as reservation_id, res.local_date::text as local_date,
+            res.children_count, res.adult_count, res.organizer_name,
+            lower(a.occupancy) as occ_start, upper(a.occupancy) as occ_end
      from allocations a
      join resources r on r.id = a.resource_id
      join reservations res on res.id = a.reservation_id
-     where r.tenant_id = $1 and r.location_id = $2 and r.name ~ '^Tisch [0-9]+$'`,
+     where r.tenant_id = $1 and r.location_id = $2 and r.name ~ '^Tisch [0-9]+\\.[0-9]+$'`,
     [location.tenant_id, location.location_id],
   );
-  for (const row of stale.rows) {
-    const target = await client.query<{ id: string; name: string }>(
-      `select id, name from resources
-       where tenant_id = $1 and location_id = $2 and status = 'active' and name ~ $3
-       order by case when capacity_children >= $4 then capacity_children else 1000 end,
-                capacity_children desc, name
-       limit 1`,
-      [location.tenant_id, location.location_id, `^${row.name}\\.[0-9]+$`, row.children_count],
-    );
-    const chosen = target.rows[0];
-    if (!chosen) throw new Error(`No module replaces ${row.name}`);
+  if (seated.rows.length > 0) {
     await client.query(
-      `update allocations set resource_id = $2 where reservation_id = $1`,
-      [row.reservation_id, chosen.id],
+      `delete from allocations a
+       using resources r
+       where a.resource_id = r.id
+         and r.tenant_id = $1 and r.location_id = $2
+         and r.name ~ '^Tisch [0-9]+\\.[0-9]+$'`,
+      [location.tenant_id, location.location_id],
     );
-    console.log(`Moved ${row.reservation_id} from ${row.name} to ${chosen.name}`);
+    const byDate = new Map<string, typeof seated.rows>();
+    for (const row of seated.rows) {
+      const list = byDate.get(row.local_date) ?? [];
+      list.push(row);
+      byDate.set(row.local_date, list);
+    }
+    for (const [serviceDate, parties] of byDate) {
+      const plan = planSeating({
+        serviceDate,
+        timeZone: "Europe/Berlin",
+        now: new Date().toISOString(),
+        parties: parties.map((row) => ({
+          id: row.reservation_id,
+          children: row.children_count + row.adult_count,
+          start: row.occ_start.toISOString(),
+          end: row.occ_end.toISOString(),
+          modules: [],
+          revise: false,
+        })),
+      });
+      if (plan.unplaced.length > 0) {
+        throw new Error(`Could not seat ${plan.unplaced.length} parties on ${serviceDate} with whole tables.`);
+      }
+      for (const assignment of plan.assignments) {
+        const row = parties.find((item) => item.reservation_id === assignment.id);
+        if (!row) continue;
+        const tables = [...new Set(assignment.modules.map((module) => module.table))];
+        for (const table of tables) {
+          const resourceId = resourceIds.get(`Tisch ${table}`);
+          if (!resourceId) throw new Error(`Missing Tisch ${table}`);
+          await client.query(
+            `insert into allocations (tenant_id, location_id, reservation_id, resource_id, occupancy)
+             values ($1, $2, $3, $4, tstzrange($5, $6, '[)'))`,
+            [
+              location.tenant_id,
+              location.location_id,
+              row.reservation_id,
+              resourceId,
+              row.occ_start.toISOString(),
+              row.occ_end.toISOString(),
+            ],
+          );
+        }
+        console.log(`Seated ${row.organizer_name} on ${tables.map((table) => `T${table}`).join(", ")}.`);
+      }
+    }
   }
 
   const oversized = await client.query<{
@@ -165,7 +216,7 @@ for (const location of locations.rows) {
     const chosen = target.rows[0];
     const comboId = chosen ? comboIds.get(chosen.name) : undefined;
     if (!chosen || !comboId) {
-      console.log(`Left ${row.reservation_id} on its module; no single module holds ${row.children_count}`);
+      console.log(`Left ${row.reservation_id} on its tables; no single table holds ${row.children_count}`);
       continue;
     }
     await client.query(`update allocations set resource_id = $2 where reservation_id = $1`, [row.reservation_id, chosen.id]);

@@ -26,8 +26,8 @@ export type WorkplaceFixture = {
 };
 
 /**
- * The two visits the local seed adds on top of the three Tagesmappe parties.
- * They are what Übersicht shows above Müller, Schmidt and Weber.
+ * Sample visits kept for the fixture check. They are not written into
+ * reservations. Buchungen only shows rows that staff or the website stored.
  */
 export const workplaceFixtures: readonly WorkplaceFixture[] = [
   {

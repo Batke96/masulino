@@ -5,6 +5,7 @@ import {
   isAppError,
   isReservationEmail,
   readStoredWebsiteBooking,
+  windowMinutes,
   windowStart,
   type WebsiteBirthday,
   type WebsiteBooking,
@@ -17,7 +18,7 @@ import { DateTime } from "luxon";
 import { createStaffBooking } from "./booking";
 import { type PlanFloor } from "./floor-seat";
 import { bumpRate } from "./context";
-import { enqueueConfirmationAndReminder } from "./delivery";
+import { enqueueConfirmationAndReminder, enqueueRejection, type ReservationMailPayload } from "./delivery";
 import { parseVenueLocal } from "./time";
 
 const GROUP_CODE = "gruppenbesuch";
@@ -156,7 +157,7 @@ export async function listWebsiteRequests(args: {
         ? sql`
             ${requestSelect}
             where r.location_id = ${args.locationId}
-              and r.status in ('angefragt', 'bearbeitet')
+              and r.status in ('angefragt', 'bearbeitet', 'abgelehnt')
             order by r.received_at desc
             limit 200
           `
@@ -233,8 +234,47 @@ export async function rejectWebsiteRequest(args: {
     });
     const updated = await readRow(tx, args.locationId, args.requestId);
     if (!updated) throw new AppError("not_found", "request");
+    const booking = readStoredWebsiteBooking(asPayload(updated.payload));
+    if (updated.status === "abgelehnt" && booking) {
+      await enqueueRejection(tx, {
+        tenantId: args.actor.tenantId,
+        requestId: args.requestId,
+        payload: rejectionMail(booking, reason),
+      });
+    }
     return { ok: true, request: toView(updated) };
   });
+}
+
+function rejectionMail(booking: WebsiteBooking, reason: string): ReservationMailPayload {
+  if (booking.buchung === "kita") {
+    return {
+      kind: "rejection",
+      to: booking.email,
+      organizerName: booking.ansprechpartner,
+      reference: "",
+      localDate: booking.wunschtermin,
+      localTime: windowStart(booking.zeitfenster),
+      packageName: GROUP_NAME,
+      cancellationPolicy: "",
+      reservationId: "",
+      version: 1,
+      reason,
+    };
+  }
+  return {
+    kind: "rejection",
+    to: booking.email,
+    organizerName: `${booking.vorname} ${booking.nachname}`.trim(),
+    reference: "",
+    localDate: booking.datum,
+    localTime: windowStart(booking.zeitfenster),
+    packageName: booking.paket === "deluxe" ? "Deluxe" : "Comfort",
+    cancellationPolicy: "",
+    reservationId: "",
+    version: 1,
+    reason,
+  };
 }
 
 type ReservationLink = {
@@ -249,25 +289,26 @@ async function reservationLink(tx: Tx, reservationId: string): Promise<Reservati
     reference: string;
     local_date: string;
     starts_at: Date;
-    duration_minutes: number;
+    ends_at: Date;
     timezone: string;
   }>(
     tx,
     sql`
-      select r.reference, r.local_date::text as local_date, r.starts_at, p.duration_minutes, l.timezone
+      select r.reference, r.local_date::text as local_date, r.starts_at, r.ends_at, l.timezone
       from reservations r
-      join packages p on p.id = r.package_id
       join locations l on l.id = r.location_id
       where r.id = ${reservationId}
     `,
   );
   const row = found[0];
   if (!row) return null;
+  const start = new Date(row.starts_at).getTime();
+  const end = new Date(row.ends_at).getTime();
   return {
     reference: row.reference,
     localDate: row.local_date,
     localTime: DateTime.fromJSDate(new Date(row.starts_at)).setZone(row.timezone).toFormat("HH:mm"),
-    durationMinutes: row.duration_minutes,
+    durationMinutes: Math.round((end - start) / 60_000),
   };
 }
 
@@ -288,7 +329,7 @@ async function linkAccepted(args: {
         decided_by_principal_id = ${args.actor.principalId}
     where id = ${args.requestId}
       and location_id = ${args.locationId}
-      and status in ('angefragt', 'bearbeitet')
+      and status in ('angefragt', 'bearbeitet', 'abgelehnt')
   `);
   await insertAudit(args.tx, {
     tenantId: args.actor.tenantId,
@@ -390,6 +431,7 @@ async function acceptBirthday(args: {
       correlationId: args.correlationId,
       planFloor: args.planFloor,
       preparationTasks: () => args.preparationTasks,
+      visitMinutes: windowMinutes(args.booking.zeitfenster),
     });
   } catch (error) {
     if (isAppError(error) && (error.code === "validation" || error.code === "incomplete_rules")) {
@@ -492,9 +534,6 @@ async function acceptKita(args: {
       if (!link) throw new AppError("not_found", "reservation");
       return { ok: true, request: toView(current), ...link };
     }
-    if (current.status === "abgelehnt") {
-      return { ok: false, reason: "Die Anfrage ist bereits abgelehnt." };
-    }
     const pkg = await rows<{ id: string }>(
       tx,
       sql`
@@ -584,9 +623,6 @@ export async function acceptWebsiteRequest(args: {
     const link = await withTenant(args.actor.tenantId, (tx) => reservationLink(tx, current.reservation_id!));
     if (!link) throw new AppError("not_found", "reservation");
     return { ok: true, request: toView(current), ...link };
-  }
-  if (current.status === "abgelehnt") {
-    return { ok: false, reason: "Die Anfrage ist bereits abgelehnt." };
   }
   const booking = readStoredWebsiteBooking(asPayload(current.payload));
   if (!booking) return { ok: false, reason: "Die gespeicherte Anfrage ist unvollständig." };

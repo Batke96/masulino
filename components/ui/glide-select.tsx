@@ -11,6 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
+import { createPortal } from "react-dom"
 import { Check, ChevronDown } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -118,9 +119,9 @@ export function GlideSelect({
   const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed")
   const [active, setActive] = useState<number | null>(null)
   const [side, setSide] = useState(placement)
-  const [menuSpace, setMenuSpace] = useState(0)
   const [fitWidth, setFitWidth] = useState<number | undefined>(menuWidth)
   const rootRef = useRef<HTMLDivElement>(null)
+  const layerRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLSpanElement>(null)
@@ -169,36 +170,51 @@ export function GlideSelect({
   }, [button, fontSize, itemsKey, menuWidth, placeholder, showTags, items, triggerChrome])
 
   useLayoutEffect(() => {
+    const layer = layerRef.current
     const el = menuRef.current
-    const root = rootRef.current
-    if (phase !== "open" || !el || !root) {
-      setMenuSpace(0)
-      return
+    const trigger = triggerRef.current
+    if (phase === "closed" || !layer || !el || !trigger) return
+
+    const place = () => {
+      const rect = trigger.getBoundingClientRect()
+      const need = el.offsetHeight + MENU_GAP
+      const nextSide =
+        placement === "bottom" && rect.bottom + need > window.innerHeight
+          ? "top"
+          : placement === "top" && rect.top - need < 0
+            ? "bottom"
+            : placement
+      layer.style.top = `${rect.top}px`
+      layer.style.left = `${rect.left}px`
+      layer.style.width = `${rect.width}px`
+      layer.style.height = `${rect.height}px`
+      setSide((current) => (current === nextSide ? current : nextSide))
     }
-    const r = root.getBoundingClientRect()
-    const need = el.offsetHeight + MENU_GAP
-    const nextSide =
-      placement === "bottom" && r.bottom + need > window.innerHeight
-        ? "top"
-        : placement === "top" && r.top - need < 0
-          ? "bottom"
-          : placement
-    setSide(nextSide)
-    setMenuSpace(nextSide === "bottom" ? need : 0)
-    el.style.transitionDuration = instant.current ? "0ms" : ""
-    el.dataset.state = "closed"
-    void el.offsetHeight
-    el.dataset.state = "open"
-    const p = pillRef.current
-    if (p) {
-      p.style.transition = "none"
-      p.style.transform = `translateY(${Math.max(0, selected) * step}px)`
-      p.style.opacity = "0"
-      void p.offsetHeight
-      p.style.transition = ""
+
+    place()
+    if (phase === "open") {
+      el.style.transitionDuration = instant.current ? "0ms" : ""
+      el.dataset.state = "closed"
+      void el.offsetHeight
+      el.dataset.state = "open"
+      const p = pillRef.current
+      if (p) {
+        p.style.transition = "none"
+        p.style.transform = `translateY(${Math.max(0, selected) * step}px)`
+        p.style.opacity = "0"
+        void p.offsetHeight
+        p.style.transition = ""
+      }
+    }
+
+    window.addEventListener("scroll", place, true)
+    window.addEventListener("resize", place)
+    return () => {
+      window.removeEventListener("scroll", place, true)
+      window.removeEventListener("resize", place)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase])
+  }, [phase, placement, align])
 
   useLayoutEffect(() => {
     const p = pillRef.current
@@ -285,7 +301,10 @@ export function GlideSelect({
   useEffect(() => {
     if (phase === "closed") return undefined
     const onDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) close("pop")
+      const target = e.target
+      if (!(target instanceof Node)) return
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      close("pop")
     }
     document.addEventListener("pointerdown", onDown, true)
     return () => document.removeEventListener("pointerdown", onDown, true)
@@ -341,6 +360,22 @@ export function GlideSelect({
   }
 
   const origin = `${side === "bottom" ? "top" : "bottom"} ${align}`
+  const tokens = {
+    "--gs-accent": accentColor,
+    "--gs-surface": surfaceColor,
+    "--gs-highlight": highlightColor,
+    "--gs-text": textColor,
+    "--gs-radius": `${shape}px`,
+    "--gs-inner-radius": `${button ? shape : Math.max(3, shape - 4)}px`,
+    "--gs-chip": `${button ? 36 : S.chip}px`,
+    "--gs-row": `${S.row}px`,
+    "--gs-font": `${fontSize}px`,
+    "--gs-menu-w": "100%",
+    "--gs-pop": `${popDuration}ms`,
+    "--gs-pop-out": `${popOut}ms`,
+    "--gs-glide": `${glideDuration}ms`,
+    "--gs-origin": origin,
+  } as CSSProperties
 
   return (
     <div
@@ -350,26 +385,7 @@ export function GlideSelect({
       data-size={size}
       data-variant={variant}
       data-disabled={disabled ? "" : undefined}
-      style={
-        {
-          width: fitWidth ? `${fitWidth}px` : undefined,
-          "--gs-accent": accentColor,
-          "--gs-surface": surfaceColor,
-          "--gs-highlight": highlightColor,
-          "--gs-text": textColor,
-          "--gs-radius": `${shape}px`,
-          "--gs-inner-radius": `${button ? shape : Math.max(3, shape - 4)}px`,
-          "--gs-chip": `${button ? 36 : S.chip}px`,
-          "--gs-row": `${S.row}px`,
-          "--gs-font": `${fontSize}px`,
-          "--gs-menu-w": "100%",
-          "--gs-pop": `${popDuration}ms`,
-          "--gs-pop-out": `${popOut}ms`,
-          "--gs-glide": `${glideDuration}ms`,
-          "--gs-origin": origin,
-          "--gs-menu-space": menuSpace > 0 ? `${menuSpace}px` : undefined,
-        } as CSSProperties
-      }
+      style={{ ...tokens, width: fitWidth ? `${fitWidth}px` : undefined }}
       onAnimationEnd={(e) => {
         if (e.animationName === "gs-swap" && rootRef.current) delete rootRef.current.dataset.swap
       }}
@@ -400,10 +416,19 @@ export function GlideSelect({
           <ChevronDown size={button ? 16 : 14} strokeWidth={1.8} />
         </span>
       </button>
-      {phase !== "closed" ? (
+      {phase !== "closed"
+        ? createPortal(
+        <div
+          ref={layerRef}
+          className="glide-select glide-select-layer"
+          data-size={size}
+          data-variant={variant}
+          style={tokens}
+        >
         <div
           ref={menuRef}
           className="glide-select__menu"
+          data-slot="glide-select-menu"
           data-state="open"
           data-side={side}
           data-align={align}
@@ -443,7 +468,10 @@ export function GlideSelect({
             ))}
           </div>
         </div>
-      ) : null}
+        </div>,
+          document.body,
+        )
+        : null}
     </div>
   )
 }

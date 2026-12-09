@@ -34,16 +34,13 @@ import {
   type Role,
   type PlanWeek,
   type SkillKey,
-  type WeekdayKey,
 } from "@/lib/personal"
 import { usePersonal } from "./personal-context"
 import { DateField, Field, HourSelect, NumberField, Pill, useFocusReturn } from "./personal-ui"
-import { SegmentNav } from "./segment-nav"
 
 const kindOptions = (Object.keys(exceptionLabels) as ExceptionKind[]).map((value) => ({ value, label: exceptionLabels[value] }))
-const weekdayOptions = weekdayKeys.map((value) => ({ value, label: dayNames[value] }))
 const roleOptions = (Object.keys(roleLabels) as Role[]).map((value) => ({ value, label: roleLabels[value] }))
-const priorityItems = (Object.keys(priorityLabels) as Priority[]).map((value) => ({ value, label: priorityLabels[value] }))
+const priorityOptions = (Object.keys(priorityLabels) as Priority[]).map((value) => ({ value, label: priorityLabels[value] }))
 
 type Sheet = {
   employee: Employee
@@ -282,7 +279,6 @@ function EmployeeSheet({
               onInvalid={setHoursInvalid}
             />
             <AvailabilityEditor
-              name={draft.employee.name}
               availability={draft.availability}
               onChange={(availability) => setDraft({ ...draft, availability })}
             />
@@ -303,7 +299,26 @@ function EmployeeSheet({
             <ProfileView employee={saved.employee} />
             <AvailabilityView availability={saved.availability} />
             <ConflictList rows={conflicts} onOpenDay={(weekId, date) => requestLeave(() => openDay(weekId, date))} />
-            <ExceptionView exceptions={saved.exceptions} />
+            <ExceptionView
+              employeeId={saved.employee.id}
+              name={saved.employee.name}
+              exceptions={saved.exceptions}
+              onAdd={(exception) =>
+                commit(
+                  { type: "addException", exception },
+                  "Ausnahme hinzugefügt",
+                  { description: `${saved.employee.name}: ${formatExceptionRange(exception.startDate, exception.endDate)}` },
+                )
+              }
+              onRemove={(id) => {
+                const item = saved.exceptions.find((entry) => entry.id === id)
+                commit(
+                  { type: "removeException", id },
+                  "Ausnahme entfernt",
+                  { description: item ? `${saved.employee.name}: ${formatExceptionRange(item.startDate, item.endDate)}` : saved.employee.name },
+                )
+              }}
+            />
           </>
         )}
       </fieldset>
@@ -347,26 +362,34 @@ function ProfileView({ employee }: { employee: Employee }) {
   const skills = skillKeys.filter((skill) => employee.skills[skill])
   return (
     <section className="personal-section" aria-label="Profil">
-      <dl className="personal-person-facts">
-        <div>
-          <dt>Rolle</dt>
-          <dd>{roleLabels[employee.role]}</dd>
+      <div className="section-head">
+        <h2>Profil</h2>
+      </div>
+      <div className="personal-form">
+        <dl className="personal-person-facts">
+          <div>
+            <dt>Rolle</dt>
+            <dd>{roleLabels[employee.role]}</dd>
+          </div>
+          <div>
+            <dt>Priorität</dt>
+            <dd>{priorityLabels[employee.priority]}</dd>
+          </div>
+          <div>
+            <dt>Soll</dt>
+            <dd>{employee.targetHours} Std./Woche</dd>
+          </div>
+          <div>
+            <dt>Höchstens</dt>
+            <dd>{employee.maxHours} Std./Woche</dd>
+          </div>
+        </dl>
+        <div className="personal-skills">
+          <span className="personal-field-label">Fähigkeiten</span>
+          <div className="personal-pills">
+            {skills.length > 0 ? skills.map((skill) => <Pill key={skill}>{skillLabels[skill]}</Pill>) : <Pill>Keine Zusatzfähigkeit</Pill>}
+          </div>
         </div>
-        <div>
-          <dt>Priorität</dt>
-          <dd>{priorityLabels[employee.priority]}</dd>
-        </div>
-        <div>
-          <dt>Soll</dt>
-          <dd>{employee.targetHours} Std./Woche</dd>
-        </div>
-        <div>
-          <dt>Höchstens</dt>
-          <dd>{employee.maxHours} Std./Woche</dd>
-        </div>
-      </dl>
-      <div className="personal-pills">
-        {skills.length > 0 ? skills.map((skill) => <Pill key={skill}>{skillLabels[skill]}</Pill>) : <Pill>Keine Zusatzfähigkeit</Pill>}
       </div>
     </section>
   )
@@ -405,29 +428,58 @@ function AvailabilityView({ availability }: { availability: Availability }) {
   )
 }
 
-function ExceptionView({ exceptions }: { exceptions: readonly AvailabilityException[] }) {
+function ExceptionView({
+  employeeId,
+  name,
+  exceptions,
+  onAdd,
+  onRemove,
+}: {
+  employeeId: string
+  name: string
+  exceptions: readonly AvailabilityException[]
+  onAdd: (exception: Omit<AvailabilityException, "id">) => void
+  onRemove: (id: string) => void
+}) {
+  const [open, setOpen] = useState(false)
   return (
     <section className="personal-section" aria-label="Ausnahmen">
       <div className="section-head">
         <h2>Ausnahmen</h2>
-        <Pill>{exceptions.length === 0 ? "Keine" : exceptions.length === 1 ? "1 Eintrag" : `${exceptions.length} Einträge`}</Pill>
+        <ActionButton action="add" variant="icon" onClick={() => setOpen((value) => !value)} />
       </div>
+      {open ? <ExceptionComposer employeeId={employeeId} name={name} exceptions={exceptions} onAdd={onAdd} /> : null}
       {exceptions.length === 0 ? (
-        <div className="empty-state personal-empty">
-          <h3>Keine Ausnahmen eingetragen</h3>
-          <p>Urlaub und einzelne freie Tage erscheinen hier.</p>
-        </div>
+        <EmptyExceptions note="Urlaub und einzelne freie Tage erscheinen hier." />
       ) : (
-        <ul className="personal-read-list">
+        <ul className="personal-exception-list">
           {exceptions.map((item) => (
             <li key={item.id}>
-              <span>{formatExceptionRange(item.startDate, item.endDate)}</span>
+              <CalendarDays size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span>
+                <strong>{formatExceptionRange(item.startDate, item.endDate)}</strong>
+              </span>
               <Pill tone={item.kind === "urlaub" ? "blue" : "amber"}>{exceptionLabels[item.kind]}</Pill>
+              <ActionButton
+                action="remove"
+                variant="icon"
+                label={`Ausnahme ${formatExceptionRange(item.startDate, item.endDate)} entfernen`}
+                onClick={() => onRemove(item.id)}
+              />
             </li>
           ))}
         </ul>
       )}
     </section>
+  )
+}
+
+function EmptyExceptions({ note }: { note: string }) {
+  return (
+    <div className="empty-state personal-empty">
+      <h3>Keine Ausnahmen eingetragen</h3>
+      <p>{note}</p>
+    </div>
   )
 }
 
@@ -472,7 +524,7 @@ function ProfileEditor({
         <h2>Profil</h2>
       </div>
       <div className="personal-form">
-        <div className="personal-form-row">
+        <div className="personal-profile-grid">
           <div className="personal-field">
             <span className="personal-field-label">Rolle</span>
             <GlideSelect
@@ -486,18 +538,19 @@ function ProfileEditor({
             />
           </div>
           <div className="personal-field">
-            <span className="personal-field-label">Priorität bei der Planung</span>
-            <SegmentNav
-              label={`Priorität von ${employee.name}`}
+            <span className="personal-field-label">Priorität</span>
+            <GlideSelect
+              className="personal-select"
+              options={priorityOptions}
               value={employee.priority}
-              onChange={(value) => onEmployee({ ...employee, priority: value })}
-              items={priorityItems}
+              onChange={(value) => onEmployee({ ...employee, priority: value as Priority })}
+              showTags={false}
+              size="md"
+              ariaLabel={`Priorität von ${employee.name}`}
             />
           </div>
-        </div>
-        <div className="personal-form-row">
-          <NumberField label="Soll-Stunden pro Woche" value={target} onChange={(value) => changeHours(value, max)} min={0} max={99} suffix="Std." invalid={Boolean(error)} />
-          <NumberField label="Höchststunden pro Woche" value={max} onChange={(value) => changeHours(target, value)} min={1} max={99} suffix="Std." invalid={Boolean(error)} />
+          <NumberField label="Soll" value={target} onChange={(value) => changeHours(value, max)} min={0} max={99} suffix="Std." invalid={Boolean(error)} />
+          <NumberField label="Höchstens" value={max} onChange={(value) => changeHours(target, value)} min={1} max={99} suffix="Std." invalid={Boolean(error)} />
         </div>
         {error ? (
           <p className="personal-field-error" role="alert">
@@ -506,12 +559,14 @@ function ProfileEditor({
         ) : null}
         <fieldset className="personal-skills">
           <legend className="personal-field-label">Fähigkeiten</legend>
-          {skillKeys.map((skill) => (
-            <label key={skill} className="personal-check">
-              <Checkbox checked={employee.skills[skill]} onCheckedChange={(value) => setSkill(skill, value === true)} />
-              <span>{skillLabels[skill]}</span>
-            </label>
-          ))}
+          <div className="personal-skill-grid">
+            {skillKeys.map((skill) => (
+              <label key={skill} className="personal-check">
+                <Checkbox checked={employee.skills[skill]} onCheckedChange={(value) => setSkill(skill, value === true)} />
+                <span>{skillLabels[skill]}</span>
+              </label>
+            ))}
+          </div>
         </fieldset>
         <p className="personal-field-hint">
           {cleaning
@@ -530,64 +585,60 @@ function parseHours(value: string): number | null {
 }
 
 function AvailabilityEditor({
-  name,
   availability,
   onChange,
 }: {
-  name: string
   availability: Availability
   onChange: (availability: Availability) => void
 }) {
-  const [weekday, setWeekday] = useState<WeekdayKey>("mo")
-  const day = availability[weekday]
   return (
     <section className="personal-section" aria-label="Regelmäßige Verfügbarkeit">
       <div className="section-head">
         <h2>Regelmäßige Verfügbarkeit</h2>
       </div>
-      <div className="personal-compact-row">
-        <Field label="Tag">
-          <GlideSelect
-            className="personal-select"
-            options={weekdayOptions}
-            value={weekday}
-            onChange={(value) => setWeekday(value as WeekdayKey)}
-            showTags={false}
-            size="md"
-            ariaLabel="Wochentag"
-          />
-        </Field>
-        <label className="personal-check">
-          <Checkbox
-            checked={day.available}
-            onCheckedChange={(value) => onChange({ ...availability, [weekday]: { ...day, available: value === true } })}
-          />
-          <span>Verfügbar</span>
-        </label>
-        {day.available ? (
-          <>
-            <Field label="Von">
-              <HourSelect
-                label={`Verfügbar von, ${dayNames[weekday]}`}
-                from={6}
-                to={22}
-                value={day.from}
-                onChange={(from) => onChange({ ...availability, [weekday]: { ...day, from, to: Math.max(day.to, from + 60) } })}
-              />
-            </Field>
-            <Field label="Bis">
-              <HourSelect
-                label={`Verfügbar bis, ${dayNames[weekday]}`}
-                from={Math.floor(day.from / 60) + 1}
-                to={23}
-                value={day.to}
-                onChange={(to) => onChange({ ...availability, [weekday]: { ...day, to } })}
-              />
-            </Field>
-          </>
-        ) : (
-          <p className="personal-field-hint">{name} wird am {dayNames[weekday]} nicht eingeplant. Eine Schicht an diesem Tag erzeugt nach dem Speichern einen Hinweis im Dienstplan.</p>
-        )}
+      <div className="personal-week-edit">
+        {weekdayKeys.map((key) => {
+          const day = availability[key]
+          return (
+            <div key={key} className="personal-week-edit-row">
+              <span className="personal-week-edit-day">{dayNames[key]}</span>
+              <label className="personal-check personal-week-edit-check">
+                <Checkbox
+                  checked={day.available}
+                  aria-label={`${dayNames[key]} verfügbar`}
+                  onCheckedChange={(value) => onChange({ ...availability, [key]: { ...day, available: value === true } })}
+                />
+                <span>Verfügbar</span>
+              </label>
+              {day.available ? (
+                <>
+                  <div className="personal-week-edit-time">
+                    <span className="personal-field-label">Von</span>
+                    <HourSelect
+                      label={`Verfügbar von, ${dayNames[key]}`}
+                      from={6}
+                      to={22}
+                      value={day.from}
+                      onChange={(from) => onChange({ ...availability, [key]: { ...day, from, to: Math.max(day.to, from + 60) } })}
+                    />
+                  </div>
+                  <div className="personal-week-edit-time">
+                    <span className="personal-field-label">Bis</span>
+                    <HourSelect
+                      label={`Verfügbar bis, ${dayNames[key]}`}
+                      from={Math.floor(day.from / 60) + 1}
+                      to={23}
+                      value={day.to}
+                      onChange={(to) => onChange({ ...availability, [key]: { ...day, to } })}
+                    />
+                  </div>
+                </>
+              ) : (
+                <p className="personal-week-edit-off">nicht verfügbar</p>
+              )}
+            </div>
+          )
+        })}
       </div>
     </section>
   )
@@ -636,43 +687,23 @@ function ExceptionEditor({
   onChange: (exceptions: AvailabilityException[]) => void
   nextId: () => string
 }) {
-  const [kind, setKind] = useState<ExceptionKind>("ganztags")
-  const [startDate, setStartDate] = useState(addDays(DEMO_DATE, 2))
-  const [endDate, setEndDate] = useState(addDays(DEMO_DATE, 2))
-  const effectiveEnd = kind === "urlaub" ? (endDate < startDate ? startDate : endDate) : startDate
-  const overlap = exceptions.some((item) => item.startDate <= effectiveEnd && startDate <= item.endDate)
-
-  function addException() {
-    if (overlap) return
-    const next = [...exceptions, { id: nextId(), employeeId, startDate, endDate: effectiveEnd, kind }]
-    next.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id))
-    onChange(next)
-  }
-
   return (
     <section className="personal-section" aria-label="Ausnahmen">
       <div className="section-head">
         <h2>Ausnahmen</h2>
-        <Pill>{exceptions.length === 0 ? "Keine" : exceptions.length === 1 ? "1 Eintrag" : `${exceptions.length} Einträge`}</Pill>
       </div>
-      <div className="personal-compact-row">
-        <DateField label={kind === "urlaub" ? "Von" : "Datum"} value={startDate} min={DEMO_DATE} onChange={(next) => { setStartDate(next); if (endDate < next) setEndDate(next) }} />
-        <Field label="Art">
-          <GlideSelect className="personal-select" options={kindOptions} value={kind} onChange={(next) => setKind(next as ExceptionKind)} showTags={false} size="md" ariaLabel="Art der Ausnahme" />
-        </Field>
-        {kind === "urlaub" ? <DateField label="Bis" value={effectiveEnd} min={startDate} onChange={setEndDate} /> : null}
-        <ActionButton action="add" variant="dark" disabled={overlap} onClick={addException} />
-      </div>
-      {overlap ? (
-        <p className="personal-field-error" role="alert">
-          Für diesen Zeitraum besteht bereits eine Ausnahme von {name}.
-        </p>
-      ) : null}
+      <ExceptionComposer
+        employeeId={employeeId}
+        name={name}
+        exceptions={exceptions}
+        onAdd={(exception) => {
+          const next = [...exceptions, { ...exception, id: nextId() }]
+          next.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id))
+          onChange(next)
+        }}
+      />
       {exceptions.length === 0 ? (
-        <div className="empty-state personal-empty">
-          <h3>Keine Ausnahmen eingetragen</h3>
-          <p>Urlaub und einzelne freie Tage erscheinen hier und gelten nach dem Speichern.</p>
-        </div>
+        <EmptyExceptions note="Urlaub und einzelne freie Tage erscheinen hier und gelten nach dem Speichern." />
       ) : (
         <ul className="personal-exception-list">
           {exceptions.map((item) => (
@@ -695,5 +726,46 @@ function ExceptionEditor({
         </ul>
       )}
     </section>
+  )
+}
+
+function ExceptionComposer({
+  employeeId,
+  name,
+  exceptions,
+  onAdd,
+}: {
+  employeeId: string
+  name: string
+  exceptions: readonly AvailabilityException[]
+  onAdd: (exception: Omit<AvailabilityException, "id">) => void
+}) {
+  const [kind, setKind] = useState<ExceptionKind>("ganztags")
+  const [startDate, setStartDate] = useState(addDays(DEMO_DATE, 2))
+  const [endDate, setEndDate] = useState(addDays(DEMO_DATE, 2))
+  const effectiveEnd = kind === "urlaub" ? (endDate < startDate ? startDate : endDate) : startDate
+  const overlap = exceptions.some((item) => item.startDate <= effectiveEnd && startDate <= item.endDate)
+
+  function addException() {
+    if (overlap) return
+    onAdd({ employeeId, startDate, endDate: effectiveEnd, kind })
+  }
+
+  return (
+    <div className="personal-exception-form">
+      <div className="personal-compact-row">
+        <DateField label={kind === "urlaub" ? "Von" : "Datum"} value={startDate} min={DEMO_DATE} onChange={(next) => { setStartDate(next); if (endDate < next) setEndDate(next) }} />
+        <Field label="Art">
+          <GlideSelect className="personal-select" options={kindOptions} value={kind} onChange={(next) => setKind(next as ExceptionKind)} showTags={false} size="md" ariaLabel="Art der Ausnahme" />
+        </Field>
+        {kind === "urlaub" ? <DateField label="Bis" value={effectiveEnd} min={startDate} onChange={setEndDate} /> : null}
+        <ActionButton action="add" variant="dark" disabled={overlap} onClick={addException} />
+      </div>
+      {overlap ? (
+        <p className="personal-field-error" role="alert">
+          Für diesen Zeitraum besteht bereits eine Ausnahme von {name}.
+        </p>
+      ) : null}
+    </div>
   )
 }

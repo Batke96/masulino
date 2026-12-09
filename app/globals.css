@@ -430,27 +430,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   border-color:#e0d3b4;
   color:var(--text);
 }
-.table-modules{
+.table-fill{
   position:absolute;
   inset:0;
-  display:flex;
-  flex-direction:column;
-  justify-content:stretch;
-  gap:1.5cqw;
-}
-.table-module{
-  flex:1 1 0;
-  min-height:0;
   border-radius:999px;
-  border:1px solid transparent;
+  border:1px solid #e0b83a;
+  background:#ffd54d;
 }
-.table-module.yellow{background:#ffd54d;border-color:#e0b83a}
-.table-module.orange{background:#eb905f;border-color:#d57a48}
-.table-module.free{background:#fffdf8}
-.table-module.reserved{background:#f6c453}
-.table-module.booked{background:var(--primary)}
-.floor-swatch.six::before{background:#ffd54d;border-color:#e0b83a}
-.floor-swatch.ten::before{background:#eb905f;border-color:#d57a48}
+.table-fill.reserved{background:#f6c453}
+.table-fill.booked{background:var(--primary);border-color:transparent}
+.floor-swatch.free::before{background:#ffd54d;border-color:#e0b83a}
 .table-tile strong,
 .table-tile .table-seats{
   position:relative;

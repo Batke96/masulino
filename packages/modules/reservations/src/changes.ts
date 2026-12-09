@@ -9,7 +9,7 @@ import { applySeating, prepareSeating, type PlanFloor, type SeatModule } from ".
 import { classifyGuestPatch } from "./guest-policy";
 import { parseVenueLocal } from "./time";
 
-const moduleName = /^Tisch (\d+)\.(\d+)$/;
+const tableName = /^Tisch (\d+)(?:\.\d+)?$/;
 
 function instant(value: { toUTC: () => { toISO: () => string | null }; toJSDate: () => Date }): string {
   return value.toUTC().toISO() ?? value.toJSDate().toISOString();
@@ -72,9 +72,11 @@ export async function rescheduleReservation(args: {
       );
       const modules: SeatModule[] = [];
       for (const row of held) {
-        const match = moduleName.exec(row.name);
+        const match = tableName.exec(row.name);
         if (!match) continue;
-        modules.push({ table: Number(match[1]), module: Number(match[2]) });
+        const table = Number(match[1]);
+        if (table < 1 || table > 14 || modules.some((item) => item.table === table)) continue;
+        modules.push({ table, module: 1 });
       }
       const oldStart = held[0] ? new Date(held[0].occ_start) : new Date(current.starts_at);
       const oldEnd = held[0] ? new Date(held[0].occ_end) : new Date(current.ends_at);
@@ -111,7 +113,7 @@ export async function rescheduleReservation(args: {
         plan: args.planFloor,
         focus: {
           id: current.id,
-          children,
+          children: children + adults,
           start: instant(occupancyStart),
           end: instant(occupancyEnd),
           modules,

@@ -45,14 +45,12 @@ function lineOf(order: readonly number[]): Mod[] {
   for (const table of order) {
     const seat = tableSeats.find((item) => item.id === table);
     if (!seat) continue;
-    for (const module of seat.modules) {
-      line.push({
-        table,
-        module: module.index,
-        seats: module.seats,
-        key: moduleKey({ table, module: module.index }),
-      });
-    }
+    line.push({
+      table,
+      module: 1,
+      seats: seat.seats,
+      key: moduleKey({ table, module: 1 }),
+    });
   }
   return line;
 }

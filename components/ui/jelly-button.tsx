@@ -14,6 +14,8 @@ type JellyButtonProps = Omit<HTMLMotionProps<"button">, "onClick" | "children"> 
   pressed?: boolean
   fuseContent?: ReactNode
   fuseName?: string
+  /** Changing this token starts the fuse without a click on this button. */
+  armToken?: number
   children?: ReactNode
   onClick?: HTMLMotionProps<"button">["onClick"]
   onFuseStart?: () => void
@@ -44,6 +46,7 @@ export const JellyButton = forwardRef<HTMLButtonElement, JellyButtonProps>(funct
   pressed,
   fuseContent,
   fuseName,
+  armToken,
   onClick,
   onFuseStart,
   onFuseCommit,
@@ -55,6 +58,8 @@ export const JellyButton = forwardRef<HTMLButtonElement, JellyButtonProps>(funct
   const [phase, setPhase] = useState<"idle" | "undo">("idle")
   const [paused, setPaused] = useState(false)
   const fusing = useRef(false)
+  const nodeRef = useRef<HTMLButtonElement | null>(null)
+  const beginRef = useRef<(node: HTMLButtonElement) => void>(() => {})
   const pointer = useRef(false)
   const keyboard = useRef(false)
   const pausedRef = useRef(false)
@@ -139,6 +144,15 @@ export const JellyButton = forwardRef<HTMLButtonElement, JellyButtonProps>(funct
     stopTimer()
   }, [])
 
+  useEffect(() => {
+    if (!armToken || undo !== "fuse") return
+    const node = nodeRef.current
+    if (!node || fusing.current) return
+    beginRef.current(node)
+  }, [armToken, undo])
+
+  beginRef.current = begin
+
   const showFuse = undo === "fuse" && phase === "undo"
   const label = showFuse && fuseName ? fuseName : props["aria-label"]
 
@@ -155,7 +169,11 @@ export const JellyButton = forwardRef<HTMLButtonElement, JellyButtonProps>(funct
       whileTap={reduce ? undefined : { scaleX: 1.06, scaleY: 0.92 }}
       transition={pressSpring}
       {...props}
-      ref={ref}
+      ref={(node) => {
+        nodeRef.current = node
+        if (typeof ref === "function") ref(node)
+        else if (ref) ref.current = node
+      }}
       aria-label={label}
       onPointerEnter={(event) => {
         pointer.current = true

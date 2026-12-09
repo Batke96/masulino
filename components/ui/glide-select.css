@@ -193,6 +193,18 @@
   right: 0;
 }
 
+.glide-select.glide-select-layer {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  max-width: none;
+  pointer-events: none;
+}
+
+.glide-select.glide-select-layer .glide-select__menu {
+  pointer-events: auto;
+}
+
 .glide-select__list {
   position: relative;
   display: grid;

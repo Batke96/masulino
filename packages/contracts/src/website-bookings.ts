@@ -190,3 +190,16 @@ export function parseWebsiteKita(
 export function windowStart(zeitfenster: string): string {
   return zeitfenster.slice(0, 5);
 }
+
+/** Clock at the end of a label such as `14:30–19:00 Uhr`. */
+export function windowEnd(zeitfenster: string): string {
+  const clocks = zeitfenster.match(/\d{2}:\d{2}/g);
+  return clocks?.[1] ?? clocks?.[0] ?? "00:00";
+}
+
+/** Minutes from the start of a window to its end. The package length does not cap this. */
+export function windowMinutes(zeitfenster: string): number {
+  const [startHour, startMinute] = windowStart(zeitfenster).split(":").map(Number);
+  const [endHour, endMinute] = windowEnd(zeitfenster).split(":").map(Number);
+  return endHour! * 60 + endMinute! - (startHour! * 60 + startMinute!);
+}

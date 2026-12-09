@@ -14,7 +14,6 @@ import {
   tableRef,
   tableSeats,
   type FloorBooking,
-  type TableModule,
 } from "@/lib/booking/tables";
 
 const floorZone = "Europe/Berlin";
@@ -134,7 +133,6 @@ export function TableFloor({
             const names = occupants.map((booking) => booking.name).join(", ");
             const state = tone === "free" ? "frei" : tone === "reserved" ? "reserviert" : "gebucht";
             const selected = selectedId === seat.id;
-            const modules = [...seat.modules].reverse();
             return (
               <button
                 key={seat.id}
@@ -145,26 +143,17 @@ export function TableFloor({
                 aria-controls="floor-booking"
                 onClick={() => setSelectedId(selected ? null : seat.id)}
               >
-                <span className="table-modules" aria-hidden="true">
-                  {modules.map((module) => (
-                    <span
-                      key={module.index}
-                      className={`table-module ${moduleFill(seat.id, module, occupants)}`}
-                      style={{ flexGrow: module.seats }}
-                    />
-                  ))}
-                </span>
+                <span className={`table-fill ${tone}`} aria-hidden="true" />
                 <strong>T{seat.id}</strong>
                 <span className="table-seats">{seat.seats}</span>
-                <span className="sr-only">{`${modulePhrase(seat.modules)}, ${state}${names ? `, ${names}` : ""}`}</span>
+                <span className="sr-only">{`${seat.seats} Plätze, ${state}${names ? `, ${names}` : ""}`}</span>
               </button>
             );
           })}
       </div>
       <div className="floor-aside">
       <div className="floor-key">
-        <span className="floor-swatch six">6er</span>
-        <span className="floor-swatch ten">9/10</span>
+        <span className="floor-swatch free">Frei</span>
         <span className="floor-swatch reserved">Reserviert</span>
         <span className="floor-swatch booked">Gebucht</span>
       </div>
@@ -172,7 +161,7 @@ export function TableFloor({
           {selectedSeat ? (
             <>
               <h3>T{selectedSeat.id}</h3>
-              <p>{seatPhrase(selectedSeat)} · {selectedTone === "free" ? "Frei" : selectedTone === "reserved" ? "Reserviert" : "Gebucht"}</p>
+              <p>{selectedSeat.seats} Plätze · {selectedTone === "free" ? "Frei" : selectedTone === "reserved" ? "Reserviert" : "Gebucht"}</p>
               {selectedBookings.length === 0 ? (
                 <p>In diesem Fenster ist der Tisch nicht vergeben.</p>
               ) : selectedBookings.map((booking) => (
@@ -210,13 +199,8 @@ function heldModules(names: readonly string[]): SeatModule[] {
   const modules: SeatModule[] = [];
   for (const name of names) {
     const ref = tableRef(name);
-    if (!ref) continue;
-    if (ref.module !== null) {
-      modules.push({ table: ref.table, module: ref.module });
-      continue;
-    }
-    const seat = tableSeats.find((item) => item.id === ref.table);
-    for (const module of seat?.modules ?? []) modules.push({ table: ref.table, module: module.index });
+    if (!ref || modules.some((item) => item.table === ref.table)) continue;
+    modules.push({ table: ref.table, module: 1 });
   }
   return modules;
 }
@@ -248,27 +232,3 @@ function cornerNote(serviceDate: string, bookings: FloorBooking[]): string | nul
   return `${title}: ${plan.suggestions.join(" und ")}`;
 }
 
-function modulePhrase(modules: TableModule[]): string {
-  if (modules.length < 2) return `${modules[0]?.seats ?? 0} Plätze`;
-  const parts = [...modules].sort((left, right) => left.index - right.index).map((module) => module.seats);
-  const total = parts.reduce((sum, seats) => sum + seats, 0);
-  return `${parts.join(" plus ")} Plätze, zusammen ${total}`;
-}
-
-function seatPhrase(seat: { seats: number; modules: TableModule[] }): string {
-  if (seat.modules.length < 2) return `${seat.seats} Plätze`;
-  const parts = [...seat.modules].sort((left, right) => left.index - right.index).map((module) => module.seats);
-  return `${seat.seats} Plätze · ${parts.join(" + ")}`;
-}
-
-function moduleFill(tableId: number, module: TableModule, occupants: FloorBooking[]): string {
-  const holders = occupants.filter((booking) =>
-    booking.tables.some((name) => {
-      const ref = tableRef(name);
-      if (!ref || ref.table !== tableId) return false;
-      return ref.module === null || ref.module === module.index;
-    }),
-  );
-  if (holders.length === 0) return module.tone;
-  return seatTone(holders);
-}

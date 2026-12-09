@@ -23,6 +23,13 @@ export function datesFrom(start: string, count: number): string[] {
   return Array.from({ length: count }, (_, index) => addDays(start, index))
 }
 
+/** Monday-to-Sunday week that contains `anchor`, shifted by whole weeks. */
+export function weekDates(anchor: string, offset = 0): string[] {
+  const day = weekdayOf(anchor)
+  const monday = addDays(anchor, (day === 0 ? -6 : 1 - day) + offset * 7)
+  return datesFrom(monday, 7)
+}
+
 export function monthBounds(month: string): { from: string; to: string } {
   const from = `${month}-01`
   const to = addDays(`${shiftMonth(month, 1)}-01`, -1)

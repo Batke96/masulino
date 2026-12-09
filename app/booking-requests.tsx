@@ -1,20 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Cake, Inbox, Info, Users, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Baby, Banknote, Cake, CalendarDays, ChevronDown, Clock3, Info, Mail, MapPin, Package, Phone, School, User, Users, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { ListSearch } from "@/app/booking-lists";
 import { Block } from "@/components/ui/block";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { PillSelect } from "@/components/ui/pill-select";
+import { GlideSelect } from "@/components/ui/glide-select";
+import { JellyButton } from "@/components/ui/jelly-button";
 import { ActionButton, RowAction } from "@/components/ui/row-action";
+import { actionIcon } from "@/lib/ui/actions";
+import "./booking-requests.css";
 import { formatDayLabel, periodDates, type BookingPeriod } from "@/lib/booking/period";
 import {
   decideWebsiteRequest,
   fetchWebsiteRequests,
-  type WebsiteBirthdayPayload,
-  type WebsiteKitaPayload,
   type WebsiteRequestRow,
   type WebsiteRequestStatus,
 } from "@/lib/workspace/client";
@@ -30,7 +31,7 @@ function statusTone(status: WebsiteRequestStatus): string {
   if (status === "angefragt") return "amber";
   if (status === "bearbeitet") return "blue";
   if (status === "angenommen") return "green";
-  return "";
+  return "orange";
 }
 
 function euro(cents: number): string {
@@ -165,74 +166,117 @@ function textOrDash(value: string): string {
   return value.trim() ? value : "—";
 }
 
-function detailFields(row: WebsiteRequestRow): Array<{ label: string; value: string }> {
+type Fact = { label: string; value: string; icon: LucideIcon; wide?: boolean };
+
+const factIcon = { size: 18, strokeWidth: 1.8, "aria-hidden": true as const };
+
+function counted(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function bookingFacts(row: WebsiteRequestRow): Fact[] {
   const payload = row.payload;
-  const head = [
-    { label: "Eingang", value: receivedLabel(row.receivedAt) },
-    { label: "Status", value: statusLabel[row.status] },
-  ];
-  if (row.reference) head.push({ label: "Buchung", value: row.reference });
-  if (row.status === "abgelehnt") head.push({ label: "Grund", value: textOrDash(row.rejectionReason) });
-  if (!payload) return [...head, { label: "Inhalt", value: "Die gespeicherten Felder lassen sich nicht anzeigen." }];
-  if (payload.buchung === "geburtstag") return [...head, ...birthdayFields(payload)];
-  return [...head, ...kitaFields(payload)];
-}
-
-function birthdayFields(payload: WebsiteBirthdayPayload): Array<{ label: string; value: string }> {
-  return [
-    { label: "Art", value: "Geburtstag" },
-    { label: "Datum", value: dayLabel(payload.datum) },
-    { label: "Zeitfenster", value: payload.zeitfenster },
-    { label: "Paket", value: payload.paket === "deluxe" ? "Deluxe" : "Comfort" },
-    { label: "Geburtstagskind", value: payload.kind_name },
-    { label: "Alter", value: payload.kind_alter },
-    { label: "Kinder", value: String(payload.kinder) },
-    { label: "Kleinkinder", value: String(payload.kleinkinder) },
-    { label: "Erwachsene", value: String(payload.erwachsene) },
-    { label: "Erwachsenenzusatz", value: payload.erwachsenenZusatz ? "Ja" : "Nein" },
-    { label: "Vorschau", value: euro(payload.summeVorschau) },
-    { label: "Vorname", value: payload.vorname },
-    { label: "Nachname", value: payload.nachname },
-    { label: "Anrede", value: payload.anrede },
-    { label: "Adresse", value: payload.adresse },
-    { label: "PLZ", value: payload.plz },
-    { label: "E-Mail", value: payload.email },
-    { label: "Telefon", value: payload.telefon },
-    { label: "Nachricht", value: textOrDash(payload.nachricht) },
-    { label: "Quelle", value: textOrDash(payload.quelle) },
-  ];
-}
-
-function kitaFields(payload: WebsiteKitaPayload): Array<{ label: string; value: string }> {
-  return [
-    { label: "Art", value: "Kita und Schule" },
-    { label: "Wunschtermin", value: dayLabel(payload.wunschtermin) },
-    { label: "Zeitfenster", value: payload.zeitfenster },
-    { label: "Kinder", value: String(payload.kinder) },
-    { label: "Pädagogen", value: String(payload.paedagogen) },
-    { label: "Begleitpersonen", value: String(payload.begleitpersonen) },
-    { label: "Vorschau", value: euro(payload.summeVorschau) },
-    { label: "Einrichtung", value: payload.einrichtung },
-    { label: "Einrichtungsart", value: payload.art },
-    { label: "Ansprechpartner", value: payload.ansprechpartner },
-    { label: "Anrede", value: payload.anrede },
-    { label: "Adresse", value: payload.adresse },
-    { label: "PLZ", value: payload.plz },
-    { label: "E-Mail", value: payload.email },
-    { label: "Telefon", value: payload.telefon },
-    { label: "Nachricht", value: textOrDash(payload.nachricht) },
-    { label: "Quelle", value: textOrDash(payload.quelle) },
-  ];
-}
-
-function acceptNote(row: WebsiteRequestRow): string {
-  if (!row.payload) return "Diese Anfrage kann so nicht angenommen werden.";
-  if (row.payload.buchung === "geburtstag") {
-    const start = row.payload.zeitfenster.slice(0, 5);
-    return `Annehmen legt eine bestätigte Geburtstagsbuchung ab ${start} an. Dauer und Preis kommen aus dem Paket ${row.payload.paket === "deluxe" ? "Deluxe" : "Comfort"}, nicht aus der Vorschau ${euro(row.payload.summeVorschau)}. Die Website erhält keine Antwort, und es wird keine E-Mail verschickt.`;
+  if (!payload) return [{ label: "Inhalt", value: "Die gespeicherten Felder lassen sich nicht anzeigen.", icon: Info }];
+  if (payload.buchung === "geburtstag") {
+    return [
+      { label: "Art", value: "Geburtstag", icon: Cake },
+      { label: "Paket", value: payload.paket === "deluxe" ? "Deluxe" : "Comfort", icon: Package },
+      { label: "Datum", value: dayLabel(payload.datum), icon: CalendarDays },
+      { label: "Zeitfenster", value: payload.zeitfenster, icon: Clock3 },
+      { label: "Kinder", value: counted(payload.kinder, "Kind", "Kinder"), icon: Baby },
+      { label: "Kleinkinder", value: counted(payload.kleinkinder, "Kleinkind", "Kleinkinder"), icon: Baby },
+      { label: "Erwachsene", value: counted(payload.erwachsene, "Erwachsener", "Erwachsene"), icon: User },
+      { label: "Preis", value: euro(payload.summeVorschau), icon: Banknote },
+    ];
   }
-  return `Annehmen legt eine bestätigte Buchung von 09:00 bis 13:00 ohne Tisch an. Der Paketpreis im Bericht ist 0 €. Die Vorschau ${euro(row.payload.summeVorschau)} bleibt an der Anfrage. Pädagogen stehen in der Notiz. Die Website erhält keine Antwort.`;
+  return [
+    { label: "Art", value: "Kita", icon: School },
+    { label: "Datum", value: dayLabel(payload.wunschtermin), icon: CalendarDays },
+    { label: "Zeitfenster", value: payload.zeitfenster, icon: Clock3 },
+    { label: "Kinder", value: counted(payload.kinder, "Kind", "Kinder"), icon: Baby },
+    { label: "Pädagogen", value: counted(payload.paedagogen, "Pädagoge", "Pädagogen"), icon: Users },
+    { label: "Begleitpersonen", value: counted(payload.begleitpersonen, "Begleitperson", "Begleitpersonen"), icon: User },
+    { label: "Preis", value: euro(payload.summeVorschau), icon: Banknote },
+  ];
 }
+
+function personFacts(row: WebsiteRequestRow): Fact[] {
+  const payload = row.payload;
+  if (!payload) return [];
+  const contact = [
+    { label: "Anrede", value: payload.anrede, icon: User },
+    { label: "Adresse", value: payload.adresse, icon: MapPin, wide: true },
+    { label: "PLZ", value: payload.plz, icon: MapPin },
+    { label: "E-Mail", value: payload.email, icon: Mail, wide: true },
+    { label: "Telefon", value: payload.telefon, icon: Phone },
+  ];
+  if (payload.buchung === "geburtstag") {
+    return [
+      { label: "Geburtstagskind", value: payload.kind_name, icon: Cake },
+      { label: "Alter", value: payload.kind_alter, icon: Cake },
+      { label: "Vorname", value: payload.vorname, icon: User },
+      { label: "Nachname", value: payload.nachname, icon: User },
+      ...contact,
+    ];
+  }
+  return [
+    { label: "Einrichtung", value: payload.einrichtung, icon: School },
+    { label: "Einrichtungsart", value: payload.art, icon: School },
+    { label: "Ansprechpartner", value: payload.ansprechpartner, icon: User },
+    ...contact,
+  ];
+}
+
+function detailFacts(row: WebsiteRequestRow): Fact[] {
+  const payload = row.payload;
+  const facts: Fact[] = [{ label: "Eingang", value: receivedLabel(row.receivedAt), icon: Clock3 }];
+  if (row.reference) facts.push({ label: "Buchung", value: row.reference, icon: Package });
+  if (row.rejectionReason.trim()) facts.push({ label: "Grund", value: row.rejectionReason, icon: Info, wide: true });
+  if (!payload) return facts;
+  if (payload.buchung === "geburtstag") {
+    facts.push({ label: "Erwachsenenzusatz", value: payload.erwachsenenZusatz ? "Ja" : "Nein", icon: User });
+  }
+  facts.push(
+    { label: "Nachricht", value: textOrDash(payload.nachricht), icon: Info, wide: true },
+    { label: "Quelle", value: textOrDash(payload.quelle), icon: Info },
+  );
+  return facts;
+}
+
+function FactGrid({ facts }: { facts: Fact[] }) {
+  return (
+    <div className="request-facts">
+      {facts.map((fact) => {
+        const Icon = fact.icon;
+        return (
+          <p key={fact.label} className={fact.wide ? "is-wide" : undefined}>
+            <Icon {...factIcon} />
+            <span>
+              <span className="request-fact-label">{fact.label}</span>
+              <strong>{fact.value}</strong>
+            </span>
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function FactFold({ title, facts }: { title: string; facts: Fact[] }) {
+  if (facts.length === 0) return null;
+  return (
+    <details className="request-fold">
+      <summary>
+        <ChevronDown className="request-fold-chevron" size={16} strokeWidth={1.8} aria-hidden="true" />
+        {title}
+      </summary>
+      <FactGrid facts={facts} />
+    </details>
+  );
+}
+
+const AcceptIcon = actionIcon("accept");
+const RejectIcon = actionIcon("reject");
 
 const requestScopes = [
   { value: "open", label: "Offen" },
@@ -260,13 +304,16 @@ export function BookingRequests({
 }) {
   const [scope, setScope] = useState<"open" | "all">("open");
   const [query, setQuery] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [rows, setRows] = useState<WebsiteRequestRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [holdingAccept, setHoldingAccept] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [armed, setArmed] = useState<{ id: string; action: "annehmen" | "ablehnen"; token: number } | null>(null);
+  const pendingReason = useRef<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (!enabled) return;
@@ -304,7 +351,8 @@ export function BookingRequests({
   }, [enabled, scope, load]);
 
   const selected = rows?.find((row) => row.id === selectedId) ?? null;
-  const open = Boolean(selected && (selected.status === "angefragt" || selected.status === "bearbeitet"));
+  const decidable = selected?.status === "angefragt" || selected?.status === "bearbeitet";
+  const acceptable = decidable || selected?.status === "abgelehnt";
   const visible = useMemo(() => {
     if (!rows) return null;
     if (!anchorDate) return rows;
@@ -312,14 +360,17 @@ export function BookingRequests({
     return rows.filter((row) => allowed.has(requestDate(row)));
   }, [anchorDate, period, rows]);
 
-  async function run(action: "bearbeitet" | "ablehnen" | "annehmen") {
-    if (!selected || busy) return;
+  async function run(action: "bearbeitet" | "ablehnen" | "annehmen", target?: WebsiteRequestRow) {
+    const row = target ?? selected;
+    if (!row || busy) return;
     setBusy(true);
     setActionError("");
-    const result = await decideWebsiteRequest(action, selected.id, reason);
+    const note = action === "ablehnen" ? (pendingReason.current[row.id] ?? row.rejectionReason) : "";
+    const result = await decideWebsiteRequest(action, row.id, note);
     setBusy(false);
     if (!result.ok) {
-      setActionError(result.reason);
+      if (target && target.id !== selected?.id) toast(result.reason);
+      else setActionError(result.reason);
       return;
     }
     if (action === "annehmen" && result.reference && result.localDate && result.localTime) {
@@ -332,26 +383,51 @@ export function BookingRequests({
     } else {
       toast("Als bearbeitet markiert");
     }
-    setReason("");
+    delete pendingReason.current[row.id];
+    setArmed((current) => (current?.id === row.id && current.action === action ? null : current));
     await load();
+  }
+
+  function closeRequest() {
+    setSelectedId(null);
+    setRejecting(false);
+    setActionError("");
   }
 
   function openRequest(row: WebsiteRequestRow) {
     setSelectedId(row.id);
+    setRejecting(false);
     setActionError("");
     setReason(row.rejectionReason);
   }
 
+  function armRequest(row: WebsiteRequestRow, action: "annehmen" | "ablehnen") {
+    if (action === "ablehnen") pendingReason.current[row.id] = reason.trim();
+    setArmed({ id: row.id, action, token: Date.now() });
+    closeRequest();
+  }
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   const listed = visible ?? [];
   const scopeFilter = (
-    <PillSelect
-      label="Anfragen"
-      icon={Inbox}
+    <GlideSelect
+      options={[...requestScopes]}
       value={scope}
-      items={requestScopes}
       onChange={(value) => {
         if (isRequestScope(value)) setScope(value);
       }}
+      showTags={false}
+      size="md"
+      variant="button"
+      ariaLabel="Anfragen"
     />
   );
 
@@ -360,7 +436,12 @@ export function BookingRequests({
       title="Anfragen"
       count={enabled && visible && !failed ? listed.length : undefined}
       controls={enabled ? scopeFilter : undefined}
-      actions={enabled && rows ? <ListSearch query={query} onChange={setQuery} /> : undefined}
+      actions={enabled ? (
+        <>
+          <ActionButton action="reload" variant="soft" disabled={refreshing} onClick={() => { void refresh(); }} />
+          {rows ? <ListSearch query={query} onChange={setQuery} /> : null}
+        </>
+      ) : undefined}
       note="Eingang von der Website. Annehmen prüft den Platz und legt daraus eine Buchung an."
     >
         {!enabled ? (
@@ -387,6 +468,7 @@ export function BookingRequests({
             rowKey={(row) => row.id}
             query={query}
             onQueryChange={setQuery}
+            rank={(row) => (row.status === "abgelehnt" ? 1 : 0)}
             initialSort={{ id: "date", direction: "asc" }}
             empty={
               rows.length > 0 ? (
@@ -401,47 +483,82 @@ export function BookingRequests({
                 </div>
               )
             }
-            actions={(row) => (
-              <RowAction action="open" rowName={requestName(row)} onClick={() => openRequest(row)} />
-            )}
+            actions={(row) => {
+              const pending = row.status === "angefragt" || row.status === "bearbeitet";
+              const canTake = pending || row.status === "abgelehnt";
+              const name = requestName(row);
+              return (
+                <>
+                  <RowAction action="open" rowName={name} onClick={() => openRequest(row)} />
+                  {canTake && canAccept ? (
+                    <RowAction
+                      action="accept"
+                      rowName={name}
+                      disabled={busy}
+                      armToken={armed?.id === row.id && armed.action === "annehmen" ? armed.token : undefined}
+                      onClick={() => { void run("annehmen", row); }}
+                    />
+                  ) : null}
+                  {pending && canDecide ? (
+                    <RowAction
+                      action="reject"
+                      rowName={name}
+                      disabled={busy}
+                      armToken={armed?.id === row.id && armed.action === "ablehnen" ? armed.token : undefined}
+                      onClick={() => { void run("ablehnen", row); }}
+                    />
+                  ) : null}
+                </>
+              );
+            }}
           />
         )}
-      <Dialog open={selected !== null} onOpenChange={(openDialog) => { if (!openDialog) { setSelectedId(null); setActionError(""); setHoldingAccept(false); } }}>
+      <Dialog open={selected !== null} onOpenChange={(openDialog) => { if (!openDialog) closeRequest(); }}>
         <DialogContent showCloseButton={false} className="request-dialog sm:max-w-none">
-          <DialogClose className="icon-button modal-close" aria-label="Schließen"><X size={20} /></DialogClose>
           {selected ? (
             <>
               <div className="request-dialog-head">
-                <div>
-                  <DialogTitle>{requestName(selected)}</DialogTitle>
-                  <DialogDescription>{requestWhen(selected)}</DialogDescription>
+                <div className="request-dialog-title">
+                  <DialogTitle>Anfrage: {requestName(selected)}</DialogTitle>
+                  <span className={"pill " + statusTone(selected.status)}>{statusLabel[selected.status]}</span>
                 </div>
-                {open ? (
-                  <div className="request-dialog-actions">
-                    {canDecide ? (
-                      <label className="field-label request-reason">
-                        Grund beim Ablehnen
-                        <input value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} />
-                      </label>
-                    ) : null}
-                    <div className="request-actions">
-                      {canDecide ? <button type="button" className="button soft" disabled={busy || holdingAccept} onClick={() => void run("bearbeitet")}>Bearbeitet</button> : null}
-                      {canDecide ? <button type="button" className="button soft" disabled={busy || holdingAccept} onClick={() => void run("ablehnen")}>Ablehnen</button> : null}
-                      {canAccept ? <ActionButton action="accept" variant="dark" disabled={busy} onFuseStart={() => setHoldingAccept(true)} onFuseCancel={() => setHoldingAccept(false)} onClick={() => { setHoldingAccept(false); void run("annehmen"); }} /> : null}
-                    </div>
-                  </div>
-                ) : null}
+                <div className="request-dialog-actions">
+                  {decidable && canDecide ? (
+                    <JellyButton type="button" variant="soft" tone="danger" disabled={busy} onClick={() => {
+                      if (!rejecting) {
+                        setRejecting(true);
+                        return;
+                      }
+                      armRequest(selected, "ablehnen");
+                    }}>
+                      <RejectIcon size={18} strokeWidth={1.8} aria-hidden="true" />
+                      <span>Ablehnen</span>
+                    </JellyButton>
+                  ) : null}
+                  {acceptable && canAccept ? (
+                    <JellyButton type="button" variant="soft" tone="present" disabled={busy} onClick={() => armRequest(selected, "annehmen")}>
+                      <AcceptIcon size={18} strokeWidth={1.8} aria-hidden="true" />
+                      <span>Annehmen</span>
+                    </JellyButton>
+                  ) : null}
+                  <DialogClose className="icon-button request-dialog-close" aria-label="Schließen"><X size={18} strokeWidth={1.8} /></DialogClose>
+                </div>
               </div>
-              {actionError ? <div className="callout amber"><Info size={20} /><p>{actionError}</p></div> : null}
-              {open ? <div className="callout blue"><Info size={20} /><p>{acceptNote(selected)}</p></div> : null}
-              <dl className="request-fields">
-                {detailFields(selected).map((field) => (
-                  <div key={field.label}>
-                    <dt>{field.label}</dt>
-                    <dd>{field.value}</dd>
-                  </div>
-                ))}
-              </dl>
+              <DialogDescription className="sr-only">{requestWhen(selected)}</DialogDescription>
+              {rejecting && decidable ? (
+                <label className="field-label request-reason">
+                  Grund beim Ablehnen
+                  <input autoFocus value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} />
+                </label>
+              ) : null}
+              {actionError ? <div className="callout amber"><Info size={20} strokeWidth={1.8} /><p>{actionError}</p></div> : null}
+              <section className="request-section" aria-label="Buchungsinformationen">
+                <h3>Buchungsinformationen</h3>
+                <FactGrid facts={bookingFacts(selected)} />
+              </section>
+              {acceptable ? <p className="request-fine">Annehmen legt die Buchung an. Es geht keine Nachricht raus.</p> : null}
+              <FactFold title="Personendaten" facts={personFacts(selected)} />
+              <FactFold title="Buchungsdetails" facts={detailFacts(selected)} />
             </>
           ) : null}
         </DialogContent>

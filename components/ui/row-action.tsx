@@ -27,6 +27,7 @@ export const ActionButton = forwardRef<HTMLButtonElement, {
   variant?: "dark" | "soft" | "icon"
   label?: string
   disabled?: boolean
+  busy?: boolean
   onFuseStart?: () => void
   onFuseCancel?: () => void
 }>(function ActionButton({
@@ -35,6 +36,7 @@ export const ActionButton = forwardRef<HTMLButtonElement, {
   variant = "soft",
   label,
   disabled,
+  busy,
   onFuseStart,
   onFuseCancel,
 }, ref) {
@@ -49,6 +51,7 @@ export const ActionButton = forwardRef<HTMLButtonElement, {
       tone={entry.tone}
       undo={entry.undo}
       disabled={disabled}
+      aria-busy={busy || undefined}
       aria-label={text}
       fuseName={`${actionCatalog.undo.label}, ${text}`}
       fuseContent={fuseBody()}
@@ -57,7 +60,7 @@ export const ActionButton = forwardRef<HTMLButtonElement, {
       onFuseCancel={onFuseCancel}
       onFuseCommit={fused ? onClick : undefined}
     >
-      <Icon {...iconProps} />
+      <Icon {...iconProps} className={busy ? "motion-safe:animate-spin" : undefined} />
       {variant === "icon" ? null : <span>{text}</span>}
     </JellyButton>
   )
@@ -78,12 +81,14 @@ export function RowAction({
   pressed,
   onClick,
   disabled,
+  armToken,
 }: {
   action: ActionId
   rowName: string
   pressed?: boolean
   onClick: () => void
   disabled?: boolean
+  armToken?: number
 }) {
   const entry = actionCatalog[action]
   const Icon = actionIcon(action)
@@ -104,6 +109,7 @@ export function RowAction({
             undo={entry.undo}
             pressed={pressed}
             disabled={disabled}
+            armToken={armToken}
             aria-label={name}
             fuseName={`${actionCatalog.undo.label}, ${name}`}
             fuseContent={<Undo {...iconProps} />}

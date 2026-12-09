@@ -1,5 +1,6 @@
 import {
   CalendarCheck,
+  CalendarX,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -38,6 +39,7 @@ export type ActionId =
   | "reset"
   | "undo"
   | "accept"
+  | "reject"
   | "search"
   | "propose"
   | "reload"
@@ -67,7 +69,8 @@ export const actionCatalog: Record<ActionId, ActionDefinition> = {
   close: { verb: "Schließen", icon: "X", label: "Schließen", tone: "danger", unambiguous: true },
   reset: { verb: "Zurücksetzen", icon: "RefreshCcw", label: "Zurücksetzen", tone: "neutral", unambiguous: true },
   undo: { verb: "Rückgängig", icon: "RotateCcw", label: "Rückgängig", tone: "neutral", unambiguous: true },
-  accept: { verb: "Annehmen", icon: "CalendarCheck", label: "Annehmen", tone: "neutral", undo: "fuse", unambiguous: false },
+  accept: { verb: "Annehmen", icon: "CalendarCheck", label: "Annehmen", tone: "present", undo: "fuse", unambiguous: false },
+  reject: { verb: "Ablehnen", icon: "CalendarX", label: "Ablehnen", tone: "danger", undo: "fuse", unambiguous: true },
   search: { verb: "Suchen", icon: "Search", label: "Suchen", tone: "neutral", unambiguous: true },
   propose: { verb: "Vorschlagen", icon: "Sparkles", label: "Planvorschlag", tone: "neutral", unambiguous: false },
   reload: { verb: "Nachladen", icon: "RefreshCw", label: "Nachladen", tone: "neutral", unambiguous: false },
@@ -90,6 +93,7 @@ const icons: Record<ActionDefinition["icon"], LucideIcon> = {
   RefreshCw,
   RotateCcw,
   CalendarCheck,
+  CalendarX,
   Search,
   Sparkles,
 }

@@ -1,13 +1,6 @@
 import type { BookingKind, TimeWindow } from "./slots";
 import { startsWithin } from "./slots";
 
-export type TableModule = {
-  /** 1-based, from the bottom of the group upward. */
-  index: number;
-  seats: number;
-  tone: "yellow" | "orange";
-};
-
 export type TableSeat = {
   id: number;
   seats: number;
@@ -15,31 +8,27 @@ export type TableSeat = {
   y: number;
   w: number;
   h: number;
-  modules: TableModule[];
 };
-
-const yellow = (index: number): TableModule => ({ index, seats: 6, tone: "yellow" });
-const orange = (index: number, seats: number): TableModule => ({ index, seats, tone: "orange" });
 
 /**
  * Wiesbaden floor, plan 6.1. Positions are percentages of the room.
- * Modules run from the bottom edge upward. T7 and T14 count the orange module as 9.
+ * Each table is one unit. T7 and T14 are 15 because the column takes a seat.
  */
 export const tableSeats: TableSeat[] = [
-  { id: 1, seats: 10, x: 19.2, y: 22.7, w: 4.5, h: 20.5, modules: [orange(1, 10)] },
-  { id: 2, seats: 12, x: 30.8, y: 22.6, w: 4.3, h: 25.8, modules: [yellow(1), yellow(2)] },
-  { id: 3, seats: 10, x: 42.2, y: 22.6, w: 4.5, h: 20.6, modules: [orange(1, 10)] },
-  { id: 4, seats: 18, x: 54.3, y: 10.1, w: 4.3, h: 38.5, modules: [yellow(1), yellow(2), yellow(3)] },
-  { id: 5, seats: 18, x: 65.8, y: 10.1, w: 4.3, h: 38.7, modules: [yellow(1), yellow(2), yellow(3)] },
-  { id: 6, seats: 18, x: 77.1, y: 10.1, w: 4.2, h: 38.6, modules: [yellow(1), yellow(2), yellow(3)] },
-  { id: 7, seats: 15, x: 84.9, y: 56.5, w: 4.5, h: 33.4, modules: [orange(1, 9), yellow(2)] },
-  { id: 8, seats: 12, x: 74.5, y: 63.6, w: 4.2, h: 26.3, modules: [yellow(1), yellow(2)] },
-  { id: 9, seats: 12, x: 63.2, y: 63.6, w: 4.2, h: 26.2, modules: [yellow(1), yellow(2)] },
-  { id: 10, seats: 12, x: 51.8, y: 63.6, w: 4.2, h: 26.2, modules: [yellow(1), yellow(2)] },
-  { id: 11, seats: 12, x: 40.2, y: 60.5, w: 4.3, h: 25.8, modules: [yellow(1), yellow(2)] },
-  { id: 12, seats: 12, x: 29.0, y: 64.2, w: 4.3, h: 25.7, modules: [yellow(1), yellow(2)] },
-  { id: 13, seats: 12, x: 17.7, y: 64.2, w: 4.3, h: 25.7, modules: [yellow(1), yellow(2)] },
-  { id: 14, seats: 15, x: 6.3, y: 56.5, w: 4.5, h: 33.4, modules: [orange(1, 9), yellow(2)] },
+  { id: 1, seats: 10, x: 19.2, y: 22.7, w: 4.5, h: 20.5 },
+  { id: 2, seats: 12, x: 30.8, y: 22.6, w: 4.3, h: 25.8 },
+  { id: 3, seats: 10, x: 42.2, y: 22.6, w: 4.5, h: 20.6 },
+  { id: 4, seats: 18, x: 54.3, y: 10.1, w: 4.3, h: 38.5 },
+  { id: 5, seats: 18, x: 65.8, y: 10.1, w: 4.3, h: 38.7 },
+  { id: 6, seats: 18, x: 77.1, y: 10.1, w: 4.2, h: 38.6 },
+  { id: 7, seats: 15, x: 84.9, y: 56.5, w: 4.5, h: 33.4 },
+  { id: 8, seats: 12, x: 74.5, y: 63.6, w: 4.2, h: 26.3 },
+  { id: 9, seats: 12, x: 63.2, y: 63.6, w: 4.2, h: 26.2 },
+  { id: 10, seats: 12, x: 51.8, y: 63.6, w: 4.2, h: 26.2 },
+  { id: 11, seats: 12, x: 40.2, y: 60.5, w: 4.3, h: 25.8 },
+  { id: 12, seats: 12, x: 29.0, y: 64.2, w: 4.3, h: 25.7 },
+  { id: 13, seats: 12, x: 17.7, y: 64.2, w: 4.3, h: 25.7 },
+  { id: 14, seats: 15, x: 6.3, y: 56.5, w: 4.5, h: 33.4 },
 ];
 
 export type RoomMark = {
@@ -71,19 +60,17 @@ export const roomMarks: RoomMark[] = [
   { id: "column-aisle", x: 90.4, y: 43.6, w: 2.3, h: 3.5, label: "Säule", kind: "column" },
 ];
 
-export function moduleResourceName(tableId: number, moduleIndex: number): string {
-  return `Tisch ${tableId}.${moduleIndex}`;
+export function moduleResourceName(tableId: number): string {
+  return `Tisch ${tableId}`;
 }
 
 export function floorModules(): Array<{ table: number; module: number; seats: number; name: string }> {
-  return tableSeats.flatMap((seat) =>
-    seat.modules.map((module) => ({
-      table: seat.id,
-      module: module.index,
-      seats: module.seats,
-      name: moduleResourceName(seat.id, module.index),
-    })),
-  );
+  return tableSeats.map((seat) => ({
+    table: seat.id,
+    module: 1,
+    seats: seat.seats,
+    name: moduleResourceName(seat.id),
+  }));
 }
 
 export type FloorBooking = {
@@ -105,10 +92,7 @@ export function tableRef(name: string): { table: number; module: number | null }
   const table = Number(match[1]);
   const seat = tableSeats.find((item) => item.id === table);
   if (!seat) return null;
-  if (match[2] === undefined) return { table, module: null };
-  const module = Number(match[2]);
-  if (!seat.modules.some((item) => item.index === module)) return null;
-  return { table, module };
+  return { table, module: null };
 }
 
 export function tableIndex(name: string): number | null {

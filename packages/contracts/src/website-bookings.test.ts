@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseWebsiteApplication } from "./website-applications";
-import { parseWebsiteBirthday, parseWebsiteBooking, parseWebsiteKita } from "./website-bookings";
+import { parseWebsiteBirthday, parseWebsiteBooking, parseWebsiteKita, windowEnd, windowMinutes } from "./website-bookings";
 import { birthdayPreviewTotal, kitaPreviewTotal } from "./website-pricing";
 
 const birthday = {
@@ -72,6 +72,8 @@ const application = {
 describe("website booking intake", () => {
   it("accepts the birthday and kita examples", () => {
     expect(parseWebsiteBooking(birthday, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
+    expect(windowEnd("14:30\u201319:00 Uhr")).toBe("19:00");
+    expect(windowMinutes("14:30\u201319:00 Uhr")).toBe(270);
     expect(parseWebsiteBooking(kita, "2026-11-07")).toMatchObject({ ok: true, kind: "booking" });
     expect(birthdayPreviewTotal({
       paket: "deluxe",

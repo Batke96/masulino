@@ -40,6 +40,24 @@ describe("reservation mail", () => {
     expect(formatReservationMail({ ...sample, kind: "cancellation" }).subject).toMatch(/Stornierung/);
   });
 
+  it("formats a German rejection, with the reason when one was given", () => {
+    const mail = formatReservationMail({
+      ...sample,
+      kind: "rejection",
+      reference: "",
+      reservationId: "",
+      reason: "Kein Tisch frei.",
+    });
+    expect(mail.subject).toBe("Ihre Anfrage für den 05.12.2026");
+    expect(mail.text).toContain("Hallo Anna Beispiel");
+    expect(mail.text).toContain("05.12.2026 um 14:30 Uhr (Deluxe)");
+    expect(mail.text).toContain("leider nicht annehmen");
+    expect(mail.text).toContain("Grund: Kein Tisch frei.");
+    expect(mail.text).not.toContain("Storno-Test.");
+    const withoutReason = formatReservationMail({ ...sample, kind: "rejection", reference: "", reason: "  " });
+    expect(withoutReason.text).not.toContain("Grund:");
+  });
+
   it("ignores unrelated outbox job types", async () => {
     await expect(
       handleOutboxJob({

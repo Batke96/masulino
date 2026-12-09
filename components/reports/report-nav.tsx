@@ -115,7 +115,7 @@ export function ReportPeriodTools({
         />
       ) : null}
       {tab === "kasse" && onReload ? (
-        <ActionButton action="reload" variant="soft" disabled={reloading} label={reloadLabel} onClick={onReload} />
+        <ActionButton action="reload" variant="soft" disabled={reloading} busy={reloading} label={reloadLabel} onClick={onReload} />
       ) : null}
     </div>
   )

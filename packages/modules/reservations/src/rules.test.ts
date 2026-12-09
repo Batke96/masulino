@@ -52,4 +52,8 @@ describe("published rules", () => {
       AppError,
     );
   });
+
+  it("allows a published rule when the combination catalog is empty", () => {
+    expect(() => assertCanUsePublishedRule(rule({ combinationCount: 0 }), "test")).not.toThrow();
+  });
 });

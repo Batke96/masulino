@@ -1,0 +1,62 @@
+.article-dialog.booking-card [data-slot="dialog-title"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-right: 0;
+}
+
+.booking-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.booking-card-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.booking-card-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.booking-card-actions .icon-button {
+  width: var(--space-9);
+  min-width: var(--space-9);
+  height: var(--space-9);
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--ink) 14%, var(--background));
+  color: var(--ink);
+}
+
+.booking-card-actions .icon-button:hover {
+  background: color-mix(in srgb, var(--ink) 22%, var(--background));
+  color: var(--ink);
+}
+
+.booking-card-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4) var(--space-5);
+}
+
+.booking-card-grid p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-label);
+  line-height: 1.4;
+}
+
+.booking-card-grid svg {
+  color: var(--text-secondary);
+}

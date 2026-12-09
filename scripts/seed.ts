@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { birthdayPackages, publishedVenueRuleDefaults } from "@masulino/contracts";
 import { floorModules } from "../lib/booking/tables.ts";
-import { fixturePackage, homeTableSeat, shiftClock, workplaceFixtures } from "../lib/demo/workplace.ts";
-import { ensureExampleParties } from "./example-parties.ts";
+import { fixturePackage } from "../lib/demo/workplace.ts";
 import { loadRootEnv } from "./load-env";
 
 loadRootEnv();
@@ -180,21 +179,12 @@ await client.query(
   [tenantA],
 );
 
-const resourceIds = new Map<string, string>();
 for (const module of floorModules()) {
-  const resourceId = randomUUID();
-  resourceIds.set(module.name, resourceId);
   await client.query(
     `insert into resources (id, tenant_id, location_id, name, capacity_children) values ($1, $2, $3, $4, $5)`,
-    [resourceId, tenantA, locationA, module.name, module.seats],
+    [randomUUID(), tenantA, locationA, module.name, module.seats],
   );
 }
-const homeSeat = homeTableSeat();
-const beispiel = workplaceFixtures[0];
-const anfrage = workplaceFixtures[1];
-if (!beispiel?.task || !anfrage) throw new Error("Workplace fixtures are missing");
-const homeResource = resourceIds.get(`Tisch ${homeSeat.id}.1`);
-if (!homeResource) throw new Error("Floor table was not inserted");
 const packageId = randomUUID();
 await client.query(
   `insert into packages (
@@ -244,115 +234,12 @@ await client.query(
     publishedVenueRuleDefaults.cancellationPolicy,
   ],
 );
-const reservationId = randomUUID();
-await client.query(
-  `insert into reservations (
-    id, tenant_id, location_id, reference, status, organizer_name, organizer_email, organizer_phone,
-    starts_at, ends_at, local_date, children_count, adult_count, package_id, package_name_snapshot,
-    price_minor_snapshot, currency_snapshot, rule_id, rule_version_snapshot, combination_id,
-    source_channel, notes, created_by_principal_id
-  ) values (
-    $1, $2, $3, $8, $9, $10, $11, $12,
-    (current_date::timestamp + $13::time) at time zone 'Europe/Berlin',
-    (current_date::timestamp + $14::time) at time zone 'Europe/Berlin',
-    (timezone('Europe/Berlin', now()))::date,
-    $15, $16, $4, $17, $18, $19, $5, 1, $6, $20, '', $7
-  )`,
-  [
-    reservationId,
-    tenantA,
-    locationA,
-    packageId,
-    ruleId,
-    null,
-    reception,
-    beispiel.reference,
-    beispiel.status,
-    beispiel.name,
-    beispiel.email,
-    beispiel.phone,
-    beispiel.start,
-    beispiel.end,
-    beispiel.children,
-    beispiel.adults,
-    fixturePackage.name,
-    fixturePackage.priceMinor,
-    fixturePackage.currency,
-    beispiel.source,
-  ],
-);
-await client.query(
-  `insert into allocations (tenant_id, location_id, reservation_id, resource_id, occupancy)
-   select $1, $2, $3, $4, tstzrange(
-     (current_date::timestamp + $5::time) at time zone 'Europe/Berlin',
-     (current_date::timestamp + $6::time) at time zone 'Europe/Berlin',
-     '[)'
-   )`,
-  [tenantA, locationA, reservationId, homeResource, shiftClock(beispiel.start, -30), shiftClock(beispiel.end, 30)],
-);
-await client.query(
-  `insert into reservation_tasks (tenant_id, location_id, reservation_id, title, status)
-   values ($1, $2, $3, $4, 'open')`,
-  [tenantA, locationA, reservationId, beispiel.task],
-);
-await client.query(
-  `insert into reservations (
-    id, tenant_id, location_id, reference, status, organizer_name, organizer_email, organizer_phone,
-    starts_at, ends_at, local_date, children_count, adult_count, package_id, package_name_snapshot,
-    price_minor_snapshot, currency_snapshot, rule_id, rule_version_snapshot, source_channel, created_by_principal_id
-  ) values (
-    $1, $2, $3, $7, $8, $9, $10, $11,
-    (current_date::timestamp + $12::time) at time zone 'Europe/Berlin',
-    (current_date::timestamp + $13::time) at time zone 'Europe/Berlin',
-    (timezone('Europe/Berlin', now()))::date,
-    $14, $15, $4, $16, $17, $18, $5, 1, $19, $6
-  )`,
-  [
-    randomUUID(),
-    tenantA,
-    locationA,
-    packageId,
-    ruleId,
-    reception,
-    anfrage.reference,
-    anfrage.status,
-    anfrage.name,
-    anfrage.email,
-    anfrage.phone,
-    anfrage.start,
-    anfrage.end,
-    anfrage.children,
-    anfrage.adults,
-    fixturePackage.name,
-    fixturePackage.priceMinor,
-    fixturePackage.currency,
-    anfrage.source,
-  ],
-);
 await client.query(
   `insert into audit_events (
     tenant_id, actor_principal_id, action, target_type, target_id, outcome, correlation_id, changes
   ) values ($1, $2, 'seed.synthetic', 'tenant', $4, 'success', $3, '{}'::jsonb)`,
   [tenantA, ownerA, randomUUID(), tenantA],
 );
-const claimA = randomUUID();
-const claimB = randomUUID();
-await client.query(
-  `insert into reservations (
-     id, tenant_id, location_id, reference, status, organizer_name, organizer_email, organizer_phone,
-     starts_at, ends_at, local_date, children_count, adult_count, package_id, package_name_snapshot,
-     price_minor_snapshot, currency_snapshot, rule_id, rule_version_snapshot, source_channel, created_by_principal_id
-   ) values
-     ($1, $3, $4, 'MS-CLAIM-A', 'confirmed', 'Familie Anspruch', 'shared.fixture@example.test', '030000010',
-      '2027-06-01 14:00:00+02', '2027-06-01 16:00:00+02', '2027-06-01', 6, 2, $5, 'Geburtstagsfeier Fixture',
-      25000, 'EUR', $6, 1, 'staff_phone', $7),
-     ($2, $3, $4, 'MS-CLAIM-B', 'confirmed', 'Familie Andere', 'shared.fixture@example.test', '030000011',
-      '2027-06-01 11:00:00+02', '2027-06-01 13:00:00+02', '2027-06-01', 4, 2, $5, 'Geburtstagsfeier Fixture',
-      25000, 'EUR', $6, 1, 'staff_phone', $7)`,
-  [claimA, claimB, tenantA, locationA, packageId, ruleId, reception],
-);
-const parties = await ensureExampleParties(client);
-console.log(`Example parties on ${parties.day}: ${parties.inserted.join(", ") || "none"}.`);
 if (posReady.rows[0]?.ready) {
   await client.query(`
     insert into locations (id, tenant_id, slug, name, timezone)

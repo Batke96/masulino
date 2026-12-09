@@ -26,10 +26,12 @@ describe("floor inventory", () => {
   it("counts 14 groups and 188 seats, with the column taken off T7 and T14", () => {
     expect(tableSeats).toHaveLength(14);
     expect(tableSeats.reduce((sum, seat) => sum + seat.seats, 0)).toBe(188);
-    expect(floorModules().reduce((sum, module) => sum + module.seats, 0)).toBe(188);
-    expect(tableSeats.find((seat) => seat.id === 1)?.modules[0]?.seats).toBe(10);
-    expect(tableSeats.find((seat) => seat.id === 7)?.modules.map((module) => module.seats)).toEqual([9, 6]);
-    expect(tableSeats.find((seat) => seat.id === 14)?.modules.map((module) => module.seats)).toEqual([9, 6]);
+    expect(floorModules()).toHaveLength(14);
+    expect(floorModules().reduce((sum, table) => sum + table.seats, 0)).toBe(188);
+    expect(floorModules().map((table) => table.name)).toEqual(tableSeats.map((seat) => `Tisch ${seat.id}`));
+    expect(tableSeats.find((seat) => seat.id === 1)?.seats).toBe(10);
+    expect(tableSeats.find((seat) => seat.id === 7)?.seats).toBe(15);
+    expect(tableSeats.find((seat) => seat.id === 14)?.seats).toBe(15);
   });
 });
 
@@ -42,7 +44,7 @@ describe("seating freeze", () => {
 });
 
 describe("plan seating", () => {
-  it("keeps a party inside neighbouring groups", () => {
+  it("seats 20 people on T1 and T2", () => {
     const plan = planSeating({
       serviceDate: day,
       timeZone: zone,
@@ -50,40 +52,39 @@ describe("plan seating", () => {
       parties: [party("a", 20)],
     });
     expect(plan.unplaced).toEqual([]);
-    expect(modulesOf(plan, "a").map((module) => module.table)).toEqual([8, 8, 7]);
+    expect(modulesOf(plan, "a")).toEqual([
+      { table: 1, module: 1 },
+      { table: 2, module: 1 },
+    ]);
     expect(plan.suggestions).toEqual([]);
   });
 
-  it("uses one group before it joins a second", () => {
+  it("uses the smallest fitting table before it joins a second", () => {
     const plan = planSeating({
       serviceDate: day,
       timeZone: zone,
       now: open,
       parties: [party("a", 6)],
     });
-    expect(modulesOf(plan, "a")).toHaveLength(1);
+    expect(modulesOf(plan, "a")).toEqual([{ table: 1, module: 1 }]);
   });
 
-  it("puts twelve children on two adjacent modules of T4 when T2 is taken", () => {
+  it("puts twelve people on the next exact table when T2 is taken", () => {
     const plan = planSeating({
       serviceDate: day,
       timeZone: zone,
       now: shut,
-      parties: [party("hold", 12, [{ table: 2, module: 1 }, { table: 2, module: 2 }]), party("a", 12)],
+      parties: [party("hold", 12, [{ table: 2, module: 1 }]), party("a", 12)],
     });
-    expect(modulesOf(plan, "a")).toEqual([
-      { table: 4, module: 1 },
-      { table: 4, module: 2 },
-    ]);
+    expect(modulesOf(plan, "a")).toEqual([{ table: 8, module: 1 }]);
   });
 
-  it("packs a shared edge instead of leaving a gap inside the party", () => {
-    const hold = [4, 5, 6].flatMap((table) => [1, 2, 3].map((module) => ({ table, module })));
+  it("keeps a party on neighbouring tables", () => {
     const plan = planSeating({
       serviceDate: day,
       timeZone: zone,
       now: shut,
-      parties: [party("hold", 18, hold), party("a", 16)],
+      parties: [party("hold", 18, [{ table: 4, module: 1 }, { table: 5, module: 1 }, { table: 6, module: 1 }]), party("a", 16)],
     });
     expect(modulesOf(plan, "a")).toEqual([
       { table: 1, module: 1 },
@@ -109,8 +110,8 @@ describe("plan seating", () => {
       now: open,
       parties: [party("a", 9, [{ table: 14, module: 1 }]), party("b", 9)],
     });
-    expect(modulesOf(plan, "a")).toEqual([{ table: 7, module: 1 }]);
-    expect(modulesOf(plan, "b")).toEqual([{ table: 14, module: 1 }]);
+    expect(modulesOf(plan, "a")).toEqual([{ table: 1, module: 1 }]);
+    expect(modulesOf(plan, "b")).toEqual([{ table: 3, module: 1 }]);
   });
 
   it("keeps a frozen assignment where it is", () => {
@@ -121,7 +122,7 @@ describe("plan seating", () => {
       parties: [party("a", 9, [{ table: 14, module: 1 }]), party("b", 9)],
     });
     expect(modulesOf(plan, "a")).toEqual([{ table: 14, module: 1 }]);
-    expect(modulesOf(plan, "b")).toEqual([{ table: 7, module: 1 }]);
+    expect(modulesOf(plan, "b")).toEqual([{ table: 1, module: 1 }]);
   });
 
   it("refuses a frozen guest-count change that does not fit the same group", () => {
@@ -147,20 +148,34 @@ describe("plan seating", () => {
     expect(plan.suggestions).toEqual(["T6–T7"]);
   });
 
-  it("suggests T6–T7 when only that corner joins the free modules", () => {
-    const free = new Set(["06.3", "07.2"]);
-    const held: SeatModule[] = floorModules()
-      .filter((module) => !free.has(`${String(module.table).padStart(2, "0")}.${module.module}`))
-      .map((module) => ({ table: module.table, module: module.module }));
+  it("suggests T6–T7 when only that corner joins the free tables", () => {
+    const held: SeatModule[] = tableSeats
+      .filter((seat) => seat.id !== 6 && seat.id !== 7)
+      .map((seat) => ({ table: seat.id, module: 1 }));
     const plan = planSeating({
       serviceDate: day,
       timeZone: zone,
       now: shut,
-      parties: [party("hold", 6, held), party("a", 12)],
+      parties: [party("hold", 6, held), party("a", 30)],
     });
     expect(plan.unplaced).toContain("a");
     expect(modulesOf(plan, "a")).toEqual([]);
     expect(plan.suggestions).toEqual(["T6–T7"]);
+  });
+
+  it("seats 30 people on the whole of T4 and T5", () => {
+    const plan = planSeating({
+      serviceDate: day,
+      timeZone: zone,
+      now: open,
+      parties: [party("a", 30)],
+    });
+    expect(plan.unplaced).toEqual([]);
+    expect(modulesOf(plan, "a")).toEqual([
+      { table: 4, module: 1 },
+      { table: 5, module: 1 },
+    ]);
+    expect(plan.suggestions).toEqual([]);
   });
 
   it("seats 86 children on the whole upper row", () => {
@@ -173,7 +188,7 @@ describe("plan seating", () => {
     const modules = modulesOf(plan, "a");
     expect(plan.unplaced).toEqual([]);
     expect(new Set(modules.map((module) => module.table))).toEqual(new Set([1, 2, 3, 4, 5, 6]));
-    expect(modules).toHaveLength(13);
+    expect(modules).toHaveLength(6);
     expect(plan.suggestions).toEqual([]);
   });
 });

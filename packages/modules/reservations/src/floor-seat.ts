@@ -36,7 +36,7 @@ export type PreparedSeat = {
   occupancy: Map<string, { start: string; end: string }>;
 };
 
-const moduleName = /^Tisch (\d+)\.(\d+)$/;
+const tableName = /^Tisch (\d+)(?:\.\d+)?$/;
 
 export function groupTableNames(names: readonly string[]): string[] {
   const labels: string[] = [];
@@ -57,13 +57,15 @@ export function seatLabel(modules: readonly SeatModule[]): string {
 }
 
 function parseModule(name: string): SeatModule | null {
-  const match = moduleName.exec(name);
+  const match = tableName.exec(name);
   if (!match) return null;
-  return { table: Number(match[1]), module: Number(match[2]) };
+  const table = Number(match[1]);
+  if (table < 1 || table > 14) return null;
+  return { table, module: 1 };
 }
 
 function moduleResourceName(module: SeatModule): string {
-  return `Tisch ${module.table}.${module.module}`;
+  return `Tisch ${module.table}`;
 }
 
 function overlaps(leftStart: number, leftEnd: number, rightStart: number, rightEnd: number): boolean {
@@ -76,6 +78,7 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
   const found = await rows<{
     id: string;
     children_count: number;
+    adult_count: number;
     starts_at: Date;
     ends_at: Date;
     occ_start: Date | null;
@@ -84,7 +87,7 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
   }>(
     tx,
     sql`
-      select r.id, r.children_count, r.starts_at, r.ends_at,
+      select r.id, r.children_count, r.adult_count, r.starts_at, r.ends_at,
              lower(a.occupancy) as occ_start, upper(a.occupancy) as occ_end,
              res.name
       from reservations r
@@ -101,7 +104,7 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
     const end = new Date(row.occ_end ?? row.ends_at);
     const current = byId.get(row.id) ?? {
       id: row.id,
-      children: row.children_count,
+      children: row.children_count + row.adult_count,
       start: start.toISOString(),
       end: end.toISOString(),
       startMs: start.getTime(),

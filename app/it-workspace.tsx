@@ -27,6 +27,7 @@ import {
   type ItReservation,
   type ItResource,
 } from "@/lib/workspace/it-client";
+import { ItMails } from "@/app/it-mails";
 import { ItUsers } from "@/app/it-users";
 
 const roleLabel: Record<string, string> = {
@@ -71,7 +72,7 @@ function dateLabel(value: string): string {
 }
 
 export function ItWorkspace() {
-  const [tab, setTab] = useState<"users" | "reports" | "records">("users");
+  const [tab, setTab] = useState<"users" | "reports" | "records" | "mails">("users");
   const [directory, setDirectory] = useState<ItDirectory | null>(null);
   const [records, setRecords] = useState<ItRecords | null>(null);
   const [report, setReport] = useState<ItReport | null>(null);
@@ -198,7 +199,10 @@ export function ItWorkspace() {
         <button className={tab === "users" ? "button dark" : "button soft"} type="button" onClick={() => setTab("users")}>Benutzer</button>
         <button className={tab === "reports" ? "button dark" : "button soft"} type="button" onClick={() => setTab("reports")}>Auswertungen</button>
         <button className={tab === "records" ? "button dark" : "button soft"} type="button" onClick={() => setTab("records")}>Stammdaten</button>
+        <button className={tab === "mails" ? "button dark" : "button soft"} type="button" onClick={() => setTab("mails")}>Mails</button>
       </div>
+
+      {tab === "mails" ? <ItMails /> : null}
 
       {tab === "users" ? (
         <>

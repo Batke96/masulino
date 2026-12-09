@@ -69,6 +69,8 @@ export async function createStaffBooking(args: {
   correlationId: string;
   planFloor: PlanFloor;
   preparationTasks: () => string[];
+  /** When set, the visit occupies this many minutes instead of the package length. */
+  visitMinutes?: number;
 }): Promise<BookingResult> {
   requirePermission(args.actor, "reservations.booking.create", args.input.locationId);
   return createReservation({ ...args, caller: { kind: "staff", actor: args.actor } });
@@ -97,6 +99,10 @@ export async function createGuestBooking(args: {
   });
 }
 
+function partySeats(children: number, adults: number): number {
+  return children + adults;
+}
+
 async function createReservation(args: {
   caller: BookingCaller;
   input: CreateBookingInput;
@@ -104,6 +110,7 @@ async function createReservation(args: {
   planFloor: PlanFloor;
   preparationTasks: () => string[];
   guestCreateLimit?: number;
+  visitMinutes?: number;
 }): Promise<BookingResult> {
   const tenantId = tenantOf(args.caller);
   const payloadHash = hashPayload(args.input);
@@ -138,7 +145,8 @@ async function createReservation(args: {
         throw new AppError("validation", "party_size");
       }
       const start = parseVenueLocal(args.input.localDate, args.input.localTime, loaded.rule.timezone);
-      const end = start.plus({ minutes: loaded.pkg.durationMinutes });
+      const visitMinutes = args.visitMinutes ?? loaded.pkg.durationMinutes;
+      const end = start.plus({ minutes: visitMinutes });
       if (end.toISODate() !== start.toISODate()) {
         throw new AppError("validation", "cross_midnight");
       }
@@ -157,7 +165,7 @@ async function createReservation(args: {
           plan: args.planFloor,
           focus: {
             id,
-            children: args.input.childrenCount,
+            children: partySeats(args.input.childrenCount, args.input.adultCount),
             start: instant(occupancyStart),
             end: instant(occupancyEnd),
             modules: [],
@@ -710,13 +718,13 @@ function instant(value: DateTime): string {
 
 async function openAlternatives(
   tx: Tx,
-  args: { planFloor: PlanFloor; input: CreateBookingInput },
+  args: { planFloor: PlanFloor; input: CreateBookingInput; visitMinutes?: number },
   loaded: Loaded,
   previewId: string,
 ): Promise<AlternativeSlot[]> {
   const opening = openingFor(loaded, args.input.localDate);
   if (!opening || loaded.closed) return [];
-  const duration = loaded.pkg.durationMinutes;
+  const duration = args.visitMinutes ?? loaded.pkg.durationMinutes;
   const alternatives: AlternativeSlot[] = [];
   let checked = 0;
   for (let minute = opening.startMinute; minute + duration <= opening.endMinute; minute += loaded.rule.slotMinutes) {
@@ -737,7 +745,7 @@ async function openAlternatives(
       plan: args.planFloor,
       focus: {
         id: previewId,
-        children: args.input.childrenCount,
+        children: partySeats(args.input.childrenCount, args.input.adultCount),
         start: instant(occupancyStart),
         end: instant(occupancyEnd),
         modules: [],

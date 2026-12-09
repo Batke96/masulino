@@ -147,6 +147,8 @@ export {
   websiteBirthdaySchema,
   websiteKitaSchema,
   websiteRequestDecisionSchema,
+  windowEnd,
+  windowMinutes,
   windowStart,
 } from "./website-bookings";
 export type {
@@ -163,3 +165,5 @@ export {
   staffOpeningHoursEnvelope,
   venueCancellationPolicy,
 } from "./venue-policy";
+export { bookingMailExample, bookingMailTemplates, fillMailTemplate, formatGermanDate, formatReservationMail } from "./mail";
+export type { MailDraft, ReservationMailPayload } from "./mail";

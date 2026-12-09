@@ -1,4 +1,13 @@
-import { AppError, venueCancellationPolicy } from "@masulino/contracts";
+import {
+  AppError,
+  formatGermanDate,
+  formatReservationMail,
+  venueCancellationPolicy,
+  type ReservationMailPayload,
+} from "@masulino/contracts";
+
+export { formatGermanDate, formatReservationMail };
+export type { ReservationMailPayload };
 import { requirePermission, type ActorContext } from "@masulino/core";
 import { rows, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
@@ -14,19 +23,6 @@ type DeliveryInput = {
   version: number;
   localDate?: string;
   timezone?: string;
-};
-
-export type ReservationMailPayload = {
-  kind: "confirmation" | "reminder" | "cancellation";
-  to: string;
-  organizerName: string;
-  reference: string;
-  localDate: string;
-  localTime: string;
-  packageName: string;
-  cancellationPolicy: string;
-  reservationId: string;
-  version: number;
 };
 
 type ReservationRow = {
@@ -128,6 +124,18 @@ export async function enqueueConfirmationAndReminder(tx: Tx, input: DeliveryInpu
   });
 }
 
+export async function enqueueRejection(
+  tx: Tx,
+  input: { tenantId: string; requestId: string; payload: ReservationMailPayload },
+): Promise<void> {
+  await enqueueJob(tx, {
+    tenantId: input.tenantId,
+    jobType: "website_request.rejection",
+    idempotencyKey: `website_request.rejection:${input.requestId}`,
+    payload: { ...input.payload, kind: "rejection" },
+  });
+}
+
 export async function enqueueCancellation(tx: Tx, input: DeliveryInput): Promise<void> {
   const base = await loadMailContext(tx, input);
   if (!base) return;
@@ -164,73 +172,18 @@ export async function replaceReminder(tx: Tx, input: DeliveryInput): Promise<voi
   });
 }
 
-/** Guest-facing calendar date: `yyyy-mm-dd` → `dd.mm.yyyy`. */
-export function formatGermanDate(isoDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
-  if (!match) return isoDate;
-  return `${match[3]}.${match[2]}.${match[1]}`;
-}
-
-export function formatReservationMail(payload: ReservationMailPayload): { subject: string; text: string } {
-  const when = `${formatGermanDate(payload.localDate)} um ${payload.localTime} Uhr`;
-  if (payload.kind === "cancellation") {
-    return {
-      subject: `Stornierung Ihrer Buchung ${payload.reference}`,
-      text: [
-        `Hallo ${payload.organizerName},`,
-        "",
-        `Ihre Buchung ${payload.reference} (${payload.packageName}) am ${when} wurde storniert.`,
-        "",
-        payload.cancellationPolicy,
-        "",
-        "Viele Grüße",
-        "Ihr Masulino-Team",
-      ].join("\n"),
-    };
-  }
-  if (payload.kind === "reminder") {
-    return {
-      subject: `Erinnerung: Buchung ${payload.reference} morgen`,
-      text: [
-        `Hallo ${payload.organizerName},`,
-        "",
-        `kurze Erinnerung an Ihre Buchung ${payload.reference} (${payload.packageName}) am ${when}.`,
-        "",
-        payload.cancellationPolicy,
-        "",
-        "Viele Grüße",
-        "Ihr Masulino-Team",
-      ].join("\n"),
-    };
-  }
-  return {
-    subject: `Bestätigung Ihrer Buchung ${payload.reference}`,
-    text: [
-      `Hallo ${payload.organizerName},`,
-      "",
-      `wir bestätigen Ihre Buchung ${payload.reference}.`,
-      `Paket: ${payload.packageName}`,
-      `Termin: ${when}`,
-      "",
-      payload.cancellationPolicy,
-      "",
-      "Viele Grüße",
-      "Ihr Masulino-Team",
-    ].join("\n"),
-  };
-}
-
 function parsePayload(raw: unknown): ReservationMailPayload {
   if (!raw || typeof raw !== "object") throw new Error("Invalid outbox payload");
   const value = raw as Partial<ReservationMailPayload>;
+  const reference = value.reference?.trim() ?? "";
   if (
     !value.to ||
-    !value.reference ||
     !value.kind ||
     !value.organizerName ||
     !value.localDate ||
     !value.localTime ||
-    !value.packageName
+    !value.packageName ||
+    (value.kind !== "rejection" && !reference)
   ) {
     throw new Error("Incomplete outbox mail payload");
   }
@@ -238,13 +191,14 @@ function parsePayload(raw: unknown): ReservationMailPayload {
     kind: value.kind,
     to: value.to,
     organizerName: value.organizerName,
-    reference: value.reference,
+    reference,
     localDate: value.localDate,
     localTime: value.localTime,
     packageName: value.packageName,
     cancellationPolicy: value.cancellationPolicy || venueCancellationPolicy,
     reservationId: value.reservationId || "",
     version: value.version ?? 1,
+    reason: value.reason?.trim() || undefined,
   };
 }
 
@@ -259,7 +213,8 @@ export async function handleOutboxJob(job: {
   if (
     job.job_type !== "reservation.confirmation" &&
     job.job_type !== "reservation.reminder" &&
-    job.job_type !== "reservation.cancellation"
+    job.job_type !== "reservation.cancellation" &&
+    job.job_type !== "website_request.rejection"
   ) {
     return;
   }

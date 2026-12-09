@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { bookingWindow, type SpanBooking } from "./booking-window"
+import { weekDates } from "./dates"
 import { evaluateSlot, type Fact } from "./measures"
 
 function booking(overrides: Partial<SpanBooking> & Pick<SpanBooking, "id" | "localDate">): SpanBooking {
@@ -17,6 +18,22 @@ function booking(overrides: Partial<SpanBooking> & Pick<SpanBooking, "id" | "loc
     ...overrides,
   }
 }
+
+describe("week dates", () => {
+  it("starts on Monday and moves by whole weeks", () => {
+    expect(weekDates("2026-12-09")).toEqual([
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+    ])
+    expect(weekDates("2026-12-13", 1)[0]).toBe("2026-12-14")
+    expect(weekDates("2026-12-07", -1)[0]).toBe("2026-11-30")
+  })
+})
 
 describe("booking window", () => {
   const today = "2026-11-16"

@@ -4,6 +4,7 @@ import {
   birthdaySlotLabels,
   isCalendarDate,
   publicOpening,
+  windowMinutes,
   windowStart,
   type WebsiteApplication,
   type WebsiteBirthday,
@@ -113,7 +114,7 @@ async function windowHasTable(args: {
     if (loaded.closed) return false;
     const localTime = windowStart(args.zeitfenster);
     const start = parseVenueLocal(args.localDate, localTime, loaded.rule.timezone);
-    const end = start.plus({ minutes: loaded.pkg.durationMinutes });
+    const end = start.plus({ minutes: windowMinutes(args.zeitfenster) });
     if (end.toISODate() !== start.toISODate()) return false;
     const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
     const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
@@ -126,7 +127,7 @@ async function windowHasTable(args: {
       plan: args.planFloor,
       focus: {
         id: randomUUID(),
-        children: args.kinder,
+        children: args.kinder + args.erwachsene,
         start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
         end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
         modules: [],

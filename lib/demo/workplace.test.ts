@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixturePackage, homeTableSeat, shiftClock, workplaceFixtures } from "./workplace";
 
 describe("workplace fixtures", () => {
-  it("matches the local Übersicht rows", () => {
+  it("keeps the sample visit shape", () => {
     expect(workplaceFixtures.map((row) => row.name)).toEqual(["Familie Beispiel", "Familie Anfrage"]);
     expect(homeTableSeat().id).toBe(1);
     expect(fixturePackage.priceMinor).toBe(25000);

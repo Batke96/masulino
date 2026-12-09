@@ -103,7 +103,7 @@ export async function publicAvailability(args: {
         plan: args.planFloor,
         focus: {
           id: previewId,
-          children: args.childrenCount,
+          children: args.childrenCount + args.adultCount,
           start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
           end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
           modules: [],
