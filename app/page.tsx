@@ -146,12 +146,8 @@ const scenarios = {
   sun: { title:"Sonne im Freien.\nIdeen für drinnen.", description:"Morgen bleibt es ruhig. Lade Familien gezielt zum entspannten Spielen am späten Nachmittag ein.", temperature:"24°", rain:"10 %", occupancy:32, opportunity:"8–14", label:"Sonne", icon:Sun, agentTitle:"Ein ruhiger Nachmittag wartet.", agentCopy:"96 passende Familien. Ein kleiner Club-Vorteil für morgen ab 16 Uhr ist vorbereitet.", campaign:"Euer entspannter Spielnachmittag.", forecast:[22,24,23,21], series:[18,22,27,34,35,32,30,26,24,15] },
   full: { title:"Volles Haus.\nAlles gut vorbereitet.", description:"Morgen erwarten wir viele Gäste. Dein Agent pausiert Werbung und lenkt den Blick auf dein Team.", temperature:"11°", rain:"95 %", occupancy:96, opportunity:"0", label:"Volles Haus", icon:CloudRain, agentTitle:"Werbung pausiert. Kapazität schützen.", agentCopy:"96 % erwartete Auslastung. Keine zusätzliche Kampagne; Warteliste und Besetzung prüfen.", campaign:"Kapazität zuerst", forecast:[14,11,13,15], series:[58,72,85,96,98,96,94,90,82,60] },
 };
-const reservations = [
-  {id:"M-2401",time:"10:00",name:"Kita Sonnenschein",detail:"Gruppenbesuch · 18 Kinder, 3 Erwachsene",type:"Gruppe",color:"green"},
-  {id:"M-2402",time:"11:30",name:"Geburtstag · Familie Weber",detail:"Dschungelraum · 8 Kinder, 4 Erwachsene",type:"Geburtstag",color:"violet"},
-  {id:"M-2403",time:"14:00",name:"Geburtstag · Familie Yilmaz",detail:"Regenbogenraum · 10 Kinder, 4 Erwachsene",type:"Geburtstag",color:"pink"},
-  {id:"M-2404",time:"15:00",name:"Geburtstag · Familie Fischer",detail:"Dschungelraum · 7 Kinder, 3 Erwachsene",type:"Geburtstag",color:"blue"},
-];
+type SampleBooking = { id: string; time: string; name: string; detail: string; type: string; color: string };
+const reservations: SampleBooking[] = [];
 const knowledge = [
   {title:"Geburtstage & Pakete",text:"Im Demo-Angebot enthalten: 3 Stunden Spielzeit, ein dekorierter Tisch, Wasser und ein Kindermenü. Eine erwachsene Begleitperson bleibt vor Ort.",icon:Cake},
   {title:"Club & Treuepunkte",text:"Demo-Regel: 1 Punkt je Euro Eintritt. Ab 100 Punkten gibt es einen 5-€-Vorteil. Bistro-Umsatz und eingelöste Vorteile zählen nicht mit.",icon:Heart},

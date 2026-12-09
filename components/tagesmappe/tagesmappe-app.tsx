@@ -6,7 +6,6 @@ import { JellyButton } from "@/components/ui/jelly-button";
 import { addDays } from "@/lib/booking/period";
 import {
   buildTagesmappe,
-  exampleTagesmappe,
   folderBookingFromView,
   folderFileName,
   folderFootnote,
@@ -19,10 +18,15 @@ import { fetchSectionBookings } from "@/lib/workspace/client";
 
 import "./tagesmappe.css";
 
+function previewFolder(anchorDate: string | null): Tagesmappe {
+  const dateIso = anchorDate && /^\d{4}-\d{2}-\d{2}$/.test(anchorDate) ? anchorDate : "2026-10-29";
+  return buildTagesmappe({ dateIso, bookings: [], source: "live" });
+}
+
 export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate: string | null }) {
   const picked = useRef(false);
   const [date, setDate] = useState<string | null>(anchorDate);
-  const [folder, setFolder] = useState<Tagesmappe | null>(live ? null : exampleTagesmappe());
+  const [folder, setFolder] = useState<Tagesmappe | null>(live ? null : previewFolder(anchorDate));
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -34,7 +38,7 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
   useEffect(() => {
     if (!live) {
       setFailed(false);
-      setFolder(exampleTagesmappe());
+      setFolder(previewFolder(anchorDate));
       return;
     }
     if (!date) return;
@@ -72,7 +76,7 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
     return () => {
       cancelled = true;
     };
-  }, [live, date, attempt]);
+  }, [live, date, attempt, anchorDate]);
 
   function step(days: number) {
     if (!date) return;
