@@ -4,9 +4,12 @@ export const bookingPeriods = [
   { id: "threeDays", label: "3 Tage" },
   { id: "thisWeek", label: "diese Woche" },
   { id: "nextWeek", label: "nächste Woche" },
+  { id: "all", label: "Alle" },
 ] as const;
 
 export type BookingPeriod = (typeof bookingPeriods)[number]["id"];
+
+export type BoundedBookingPeriod = Exclude<BookingPeriod, "all">;
 
 export function periodLabel(period: BookingPeriod): string {
   return bookingPeriods.find((item) => item.id === period)?.label ?? "Heute";
@@ -44,7 +47,7 @@ function daysThrough(start: string, count: number): string[] {
   return Array.from({ length: count }, (_, index) => addDays(start, index));
 }
 
-export function periodDates(anchor: string, period: BookingPeriod): string[] {
+export function periodDates(anchor: string, period: BoundedBookingPeriod): string[] {
   if (period === "today") return [anchor];
   if (period === "tomorrow") return [addDays(anchor, 1)];
   if (period === "threeDays") return daysThrough(anchor, 3);
@@ -53,9 +56,17 @@ export function periodDates(anchor: string, period: BookingPeriod): string[] {
   return daysThrough(monday, 7);
 }
 
+/** Alle reicht von heute an. Vergangene Tage bleiben draußen. */
+export function periodCovers(anchor: string, period: BookingPeriod, date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  if (period === "all") return date >= anchor;
+  return periodDates(anchor, period).includes(date);
+}
+
 export function periodDatesUnion(anchor: string, periods: readonly BookingPeriod[]): string[] {
   const dates = new Set<string>();
   for (const period of periods) {
+    if (period === "all") continue;
     for (const date of periodDates(anchor, period)) dates.add(date);
   }
   return [...dates].sort();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { periodDates, periodDatesUnion } from "./period";
+import { periodCovers, periodDates, periodDatesUnion } from "./period";
 import { isPublicHoliday, startsWithin, windowsFor } from "./slots";
 import { placeBookings, tableIndex, tableOccupancyHeatmap, tableSeats } from "./tables";
 
@@ -26,6 +26,15 @@ describe("booking periods", () => {
     expect(periodDates(wednesday, "nextWeek")[0]).toBe("2026-11-16");
     expect(periodDates(wednesday, "nextWeek")[6]).toBe("2026-11-22");
     expect(periodDatesUnion(wednesday, ["today", "tomorrow"])).toEqual(["2026-11-11", "2026-11-12"]);
+  });
+
+  it("keeps Alle on the anchor and every later day", () => {
+    expect(periodCovers(wednesday, "all", "2026-11-10")).toBe(false);
+    expect(periodCovers(wednesday, "all", wednesday)).toBe(true);
+    expect(periodCovers(wednesday, "all", "2027-03-01")).toBe(true);
+    expect(periodCovers(wednesday, "all", "")).toBe(false);
+    expect(periodCovers(wednesday, "today", wednesday)).toBe(true);
+    expect(periodCovers(wednesday, "today", "2026-11-12")).toBe(false);
   });
 });
 

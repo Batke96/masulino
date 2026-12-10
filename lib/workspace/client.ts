@@ -158,6 +158,20 @@ export async function fetchSectionBookings(
   return data?.bookings ?? null;
 }
 
+export async function fetchUpcomingBookings(
+  from: string,
+): Promise<Array<BookingViewModel & { date: string }> | null> {
+  if (!isWorkspaceMode()) return null;
+  const data = await readJson<{ source: string; bookings: Array<BookingViewModel & { date: string }> }>(
+    `/api/sections/bookings?from=${encodeURIComponent(from)}`,
+    (body) =>
+      body.source === "live" &&
+      Array.isArray(body.bookings) &&
+      body.bookings.every((row) => typeof row.date === "string"),
+  );
+  return data?.bookings ?? null;
+}
+
 export async function fetchFamilies(): Promise<FamilyRow[] | null> {
   if (!isWorkspaceMode()) return null;
   const data = await readJson<{ source: string; families: FamilyRow[] }>(
@@ -505,14 +519,40 @@ export type WebsiteRequestRow = {
   payload: WebsiteBirthdayPayload | WebsiteKitaPayload | null;
 };
 
-export async function fetchWebsiteRequests(scope: "open" | "all"): Promise<WebsiteRequestRow[] | null> {
+export async function fetchWebsiteRequests(
+  scope: "open" | "all",
+  from?: string,
+): Promise<WebsiteRequestRow[] | null> {
   if (!isWorkspaceMode()) return null;
-  const data = await readJson<{ source: string; requests: WebsiteRequestRow[] }>(
-    `/api/buchungen?scope=${scope}`,
-    (body) => body.source === "live" && Array.isArray(body.requests),
+  const params = new URLSearchParams({ scope });
+  if (from) params.set("from", from);
+  const data = await getJson<{ source: string; requests: WebsiteRequestRow[] }>(
+    `/api/buchungen?${params.toString()}`,
   );
-  if (!data) return null;
+  if (!data || data.source !== "live" || !Array.isArray(data.requests)) return null;
   return data.requests;
+}
+
+export async function deleteWebsiteRequest(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  try {
+    const response = await fetch("/api/buchungen/loeschen", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    const data = (await response.json()) as { ok?: boolean; reason?: string; error?: string };
+    if (!response.ok || data.ok === false) {
+      if (data.error === "forbidden") return { ok: false, reason: "Dafür fehlt die Berechtigung." };
+      if (data.error === "unauthenticated") return { ok: false, reason: "Die Anmeldung ist abgelaufen." };
+      if (data.error === "not_found") return { ok: false, reason: "Die Anfrage ist nicht mehr da." };
+      return { ok: false, reason: data.reason ?? "Das hat nicht geklappt." };
+    }
+    forgetBookingReads();
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "Die Anfrage ist gerade nicht erreichbar." };
+  }
 }
 
 export async function decideWebsiteRequest(
@@ -548,6 +588,7 @@ export async function decideWebsiteRequest(
     if (!response.ok || data.ok === false) {
       if (data.error === "forbidden") return { ok: false, reason: "Dafür fehlt die Berechtigung." };
       if (data.error === "unauthenticated") return { ok: false, reason: "Die Anmeldung ist abgelaufen." };
+      if (data.error === "not_found") return { ok: false, reason: "Die Anfrage ist nicht mehr da." };
       return { ok: false, reason: data.reason ?? "Das hat nicht geklappt." };
     }
     forgetBookingReads();

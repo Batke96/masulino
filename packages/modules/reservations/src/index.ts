@@ -1,6 +1,7 @@
-export { createGuestBooking, createStaffBooking, cancelReservation, dailyView, listStaffReservations, readBirthdayReceipt, readReservation } from "./booking";
+export { createGuestBooking, createStaffBooking, cancelReservation, dailyView, listStaffReservations, readBirthdayReceipt, readReservation, upcomingView } from "./booking";
 export {
   acceptWebsiteRequest,
+  deleteWebsiteRequest,
   listWebsiteRequests,
   rejectWebsiteRequest,
   resolveIntakeLocation,

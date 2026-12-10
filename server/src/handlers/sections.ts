@@ -16,6 +16,7 @@ import {
   dailyView,
   readBookedValueReport,
   readReservation,
+  upcomingView,
 } from "@masulino/reservations";
 import {
   listLocationAvailability,
@@ -149,6 +150,21 @@ export async function handleSection(
     switch (section) {
       case "bookings":
       case "birthdays": {
+        const from = url.searchParams.get("from");
+        if (from) {
+          const upcoming = await upcomingView({ actor, locationId, fromDate: from });
+          const bookings = upcoming.map((row) => ({ ...toBookingView(row), date: row.localDate }));
+          const filtered =
+            section === "birthdays"
+              ? bookings.filter((item) => item.type === "Geburtstag")
+              : bookings;
+          return json({
+            source: "live",
+            section,
+            fromDate: from,
+            bookings: filtered,
+          });
+        }
         const rows = await dailyView({ actor, locationId, localDate });
         const bookings = rows.filter((row) => row.status !== "cancelled").map(toBookingView);
         const filtered =

@@ -3,6 +3,7 @@ import {
   AppError,
   createBookingSchema,
   isAppError,
+  isCalendarDate,
   isReservationEmail,
   readStoredWebsiteBooking,
   windowMinutes,
@@ -148,8 +149,20 @@ export async function listWebsiteRequests(args: {
   actor: ActorContext;
   locationId: string;
   scope: "open" | "all";
+  fromDate?: string;
 }): Promise<WebsiteRequestView[]> {
   requirePermission(args.actor, "reservations.booking.read", args.locationId);
+  if (args.fromDate && !isCalendarDate(args.fromDate)) throw new AppError("validation", "date_range");
+  const fromDate = args.fromDate ?? "";
+  const upcoming = fromDate
+    ? sql`
+        and (
+          coalesce(case when r.kind = 'geburtstag' then r.payload->>'datum' else r.payload->>'wunschtermin' end, '') = ''
+          or coalesce(case when r.kind = 'geburtstag' then r.payload->>'datum' else r.payload->>'wunschtermin' end, '') >= ${fromDate}
+        )
+      `
+    : sql``;
+  const limit = fromDate ? 500 : 200;
   return withTenant(args.actor.tenantId, async (tx) => {
     const found = await rows<RequestRow>(
       tx,
@@ -158,17 +171,57 @@ export async function listWebsiteRequests(args: {
             ${requestSelect}
             where r.location_id = ${args.locationId}
               and r.status in ('angefragt', 'bearbeitet', 'abgelehnt')
+              ${upcoming}
             order by r.received_at desc
-            limit 200
+            limit ${limit}
           `
         : sql`
             ${requestSelect}
             where r.location_id = ${args.locationId}
+              ${upcoming}
             order by r.received_at desc
-            limit 200
+            limit ${limit}
           `,
     );
     return found.map(toView);
+  });
+}
+
+export async function deleteWebsiteRequest(args: {
+  actor: ActorContext;
+  locationId: string;
+  requestId: string;
+}): Promise<{ ok: true } | { ok: false; reason: string }> {
+  requirePermission(args.actor, "reservations.booking.update", args.locationId);
+  return withTenant(args.actor.tenantId, async (tx) => {
+    const current = await readRow(tx, args.locationId, args.requestId);
+    if (!current) throw new AppError("not_found", "request");
+    if (current.status !== "abgelehnt") {
+      return { ok: false, reason: "Nur eine abgelehnte Anfrage kann gelöscht werden." };
+    }
+    const deleted = await rows<{ id: string }>(
+      tx,
+      sql`
+        delete from website_booking_requests
+        where id = ${args.requestId}
+          and location_id = ${args.locationId}
+          and status = 'abgelehnt'
+        returning id
+      `,
+    );
+    if (!deleted[0]) return { ok: false, reason: "Nur eine abgelehnte Anfrage kann gelöscht werden." };
+    await insertAudit(tx, {
+      tenantId: args.actor.tenantId,
+      locationId: args.locationId,
+      actorPrincipalId: args.actor.principalId,
+      action: "reservations.website_request.delete",
+      targetType: "website_booking_request",
+      targetId: args.requestId,
+      outcome: "success",
+      correlationId: randomUUID(),
+      changes: { status: "deleted" },
+    });
+    return { ok: true };
   });
 }
 

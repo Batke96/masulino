@@ -29,6 +29,7 @@ import {
   fetchReservationSpan,
   fetchSectionBookings,
   fetchTeamLive,
+  fetchUpcomingBookings,
   isWorkspaceMode,
   newIdempotencyKey,
   type BookingViewModel,
@@ -55,7 +56,7 @@ import { BookingDetail } from "@/components/booking/booking-detail";
 import { BookingRequests } from "@/app/booking-requests";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { visitSortKey } from "@/lib/tables/sort";
-import { browserLocalDate, formatDayLabel, periodDates, periodLabel, type BookingPeriod } from "@/lib/booking/period";
+import { browserLocalDate, formatDayLabel, periodCovers, periodDates, periodLabel, type BookingPeriod } from "@/lib/booking/period";
 import { weekDates } from "@/lib/reports/dates";
 import { deltaAgainstPrevious, historyCaption, historyDates, seriesForDates } from "@/lib/booking/kpi-series";
 
@@ -382,10 +383,18 @@ function Workspace(){
  useEffect(()=>{setBrowserDate(browserLocalDate())},[]);
  useEffect(()=>{
   if(!workspaceReady||!anchorDate||view!=="bookings") return;
-  const dates=periodDates(anchorDate, bookingPeriod);
   let cancelled=false;
   setRangeFailed(false);
+  setRangeBookings(null);
   void (async()=>{
+    if(bookingPeriod==="all"){
+      const list=await fetchUpcomingBookings(anchorDate);
+      if(cancelled) return;
+      if(!list){setRangeFailed(true);setRangeBookings([]);return;}
+      setRangeBookings(list.filter((row)=>periodCovers(anchorDate, "all", row.date)));
+      return;
+    }
+    const dates=periodDates(anchorDate, bookingPeriod);
     const lists=await Promise.all(dates.map((date)=>fetchSectionBookings("bookings", date)));
     if(cancelled) return;
     if(lists.some((list)=>!list)){setRangeFailed(true);setRangeBookings([]);return;}
@@ -564,11 +573,12 @@ function Workspace(){
  function appContent(){
   if(staff&&!viewVisible(view, staff.capabilities))return <div className="empty-state surface"><ShieldCheck size={28}/><h3>Kein Zugriff.</h3><p>{staff.roleLabel} darf diesen Bereich nicht öffnen.</p></div>;
   if(view==="bookings"){
-    const dates=anchorDate?periodDates(anchorDate, bookingPeriod):[];
-    const allowed=new Set(dates);
+    const dates=anchorDate&&bookingPeriod!=="all"?periodDates(anchorDate, bookingPeriod):[];
     const fixtureRows=fixtureBookings.map((row)=>({...row, date:anchorDate??"", tables:[] as string[], status:"confirmed"}));
     const source=liveMode?(rangeBookings??[]):fixtureRows;
-    const ranged=source.filter((row)=>allowed.has(row.date)&&row.status!=="cancelled"&&!hiddenBookings.includes(row.id));
+    const ranged=source.filter((row)=>row.status!=="cancelled"&&!hiddenBookings.includes(row.id)&&(bookingPeriod==="all"?Boolean(anchorDate&&periodCovers(anchorDate, "all", row.date)):dates.includes(row.date)));
+    const bookingDates=bookingPeriod==="all"?[...new Set(ranged.map((row)=>row.date))].sort():dates;
+    const floorDates=bookingDates.length>0?bookingDates:(anchorDate?[anchorDate]:[]);
     const listed=ranged.filter((row)=>bookingKind==="all"||(bookingKind==="geburtstag"?row.type==="Geburtstag":row.type!=="Geburtstag"));
     const loadingRange=liveMode&&rangeBookings===null;
     const canRemove=canRemoveBooking;
@@ -578,7 +588,7 @@ function Workspace(){
     function toggleCheckIn(id: string){
       markCheckIn(id);
     }
-    const defaultDay=anchorDate&&allowed.has(anchorDate)?anchorDate:(dates[0]??"");
+    const defaultDay=anchorDate&&floorDates.includes(anchorDate)?anchorDate:(floorDates[0]??"");
     const occupancyBlock=liveMode&&occupancyState==="loading"
       ? <Block className="booking-occupancy" title="Tischauslastung"><div className="empty-state" aria-live="polite"><h3>Die Buchungen werden geladen.</h3></div></Block>
       : liveMode&&occupancyState==="failed"
@@ -599,7 +609,7 @@ function Workspace(){
           : <BookingSchedule title="Buchungen" rows={listed.map((row)=>scheduleFrom(row, checkedIn.includes(row.id)))} canRemove={canRemove} actions={createBookingAction} tools={bookingTools} onOpen={setDetailBooking} onCheckIn={toggleCheckIn} onRemove={removeBooking}/>}
       </div>
       {occupancyBlock}
-      {!loadingRange&&defaultDay&&<TableFloor dates={dates} defaultDay={defaultDay} bookings={ranged}/>}
+      {!loadingRange&&defaultDay&&<TableFloor dates={floorDates} defaultDay={defaultDay} bookings={ranged}/>}
       <div className="info-inline"><Info size={17}/>{liveMode?"Buchungen aus dem Buchungsservice für den gewählten Zeitraum. Check-in bleibt lokal.":"Alle gezeigten Personen und Buchungen sind fiktiv."}</div>
     </>;
   }

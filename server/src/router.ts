@@ -29,7 +29,7 @@ import {
 } from "./handlers/sections";
 import { handleFeedback } from "./handlers/feedback";
 import { handlePosReport, handlePosSync } from "./handlers/pos";
-import { handleListWebsiteRequests, handleWebsiteDecision } from "./handlers/buchungen";
+import { handleDeleteWebsiteRequest, handleListWebsiteRequests, handleWebsiteDecision } from "./handlers/buchungen";
 import {
   handlePublicApplicationIntake,
   handlePublicBirthdayIntake,
@@ -141,6 +141,10 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/buchungen/annehmen" && request.method === "POST") {
     return handleWebsiteDecision(request, "annehmen");
+  }
+
+  if (pathname === "/api/buchungen/loeschen" && request.method === "POST") {
+    return handleDeleteWebsiteRequest(request);
   }
 
   if (pathname === "/api/bookings" && request.method === "POST") {

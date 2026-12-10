@@ -12,9 +12,10 @@ import { JellyButton } from "@/components/ui/jelly-button";
 import { ActionButton, RowAction } from "@/components/ui/row-action";
 import { actionIcon } from "@/lib/ui/actions";
 import "./booking-requests.css";
-import { formatDayLabel, periodDates, type BookingPeriod } from "@/lib/booking/period";
+import { formatDayLabel, periodCovers, type BookingPeriod } from "@/lib/booking/period";
 import {
   decideWebsiteRequest,
+  deleteWebsiteRequest,
   fetchWebsiteRequests,
   type WebsiteRequestRow,
   type WebsiteRequestStatus,
@@ -315,9 +316,11 @@ export function BookingRequests({
   const [armed, setArmed] = useState<{ id: string; action: "annehmen" | "ablehnen"; token: number } | null>(null);
   const pendingReason = useRef<Record<string, string>>({});
 
+  const fromDate = period === "all" ? anchorDate ?? "" : "";
+
   const load = useCallback(async () => {
     if (!enabled) return;
-    const next = await fetchWebsiteRequests(scope);
+    const next = await fetchWebsiteRequests(scope, fromDate || undefined);
     if (!next) {
       setFailed(true);
       setRows([]);
@@ -325,13 +328,13 @@ export function BookingRequests({
     }
     setFailed(false);
     setRows(next);
-  }, [enabled, scope]);
+  }, [enabled, fromDate, scope]);
 
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
     void (async () => {
-      const next = await fetchWebsiteRequests(scope);
+      const next = await fetchWebsiteRequests(scope, fromDate || undefined);
       if (cancelled) return;
       if (!next) {
         setFailed(true);
@@ -348,7 +351,7 @@ export function BookingRequests({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [enabled, scope, load]);
+  }, [enabled, fromDate, scope, load]);
 
   const selected = rows?.find((row) => row.id === selectedId) ?? null;
   const decidable = selected?.status === "angefragt" || selected?.status === "bearbeitet";
@@ -356,8 +359,11 @@ export function BookingRequests({
   const visible = useMemo(() => {
     if (!rows) return null;
     if (!anchorDate) return rows;
-    const allowed = new Set(periodDates(anchorDate, period));
-    return rows.filter((row) => allowed.has(requestDate(row)));
+    return rows.filter((row) => {
+      const date = requestDate(row);
+      if (period === "all" && !date) return true;
+      return periodCovers(anchorDate, period, date);
+    });
   }, [anchorDate, period, rows]);
 
   async function run(action: "bearbeitet" | "ablehnen" | "annehmen", target?: WebsiteRequestRow) {
@@ -371,6 +377,7 @@ export function BookingRequests({
     if (!result.ok) {
       if (target && target.id !== selected?.id) toast(result.reason);
       else setActionError(result.reason);
+      await load();
       return;
     }
     if (action === "annehmen" && result.reference && result.localDate && result.localTime) {
@@ -405,6 +412,23 @@ export function BookingRequests({
     if (action === "ablehnen") pendingReason.current[row.id] = reason.trim();
     setArmed({ id: row.id, action, token: Date.now() });
     closeRequest();
+  }
+
+  async function removeRequest(row: WebsiteRequestRow) {
+    if (busy || row.status !== "abgelehnt") return;
+    setBusy(true);
+    setActionError("");
+    const result = await deleteWebsiteRequest(row.id);
+    setBusy(false);
+    if (!result.ok) {
+      if (row.id === selectedId) setActionError(result.reason);
+      else toast(result.reason);
+      await load();
+      return;
+    }
+    if (selectedId === row.id) closeRequest();
+    toast("Anfrage gelöscht", { description: "Sie ist endgültig entfernt." });
+    await load();
   }
 
   async function refresh() {
@@ -508,6 +532,9 @@ export function BookingRequests({
                       onClick={() => { void run("ablehnen", row); }}
                     />
                   ) : null}
+                  {row.status === "abgelehnt" && canDecide ? (
+                    <RowAction action="remove" rowName={name} disabled={busy} onClick={() => { void removeRequest(row); }} />
+                  ) : null}
                 </>
               );
             }}
@@ -540,6 +567,9 @@ export function BookingRequests({
                       <AcceptIcon size={18} strokeWidth={1.8} aria-hidden="true" />
                       <span>Annehmen</span>
                     </JellyButton>
+                  ) : null}
+                  {selected.status === "abgelehnt" && canDecide ? (
+                    <ActionButton action="remove" variant="icon" disabled={busy} onClick={() => { void removeRequest(selected); }} />
                   ) : null}
                   <DialogClose className="icon-button request-dialog-close" aria-label="Schließen"><X size={18} strokeWidth={1.8} /></DialogClose>
                 </div>

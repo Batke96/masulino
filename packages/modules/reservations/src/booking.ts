@@ -3,6 +3,7 @@ import {
   AppError,
   adultFlatRateMinor,
   isAppError,
+  isCalendarDate,
   type AlternativeSlot,
   type CreateBookingInput,
 } from "@masulino/contracts";
@@ -422,9 +423,6 @@ export async function cancelReservation(args: {
             anchorEnd: new Date(current.occ_end ?? current.ends_at),
           })
         : null;
-    if (seated && !seated.ok) {
-      throw new AppError("conflict", "unavailable", { suggestions: seated.suggestions });
-    }
     const updated = await rows<{ id: string; version: number }>(
       tx,
       sql`
@@ -561,6 +559,91 @@ export async function dailyView(args: {
         .filter((task) => task.reservation_id === row.id)
         .map((task) => ({ title: task.title, status: task.status })),
       version: row.version,
+    }));
+  });
+}
+
+const upcomingLimit = 1000;
+
+export async function upcomingView(args: {
+  actor: ActorContext;
+  locationId: string;
+  fromDate: string;
+}): Promise<Array<DailyRow & { localDate: string }>> {
+  requirePermission(args.actor, "reservations.booking.read", args.locationId);
+  if (!isCalendarDate(args.fromDate)) throw new AppError("validation", "date_range");
+  return withTenant(args.actor.tenantId, async (tx) => {
+    const reservations = await rows<{
+      id: string;
+      reference: string;
+      status: string;
+      starts_at: Date;
+      organizer_name: string;
+      organizer_phone: string;
+      children_count: number;
+      adult_count: number;
+      package_name_snapshot: string;
+      price_minor_snapshot: number;
+      currency_snapshot: string;
+      version: number;
+      timezone: string;
+      local_date: string;
+    }>(
+      tx,
+      sql`
+        select r.id, r.reference, r.status, r.starts_at, r.organizer_name, r.organizer_phone,
+               r.children_count, r.adult_count, r.package_name_snapshot, r.price_minor_snapshot,
+               r.currency_snapshot, r.version, l.timezone, r.local_date::text as local_date
+        from reservations r
+        join locations l on l.id = r.location_id
+        where r.location_id = ${args.locationId}
+          and r.local_date >= ${args.fromDate}::date
+          and r.status <> 'cancelled'
+        order by r.starts_at
+        limit ${upcomingLimit}
+      `,
+    );
+    if (reservations.length === 0) return [];
+    const idList = sql.join(
+      reservations.map((row) => sql`${row.id}`),
+      sql`, `,
+    );
+    const tables = await rows<{ reservation_id: string; name: string }>(
+      tx,
+      sql`
+        select a.reservation_id, res.name
+        from allocations a
+        join resources res on res.id = a.resource_id
+        where a.reservation_id in (${idList})
+        order by res.name
+      `,
+    );
+    const tasks = await rows<{ reservation_id: string; title: string; status: string }>(
+      tx,
+      sql`
+        select reservation_id, title, status
+        from reservation_tasks
+        where reservation_id in (${idList})
+      `,
+    );
+    return reservations.map((row) => ({
+      id: row.id,
+      reference: row.reference,
+      status: row.status,
+      localTime: DateTime.fromJSDate(new Date(row.starts_at)).setZone(row.timezone).toFormat("HH:mm"),
+      organizerName: row.organizer_name,
+      organizerPhone: row.organizer_phone,
+      childrenCount: row.children_count,
+      adultCount: row.adult_count,
+      packageName: row.package_name_snapshot,
+      priceMinor: row.price_minor_snapshot,
+      currency: row.currency_snapshot.trim(),
+      tables: groupTableNames(tables.filter((table) => table.reservation_id === row.id).map((table) => table.name)),
+      tasks: tasks
+        .filter((task) => task.reservation_id === row.id)
+        .map((task) => ({ title: task.title, status: task.status })),
+      version: row.version,
+      localDate: row.local_date,
     }));
   });
 }

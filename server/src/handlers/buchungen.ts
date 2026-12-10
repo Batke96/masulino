@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { websiteRequestDecisionSchema } from "@masulino/contracts";
+import { isCalendarDate, websiteRequestDecisionSchema } from "@masulino/contracts";
 import { defaultPreparationTasks } from "@masulino/indoor-play";
 import { planSeating } from "../../../lib/booking/seating";
 import {
   acceptWebsiteRequest,
+  deleteWebsiteRequest,
   listWebsiteRequests,
   rejectWebsiteRequest,
   reviewWebsiteRequest,
@@ -13,12 +14,16 @@ import { resolveDefaultScope } from "../session";
 
 export async function handleListWebsiteRequests(request: Request): Promise<Response> {
   try {
-    const scope = new URL(request.url).searchParams.get("scope") === "all" ? "all" : "open";
+    const url = new URL(request.url);
+    const scope = url.searchParams.get("scope") === "all" ? "all" : "open";
+    const from = url.searchParams.get("from") ?? "";
+    if (from && !isCalendarDate(from)) return json({ error: "validation", details: "date_range" }, 400);
     const resolved = await resolveDefaultScope(request);
     const requests = await listWebsiteRequests({
       actor: resolved.actor,
       locationId: resolved.locationId,
       scope,
+      fromDate: from || undefined,
     });
     return json({ source: "live", requests });
   } catch (error) {
@@ -64,6 +69,24 @@ export async function handleWebsiteDecision(
       localTime: result.localTime,
       durationMinutes: result.durationMinutes,
     });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handleDeleteWebsiteRequest(request: Request): Promise<Response> {
+  try {
+    const body: unknown = await request.json();
+    const parsed = websiteRequestDecisionSchema.safeParse(body);
+    if (!parsed.success) return json({ ok: false, reason: "Die Angaben sind unvollständig." }, 400);
+    const resolved = await resolveDefaultScope(request);
+    const result = await deleteWebsiteRequest({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+      requestId: parsed.data.id,
+    });
+    if (!result.ok) return json({ ok: false, reason: result.reason }, 409);
+    return json({ ok: true });
   } catch (error) {
     return errorResponse(error);
   }
