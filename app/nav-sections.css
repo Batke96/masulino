@@ -59,8 +59,20 @@
   border-top: 1px solid var(--border);
 }
 
-.customer-sections {
-  margin-bottom: var(--space-5);
+@media (max-width: 767px) {
+  .topbar.has-customer-nav .breadcrumb {
+    min-width: 0;
+  }
+
+  .topbar.has-customer-nav .topbar-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar.has-customer-nav .header-actions {
+    flex-shrink: 0;
+  }
 }
 
 [data-collapsible="icon"] .nav-admin {

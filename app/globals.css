@@ -172,11 +172,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 }
 .report-toolbar{
   align-items:center;
-  justify-content:center;
+  justify-content:space-between;
   padding-bottom:var(--space-5);
 }
 .report-toolbar-tools{
-  margin-left:0;
+  margin-left:auto;
 }
 .report-toolbar-title{
   margin:0;
