@@ -21,7 +21,7 @@ import {
   suspendMembership,
 } from "@masulino/core";
 import { rows, withTenant } from "@masulino/database";
-import { planSeating } from "../../../lib/booking/seating";
+import { planSeating } from "@masulino/indoor-play";
 import {
   addClosure,
   listCatalog,

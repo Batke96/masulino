@@ -110,7 +110,7 @@ MASULINO_DEMO_SEED_CONFIRM=synthetic pnpm db:demo-seed
 
 ## Website intake on this deploy
 
-Apply migration `0014_website_public_intake.sql` with the direct Neon URL before the first public request. Set `MASULINO_SITE_KEY` on the Vercel runtime. The live paths are German: `GET /api/public/oeffnungszeiten`, `GET /api/public/geburtstage/zeiten`, `POST /api/public/geburtstage`, `POST /api/public/kitas`, `POST /api/public/bewerbungen`. The contract is `docs/website-api.md`. Intake needs exactly one active location. Capacity filtering for birthday windows needs Comfort/Deluxe and the floor tables. A successful POST stores an request (`angefragt` / `eingegangen`); staff acceptance still creates the reservation.
+Apply migration `0014_website_public_intake.sql` with the direct Neon URL before the first public request. Set `MASULINO_SITE_KEY` on the Vercel runtime. The live paths are German: `GET /api/public/oeffnungszeiten`, `GET /api/public/geburtstage/zeiten`, `GET /api/public/tische`, `GET /api/public/tische/monat`, `POST /api/public/geburtstage`, `POST /api/public/kitas`, `POST /api/public/bewerbungen`. The contract is `docs/website-api.md`. Intake needs exactly one active location. Capacity filtering for birthday windows needs Comfort/Deluxe and the floor tables. A successful POST stores an request (`angefragt` / `eingegangen`); staff acceptance still creates the reservation.
 
 ## What this hosting still is not
 

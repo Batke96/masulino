@@ -2,10 +2,16 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   AppError,
   birthdaySlotLabels,
+  birthdayWindows,
   isCalendarDate,
+  isMondayToFriday,
+  kitaTimeWindow,
   publicOpening,
+  websiteWindowLabel,
+  windowEnd,
   windowMinutes,
   windowStart,
+  type ClockWindow,
   type WebsiteApplication,
   type WebsiteBirthday,
   type WebsiteKita,
@@ -28,6 +34,20 @@ export type OpeningDay = {
 
 function payloadHash(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+/** A unique violation aborts the transaction until the savepoint is restored. */
+async function insertOrReplay(tx: Tx, statement: ReturnType<typeof sql>): Promise<boolean> {
+  await tx.execute(sql`savepoint intake_insert`);
+  try {
+    await tx.execute(statement);
+    await tx.execute(sql`release savepoint intake_insert`);
+    return false;
+  } catch (error) {
+    await tx.execute(sql`rollback to savepoint intake_insert`);
+    if (pgCode(error) === "23505") return true;
+    throw error;
+  }
 }
 
 function addDays(iso: string, days: number): string {
@@ -192,6 +212,307 @@ export async function readBirthdayWindows(args: {
   });
 }
 
+const floorTableName = /^Tisch (\d+)$/;
+
+export type FreeTable = {
+  tisch: number;
+  plaetze: number;
+};
+
+export type FreeTablesResult = {
+  datum: string;
+  zeitfenster: string;
+  closed: boolean;
+  freieTische: number;
+  freiePlaetze: number;
+  tische: FreeTable[];
+};
+
+/** Birthday windows for the date, plus the Kita window on Monday to Friday. */
+export function offeredTableWindows(datum: string): string[] {
+  if (!isCalendarDate(datum)) return [];
+  const labels = birthdaySlotLabels(datum);
+  if (isMondayToFriday(datum) && !labels.includes(kitaTimeWindow)) labels.push(kitaTimeWindow);
+  return labels;
+}
+
+function closedTables(datum: string, zeitfenster: string): FreeTablesResult {
+  return { datum, zeitfenster, closed: true, freieTische: 0, freiePlaetze: 0, tische: [] };
+}
+
+function isOccupied(value: unknown): boolean {
+  return value === true || value === "t" || value === "true" || value === 1;
+}
+
+export async function readFreeTables(args: {
+  datum: string;
+  zeitfenster: string;
+  today: string;
+}): Promise<FreeTablesResult> {
+  if (!isCalendarDate(args.datum) || args.datum < args.today) {
+    throw new AppError("validation", "datum");
+  }
+  if (!offeredTableWindows(args.datum).includes(args.zeitfenster)) {
+    throw new AppError("validation", "zeitfenster");
+  }
+  const location = await resolveIntakeLocation();
+  if (!location) throw new AppError("not_found", "location");
+
+  return withTenant(location.tenantId, async (tx) => {
+    await bumpRate(tx, location.tenantId, `website-tische:${location.locationId}`, 300);
+    if (await isClosedOn(tx, location.locationId, args.datum)) {
+      return closedTables(args.datum, args.zeitfenster);
+    }
+    const zones = await rows<{ timezone: string }>(
+      tx,
+      sql`select timezone from locations where id = ${location.locationId} and status = 'active'`,
+    );
+    const timezone = zones[0]?.timezone;
+    if (!timezone) throw new AppError("not_found", "location");
+
+    const start = parseVenueLocal(args.datum, windowStart(args.zeitfenster), timezone);
+    const end = start.plus({ minutes: windowMinutes(args.zeitfenster) });
+    if (end.toISODate() !== start.toISODate()) throw new AppError("validation", "zeitfenster");
+    const startIso = start.toUTC().toISO() ?? start.toJSDate().toISOString();
+    const endIso = end.toUTC().toISO() ?? end.toJSDate().toISOString();
+
+    const found = await rows<{ name: string; capacity_children: number; belegt: unknown }>(
+      tx,
+      sql`
+        select res.name, res.capacity_children,
+          exists (
+            select 1
+            from allocations a
+            join reservations r on r.id = a.reservation_id
+            where a.resource_id = res.id
+              and r.location_id = ${location.locationId}
+              and r.status = 'confirmed'
+              and a.occupancy && tstzrange(${startIso}::timestamptz, ${endIso}::timestamptz, '[)')
+          ) as belegt
+        from resources res
+        where res.location_id = ${location.locationId}
+          and res.status = 'active'
+      `,
+    );
+
+    const byTable = new Map<number, { plaetze: number; belegt: boolean }>();
+    for (const row of found) {
+      const match = floorTableName.exec(row.name.trim());
+      if (!match) continue;
+      const tisch = Number(match[1]);
+      if (!Number.isInteger(tisch) || tisch < 1 || tisch > 14) continue;
+      const plaetze = Number(row.capacity_children);
+      if (!Number.isInteger(plaetze) || plaetze < 0) continue;
+      const current = byTable.get(tisch);
+      const belegt = isOccupied(row.belegt);
+      if (!current) {
+        byTable.set(tisch, { plaetze, belegt });
+        continue;
+      }
+      current.belegt = current.belegt || belegt;
+      if (!belegt) current.plaetze = plaetze;
+    }
+    if (byTable.size === 0) throw new AppError("not_found", "tables");
+
+    const tische: FreeTable[] = [...byTable.entries()]
+      .filter(([, table]) => !table.belegt)
+      .map(([tisch, table]) => ({ tisch, plaetze: table.plaetze }))
+      .sort((left, right) => left.tisch - right.tisch);
+    const freiePlaetze = tische.reduce((sum, table) => sum + table.plaetze, 0);
+    return {
+      datum: args.datum,
+      zeitfenster: args.zeitfenster,
+      closed: false,
+      freieTische: tische.length,
+      freiePlaetze,
+      tische,
+    };
+  });
+}
+
+const morningEarly = { start: "10:00", end: "13:30" };
+const morningLate = { start: "11:00", end: "14:30" };
+const morningSpan = { start: "10:00", end: "14:30" };
+
+export type TableArt = "geburtstag" | "kita";
+
+export type MonthSlot = {
+  zeitfenster: string;
+  freieTische: number;
+};
+
+export type MonthDay = {
+  datum: string;
+  closed: boolean;
+  slots: MonthSlot[];
+};
+
+export type FreeTablesMonthResult = {
+  monat: string;
+  art: TableArt;
+  tischeGesamt: number;
+  tage: MonthDay[];
+};
+
+function sameWindow(left: ClockWindow, right: ClockWindow): boolean {
+  return left.start === right.start && left.end === right.end;
+}
+
+export function isTableMonth(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12;
+}
+
+export function isTableArt(value: string): value is TableArt {
+  return value === "geburtstag" || value === "kita";
+}
+
+function monthLastDay(monat: string): string {
+  const [yearText, monthText] = monat.split("-");
+  const last = new Date(Date.UTC(Number(yearText), Number(monthText), 0)).getUTCDate();
+  return `${monat}-${String(last).padStart(2, "0")}`;
+}
+
+/** Birthday windows for the overview. The two overlapping Saturday mornings become one span. */
+export function monthSlotWindows(datum: string, art: TableArt): ClockWindow[] {
+  if (!isCalendarDate(datum)) return [];
+  if (art === "kita") {
+    if (!isMondayToFriday(datum)) return [];
+    return [{ start: windowStart(kitaTimeWindow), end: windowEnd(kitaTimeWindow) }];
+  }
+  const windows = birthdayWindows(datum);
+  const hasEarly = windows.some((window) => sameWindow(window, morningEarly));
+  const hasLate = windows.some((window) => sameWindow(window, morningLate));
+  if (!hasEarly || !hasLate) return windows;
+  const rest = windows.filter((window) => !sameWindow(window, morningEarly) && !sameWindow(window, morningLate));
+  return [morningSpan, ...rest];
+}
+
+function instantMs(value: Date | string): number | null {
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function overlaps(leftStart: number, leftEnd: number, rightStart: number, rightEnd: number): boolean {
+  return leftStart < rightEnd && rightStart < leftEnd;
+}
+
+export async function readFreeTablesMonth(args: {
+  monat: string;
+  art: TableArt;
+  today: string;
+}): Promise<FreeTablesMonthResult> {
+  if (!isTableMonth(args.monat) || !isTableArt(args.art) || !isCalendarDate(args.today)) {
+    throw new AppError("validation", "monat");
+  }
+  const location = await resolveIntakeLocation();
+  if (!location) throw new AppError("not_found", "location");
+
+  const startOfMonth = `${args.monat}-01`;
+  const endOfMonth = monthLastDay(args.monat);
+  const from = args.today > startOfMonth ? args.today : startOfMonth;
+
+  return withTenant(location.tenantId, async (tx) => {
+    await bumpRate(tx, location.tenantId, `website-tische-monat:${location.locationId}`, 300);
+    const zones = await rows<{ timezone: string }>(
+      tx,
+      sql`select timezone from locations where id = ${location.locationId} and status = 'active'`,
+    );
+    const timezone = zones[0]?.timezone;
+    if (!timezone) throw new AppError("not_found", "location");
+
+    const names = await rows<{ name: string }>(
+      tx,
+      sql`
+        select name from resources
+        where location_id = ${location.locationId} and status = 'active'
+      `,
+    );
+    const tables = new Set<number>();
+    for (const row of names) {
+      const match = floorTableName.exec(row.name.trim());
+      if (!match) continue;
+      const tisch = Number(match[1]);
+      if (Number.isInteger(tisch) && tisch >= 1 && tisch <= 14) tables.add(tisch);
+    }
+    if (tables.size === 0) throw new AppError("not_found", "tables");
+
+    const empty: FreeTablesMonthResult = {
+      monat: args.monat,
+      art: args.art,
+      tischeGesamt: tables.size,
+      tage: [],
+    };
+    if (from > endOfMonth) return empty;
+
+    const closures = await rows<{ starts_on: string; ends_on: string }>(
+      tx,
+      sql`
+        select starts_on::text as starts_on, ends_on::text as ends_on
+        from closures
+        where location_id = ${location.locationId}
+          and starts_on <= ${endOfMonth}::date
+          and ends_on >= ${from}::date
+      `,
+    );
+    const rangeStart = parseVenueLocal(from, "00:00", timezone).minus({ hours: 18 }).toUTC().toISO();
+    const rangeEnd = parseVenueLocal(endOfMonth, "00:00", timezone).plus({ days: 1, hours: 18 }).toUTC().toISO();
+    if (!rangeStart || !rangeEnd) throw new AppError("validation", "monat");
+    const occupied = await rows<{ name: string; occ_start: Date | string; occ_end: Date | string }>(
+      tx,
+      sql`
+        select res.name, lower(a.occupancy) as occ_start, upper(a.occupancy) as occ_end
+        from allocations a
+        join reservations r on r.id = a.reservation_id
+        join resources res on res.id = a.resource_id
+        where r.location_id = ${location.locationId}
+          and r.status = 'confirmed'
+          and res.status = 'active'
+          and a.occupancy && tstzrange(${rangeStart}::timestamptz, ${rangeEnd}::timestamptz, '[)')
+      `,
+    );
+    const byTable = new Map<number, Array<{ startMs: number; endMs: number }>>();
+    for (const row of occupied) {
+      const match = floorTableName.exec(row.name.trim());
+      if (!match) continue;
+      const tisch = Number(match[1]);
+      if (!tables.has(tisch)) continue;
+      const startMs = instantMs(row.occ_start);
+      const endMs = instantMs(row.occ_end);
+      if (startMs === null || endMs === null) continue;
+      const intervals = byTable.get(tisch) ?? [];
+      intervals.push({ startMs, endMs });
+      byTable.set(tisch, intervals);
+    }
+
+    const tage: MonthDay[] = [];
+    for (let cursor = from; cursor <= endOfMonth; cursor = addDays(cursor, 1)) {
+      const closed = closures.some((row) => row.starts_on.slice(0, 10) <= cursor && cursor <= row.ends_on.slice(0, 10));
+      if (closed) {
+        tage.push({ datum: cursor, closed: true, slots: [] });
+        continue;
+      }
+      const slots = monthSlotWindows(cursor, args.art).map((window) => {
+        const label = websiteWindowLabel(window);
+        const start = parseVenueLocal(cursor, window.start, timezone);
+        const end = start.plus({ minutes: windowMinutes(label) });
+        const startMs = start.toMillis();
+        const endMs = end.toMillis();
+        let taken = 0;
+        for (const tisch of tables) {
+          const intervals = byTable.get(tisch);
+          if (intervals?.some((item) => overlaps(item.startMs, item.endMs, startMs, endMs))) taken += 1;
+        }
+        return { zeitfenster: label, freieTische: tables.size - taken };
+      });
+      tage.push({ datum: cursor, closed: false, slots });
+    }
+    return { ...empty, tage };
+  });
+}
+
 type StoreResult =
   | { ok: true; status: "angefragt"; replayed: boolean }
   | { ok: false; error: "conflict"; times: string[] };
@@ -286,8 +607,9 @@ export async function storePublicBirthday(args: {
       }
     }
 
-    try {
-      await tx.execute(sql`
+    const replayed = await insertOrReplay(
+      tx,
+      sql`
         insert into website_booking_requests (
           tenant_id, location_id, kind, status, payload, idempotency_key, payload_hash
         )
@@ -295,14 +617,9 @@ export async function storePublicBirthday(args: {
           ${location.tenantId}, ${location.locationId}, 'geburtstag', 'angefragt',
           ${JSON.stringify(args.booking)}::jsonb, ${args.idempotencyKey}, ${hash}
         )
-      `);
-    } catch (error) {
-      if (pgCode(error) === "23505" && args.idempotencyKey) {
-        return { ok: true, status: "angefragt", replayed: true };
-      }
-      throw error;
-    }
-    return { ok: true, status: "angefragt", replayed: false };
+      `,
+    );
+    return { ok: true, status: "angefragt", replayed };
   });
 }
 
@@ -350,8 +667,9 @@ export async function storePublicKita(args: {
     if (await findReplay(tx, "website_booking_requests", location.locationId, args.idempotencyKey, hash)) {
       return { ok: true, status: "angefragt", replayed: true };
     }
-    try {
-      await tx.execute(sql`
+    const replayed = await insertOrReplay(
+      tx,
+      sql`
         insert into website_booking_requests (
           tenant_id, location_id, kind, status, payload, idempotency_key, payload_hash
         )
@@ -359,14 +677,9 @@ export async function storePublicKita(args: {
           ${location.tenantId}, ${location.locationId}, 'kita', 'angefragt',
           ${JSON.stringify(args.booking)}::jsonb, ${args.idempotencyKey}, ${hash}
         )
-      `);
-    } catch (error) {
-      if (pgCode(error) === "23505" && args.idempotencyKey) {
-        return { ok: true, status: "angefragt", replayed: true };
-      }
-      throw error;
-    }
-    return { ok: true, status: "angefragt", replayed: false };
+      `,
+    );
+    return { ok: true, status: "angefragt", replayed };
   });
 }
 
@@ -383,8 +696,9 @@ export async function storePublicApplication(args: {
     if (await findReplay(tx, "website_applications", location.locationId, args.idempotencyKey, hash)) {
       return { ok: true, status: "eingegangen", replayed: true };
     }
-    try {
-      await tx.execute(sql`
+    const replayed = await insertOrReplay(
+      tx,
+      sql`
         insert into website_applications (
           tenant_id, location_id, status, payload, idempotency_key, payload_hash
         )
@@ -392,13 +706,8 @@ export async function storePublicApplication(args: {
           ${location.tenantId}, ${location.locationId}, 'eingegangen',
           ${JSON.stringify(args.application)}::jsonb, ${args.idempotencyKey}, ${hash}
         )
-      `);
-    } catch (error) {
-      if (pgCode(error) === "23505" && args.idempotencyKey) {
-        return { ok: true, status: "eingegangen", replayed: true };
-      }
-      throw error;
-    }
-    return { ok: true, status: "eingegangen", replayed: false };
+      `,
+    );
+    return { ok: true, status: "eingegangen", replayed };
   });
 }

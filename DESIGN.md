@@ -240,7 +240,7 @@ Komponenten teilen dieselben Farb-, Typografie-, Zustands-, Elevations- und Bewe
 ### Blocks
 - **Frame:** `components/ui/block.tsx` hat Titel und Zähler allein links. Die Steuerung darunter trägt Filter links und höchstens zwei Aktionen rechts, dazu Fenster, Leseschlüssel und Fußnote. Ein leerer Platz wird nicht gerendert.
 - **Page actions:** Aktionen der ganzen Seite stehen einmal über dem ersten Block.
-- **Scope:** Die Filter in der Steuerung sind `PillSelect`, auch an der Tischauslastung: eine Pill mit Icon und dem gewählten Namen. Die übrigen Werte öffnen sich nach unten als Pills. Höhe und Abstand folgen der Buchungen-Zeile. `JellyRadio` bleibt, wo die offene Wahl selbst der Inhalt ist.
+- **Scope:** Die Filter in der Steuerung sind `GlideSelect` (`variant="button"`, `size="md"`), auch an der Tischauslastung. Höhe und Abstand folgen der Buchungen-Zeile. `JellyRadio` bleibt, wo die offene Wahl selbst der Inhalt ist.
 - **Rows:** Eintragsaktionen kommen aus `RowAction`, in der Reihenfolge der Liste. Ab 768 px Icon und Text, darunter das Icon, wenn es eindeutig ist.
 - **Legend:** Ein Leseschlüssel steht oben im Fenster und erklärt Farbe, die sonst stumm wäre.
 - **Columns:** Zwei Lesarten derselben Frage teilen sich ein Fenster. Zwei Fragen sind zwei Blöcke.

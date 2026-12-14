@@ -94,6 +94,50 @@ describe("api entry", () => {
     expect(body).not.toContain('"ok":true');
   });
 
+  it("refuses a wrong bearer on the free-tables route", async () => {
+    process.env.MASULINO_SITE_KEY = siteKey;
+    const response = await handleApiRequest(
+      new Request("http://staff.test/api/public/tische?datum=2026-12-12&zeitfenster=10%3A00%E2%80%9313%3A30%20Uhr", {
+        headers: { authorization: "Bearer wrong-key-at-least-16" },
+      }),
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+  });
+
+  it("refuses a window the calendar does not offer that day", async () => {
+    process.env.MASULINO_SITE_KEY = siteKey;
+    const response = await handleApiRequest(
+      new Request("http://staff.test/api/public/tische?datum=2026-12-11&zeitfenster=10%3A00%E2%80%9313%3A30%20Uhr", {
+        headers: { authorization: `Bearer ${siteKey}` },
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ ok: false });
+  });
+
+  it("refuses a wrong bearer on the month route", async () => {
+    process.env.MASULINO_SITE_KEY = siteKey;
+    const response = await handleApiRequest(
+      new Request("http://staff.test/api/public/tische/monat?monat=2026-12&art=geburtstag", {
+        headers: { authorization: "Bearer wrong-key-at-least-16" },
+      }),
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+  });
+
+  it("refuses an unknown table kind on the month route", async () => {
+    process.env.MASULINO_SITE_KEY = siteKey;
+    const response = await handleApiRequest(
+      new Request("http://staff.test/api/public/tische/monat?monat=2026-12&art=schule", {
+        headers: { authorization: `Bearer ${siteKey}` },
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ ok: false });
+  });
+
   it("refuses a wrong bearer on the opening-hours route", async () => {
     process.env.MASULINO_SITE_KEY = siteKey;
     const response = await handleApiRequest(

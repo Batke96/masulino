@@ -133,11 +133,13 @@ export {
   isSchoolVacation,
   publicOpening,
   publicSpan,
+  websiteWindowLabel,
 } from "./schedule";
 export type { ClockWindow, PublicOpening } from "./schedule";
 export {
   isCalendarDate,
   isMondayToFriday,
+  kitaTimeWindow,
   isReservationEmail,
   parseWebsiteBirthday,
   parseWebsiteBooking,
@@ -167,3 +169,4 @@ export {
 } from "./venue-policy";
 export { bookingMailExample, bookingMailTemplates, fillMailTemplate, formatGermanDate, formatReservationMail } from "./mail";
 export type { MailDraft, ReservationMailPayload } from "./mail";
+export type { PlanFloor, SeatCorner, SeatModule, SeatParty, SeatPlan, SeatPlanInput } from "./seating";

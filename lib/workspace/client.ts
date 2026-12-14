@@ -205,6 +205,47 @@ export async function cancelBooking(input: {
   return { ok: true };
 }
 
+export type BookingSlot = {
+  localTime: string;
+  table: string;
+};
+
+export async function fetchBookingSlots(input: {
+  localDate: string;
+  childrenCount: number;
+  adultCount: number;
+  packageId: string;
+}): Promise<{ ok: true; closed: boolean; slots: BookingSlot[] } | { ok: false; error: string }> {
+  if (!isWorkspaceMode()) return { ok: false, error: "fixture_only" };
+  const params = new URLSearchParams({
+    date: input.localDate,
+    children: String(input.childrenCount),
+    adults: String(input.adultCount),
+    packageId: input.packageId,
+  });
+  try {
+    const response = await fetch(`/api/bookings/availability?${params}`, {
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+    const data = (await response.json()) as {
+      source?: string;
+      closed?: boolean;
+      slots?: BookingSlot[];
+      error?: string;
+      details?: unknown;
+    };
+    if (!response.ok) {
+      const details = typeof data.details === "string" ? data.details : data.error ?? "generic";
+      return { ok: false, error: details };
+    }
+    if (data.source !== "live" || !Array.isArray(data.slots)) return { ok: false, error: "generic" };
+    return { ok: true, closed: Boolean(data.closed), slots: data.slots };
+  } catch {
+    return { ok: false, error: "generic" };
+  }
+}
+
 export async function createBooking(input: {
   idempotencyKey: string;
   organizerName: string;

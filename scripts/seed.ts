@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { birthdayPackages, publishedVenueRuleDefaults } from "@masulino/contracts";
-import { floorModules } from "../lib/booking/tables.ts";
+import { birthdayPackages, moduleIds, publishedVenueRuleDefaults } from "@masulino/contracts";
+import { floorModules } from "@masulino/indoor-play";
 import { fixturePackage } from "../lib/demo/workplace.ts";
 import { loadRootEnv } from "./load-env";
 
@@ -21,36 +21,23 @@ await client.connect();
 await client.query(`delete from identity."user" where email like '%@example.test'`);
 
 const { getAuth } = await import("../server/src/auth.ts");
-const SYNTHETIC_PASSWORD = "Synthetic-Staff-1";
 
-const users: Array<{ email: string; name: string; password?: string }> = [
-  { email: "owner.masulino@example.test", name: "Olivia Owner" },
-  { email: "reception.masulino@example.test", name: "Rene Reception" },
-  { email: "employee.masulino@example.test", name: "Eva Employee" },
-  { email: "manager.masulino@example.test", name: "Mara Manager" },
-  { email: "revoked.masulino@example.test", name: "Ria Revoked" },
-  { email: "user@example.test", name: "User", password: "password" },
-  { email: "it.masulino@example.test", name: "Ira IT" },
-];
+const developer = { email: "user@example.test", name: "Entwickler", password: "password" };
 
 const auth = getAuth();
 const context = await auth.$context;
-const created: Record<string, string> = {};
-for (const user of users) {
-  const hashed = await context.password.hash(user.password ?? SYNTHETIC_PASSWORD);
-  const record = await context.internalAdapter.createUser({
-    email: user.email,
-    name: user.name,
-    emailVerified: true,
-  });
-  await context.internalAdapter.linkAccount({
-    userId: record.id,
-    accountId: record.id,
-    providerId: "credential",
-    password: hashed,
-  });
-  created[user.email] = record.id;
-}
+const hashed = await context.password.hash(developer.password);
+const record = await context.internalAdapter.createUser({
+  email: developer.email,
+  name: developer.name,
+  emailVerified: true,
+});
+await context.internalAdapter.linkAccount({
+  userId: record.id,
+  accountId: record.id,
+  providerId: "credential",
+  password: hashed,
+});
 
 const tenantA = randomUUID();
 const locationA = randomUUID();
@@ -113,13 +100,7 @@ async function principal(userId: string, email: string, name: string) {
   return id;
 }
 
-const ownerA = await principal(created["owner.masulino@example.test"]!, "owner.masulino@example.test", "Olivia Owner");
-const reception = await principal(created["reception.masulino@example.test"]!, "reception.masulino@example.test", "Rene Reception");
-const employee = await principal(created["employee.masulino@example.test"]!, "employee.masulino@example.test", "Eva Employee");
-const manager = await principal(created["manager.masulino@example.test"]!, "manager.masulino@example.test", "Mara Manager");
-const revoked = await principal(created["revoked.masulino@example.test"]!, "revoked.masulino@example.test", "Ria Revoked");
-const simpleAdmin = await principal(created["user@example.test"]!, "user@example.test", "User");
-const itUser = await principal(created["it.masulino@example.test"]!, "it.masulino@example.test", "Ira IT");
+const developerPrincipal = await principal(record.id, developer.email, developer.name);
 
 async function membership(tenantId: string, principalId: string, status: string) {
   const id = randomUUID();
@@ -130,48 +111,24 @@ async function membership(tenantId: string, principalId: string, status: string)
   return id;
 }
 
-const ownerMembership = await membership(tenantA, ownerA, "active");
-const receptionMembership = await membership(tenantA, reception, "active");
-const employeeMembership = await membership(tenantA, employee, "active");
-const managerMembership = await membership(tenantA, manager, "active");
-await membership(tenantA, revoked, "revoked");
-const simpleAdminMembership = await membership(tenantA, simpleAdmin, "active");
-const itMembership = await membership(tenantA, itUser, "active");
+const developerMembership = await membership(tenantA, developerPrincipal, "active");
 
 await client.query(
   `insert into grants (tenant_id, membership_id, role_key, location_id) values
     ($1, $2, 'tenant_owner', null),
-    ($1, $3, 'reception', $4),
-    ($1, $5, 'employee', $4),
-    ($1, $6, 'location_manager', $4),
-    ($1, $7, 'tenant_owner', null),
-    ($1, $8, 'it', null)`,
-  [tenantA, ownerMembership, receptionMembership, locationA, employeeMembership, managerMembership, simpleAdminMembership, itMembership],
-);
-await client.query(
-  `insert into grants (tenant_id, membership_id, role_key, location_id) values
     ($1, $2, 'tenant_administrator', null),
     ($1, $2, 'it', null),
     ($1, $2, 'location_manager', $3),
     ($1, $2, 'shift_lead', $3),
     ($1, $2, 'reception', $3),
     ($1, $2, 'employee', $3)`,
-  [tenantA, simpleAdminMembership, locationA],
+  [tenantA, developerMembership, locationA],
 );
 
-const moduleIds = [
-  "core",
-  "reservations",
-  "notifications",
-  "workforce",
-  "purchasing",
-  "content",
-] as const;
 for (const moduleId of moduleIds) {
-  const enabled = moduleId === "core" || moduleId === "reservations" || moduleId === "content" || moduleId === "workforce";
   await client.query(
-    `insert into module_entitlements (tenant_id, module_id, enabled) values ($1, $2, $3)`,
-    [tenantA, moduleId, enabled],
+    `insert into module_entitlements (tenant_id, module_id, enabled) values ($1, $2, true)`,
+    [tenantA, moduleId],
   );
 }
 await client.query(
@@ -238,7 +195,7 @@ await client.query(
   `insert into audit_events (
     tenant_id, actor_principal_id, action, target_type, target_id, outcome, correlation_id, changes
   ) values ($1, $2, 'seed.synthetic', 'tenant', $4, 'success', $3, '{}'::jsonb)`,
-  [tenantA, ownerA, randomUUID(), tenantA],
+  [tenantA, developerPrincipal, randomUUID(), tenantA],
 );
 if (posReady.rows[0]?.ready) {
   await client.query(`
@@ -291,7 +248,4 @@ await client.query("commit");
 await client.end();
 
 console.log("Synthetic seed complete.");
-console.log("Password for the role fixtures: Synthetic-Staff-1");
-console.log("Local admin: user@example.test / password");
-console.log("Masulino Spielwelt / Äppelallee: owner.masulino@example.test, it.masulino@example.test, manager.masulino@example.test, reception.masulino@example.test, employee.masulino@example.test");
-console.log("Revoked login: revoked.masulino@example.test");
+console.log("Local developer: user@example.test / password");

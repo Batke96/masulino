@@ -1,0 +1,8 @@
+node_modules
+dist
+.next
+.wrangler
+.vinext
+.data
+.sites-runtime
+*.tsbuildinfo

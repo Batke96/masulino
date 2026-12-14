@@ -21,6 +21,7 @@ import {
   handleSuspendMembership,
 } from "./handlers/it";
 import {
+  handleBookingAvailability,
   handleCancelBooking,
   handleCreateBooking,
   handlePackages,
@@ -34,6 +35,8 @@ import {
   handlePublicApplicationIntake,
   handlePublicBirthdayIntake,
   handlePublicBirthdayTimes,
+  handlePublicFreeTables,
+  handlePublicFreeTablesMonth,
   handlePublicKitaIntake,
   handlePublicOpeningHours,
 } from "./handlers/public-website";
@@ -111,6 +114,14 @@ export async function route(request: Request): Promise<Response> {
     return handlePublicOpeningHours(request);
   }
 
+  if (pathname === "/api/public/tische/monat" && request.method === "GET") {
+    return handlePublicFreeTablesMonth(request);
+  }
+
+  if (pathname === "/api/public/tische" && request.method === "GET") {
+    return handlePublicFreeTables(request);
+  }
+
   if (pathname === "/api/public/geburtstage/zeiten" && request.method === "GET") {
     return handlePublicBirthdayTimes(request);
   }
@@ -145,6 +156,10 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/buchungen/loeschen" && request.method === "POST") {
     return handleDeleteWebsiteRequest(request);
+  }
+
+  if (pathname === "/api/bookings/availability" && request.method === "GET") {
+    return handleBookingAvailability(request);
   }
 
   if (pathname === "/api/bookings" && request.method === "POST") {

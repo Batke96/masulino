@@ -1,4 +1,4 @@
-import { birthdayPackages } from "../../packages/contracts/src/reservations";
+import { birthdayPackages } from "@masulino/contracts";
 import { toMinute, windowsFor } from "../booking/slots";
 import { makeAvailability } from "./availability";
 import { proposeWeek } from "./plan";

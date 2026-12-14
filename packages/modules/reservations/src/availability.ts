@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { AppError } from "@masulino/contracts";
+import { AppError, isCalendarDate } from "@masulino/contracts";
+import { requirePermission, type ActorContext } from "@masulino/core";
 import { rows, withPublic, withTenant } from "@masulino/database";
 import { sql } from "drizzle-orm";
+import { DateTime } from "luxon";
 import { assertModuleEnabled, bumpRate, formatMinute, loadBookingContext, openingFor } from "./context";
-import { prepareSeating, type PlanFloor } from "./floor-seat";
+import { prepareSeating, seatLabel, type PlanFloor } from "./floor-seat";
 import { parseVenueLocal } from "./time";
 
 export type PublishedVenue = {
@@ -113,6 +115,99 @@ export async function publicAvailability(args: {
         anchorEnd: occupancyEnd.toJSDate(),
       });
       slots.push({ localTime, available: prepared.ok });
+    }
+    return { closed: false, slots };
+  });
+}
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type StaffSlot = {
+  localTime: string;
+  table: string;
+};
+
+function venueToday(timezone: string): string {
+  const today = DateTime.now().setZone(timezone).toISODate();
+  if (!today) throw new AppError("validation", "date");
+  return today;
+}
+
+function plusDays(iso: string, days: number, timezone: string): string {
+  const next = DateTime.fromISO(iso, { zone: timezone }).plus({ days }).toISODate();
+  if (!next) throw new AppError("validation", "date");
+  return next;
+}
+
+/** Free start times for a staff booking. Each slot names the table the seating plan would use. */
+export async function staffSlotAvailability(args: {
+  actor: ActorContext;
+  locationId: string;
+  localDate: string;
+  childrenCount: number;
+  adultCount: number;
+  packageId: string;
+  planFloor: PlanFloor;
+}): Promise<{ closed: boolean; slots: StaffSlot[] }> {
+  requirePermission(args.actor, "reservations.booking.create", args.locationId);
+  if (!isCalendarDate(args.localDate)) throw new AppError("validation", "date");
+  if (!UUID.test(args.packageId)) throw new AppError("validation", "package");
+  if (!Number.isInteger(args.childrenCount) || args.childrenCount < 1 || args.childrenCount > 40) {
+    throw new AppError("validation", "party_size");
+  }
+  if (!Number.isInteger(args.adultCount) || args.adultCount < 0 || args.adultCount > 40) {
+    throw new AppError("validation", "party_size");
+  }
+
+  return withTenant(args.actor.tenantId, async (tx) => {
+    const loaded = await loadBookingContext(tx, args.locationId, args.packageId, args.localDate);
+    const today = venueToday(loaded.rule.timezone);
+    if (args.localDate < today) throw new AppError("validation", "date");
+    if (args.localDate > plusDays(today, loaded.rule.horizonDays, loaded.rule.timezone)) {
+      throw new AppError("validation", "horizon");
+    }
+    if (args.childrenCount < loaded.pkg.minChildren || args.childrenCount > loaded.pkg.maxChildren) {
+      throw new AppError("validation", "party_size");
+    }
+    const opening = openingFor(loaded, args.localDate);
+    if (!opening || loaded.closed) return { closed: true, slots: [] };
+
+    const duration = loaded.pkg.durationMinutes;
+    const slots: StaffSlot[] = [];
+    const previewId = randomUUID();
+    let checked = 0;
+    for (let minute = opening.startMinute; minute + duration <= opening.endMinute; minute += loaded.rule.slotMinutes) {
+      checked += 1;
+      if (checked > 24) break;
+      const localTime = formatMinute(minute);
+      const start = parseVenueLocal(args.localDate, localTime, loaded.rule.timezone);
+      const end = start.plus({ minutes: duration });
+      const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
+      const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
+      const prepared = await prepareSeating({
+        tx,
+        locationId: args.locationId,
+        serviceDate: args.localDate,
+        timeZone: loaded.rule.timezone,
+        now: new Date(),
+        plan: args.planFloor,
+        focus: {
+          id: previewId,
+          children: args.childrenCount + args.adultCount,
+          start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
+          end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
+          modules: [],
+          revise: false,
+        },
+        anchorStart: occupancyStart.toJSDate(),
+        anchorEnd: occupancyEnd.toJSDate(),
+      });
+      if (!prepared.ok) continue;
+      const modules = prepared.prepared.plan.assignments.find((row) => row.id === previewId)?.modules ?? [];
+      const table = seatLabel(modules);
+      if (!table) continue;
+      slots.push({ localTime, table });
     }
     return { closed: false, slots };
   });

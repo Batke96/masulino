@@ -16,7 +16,7 @@ import { insertAudit, requirePermission, type ActorContext } from "@masulino/cor
 import { pgCode, rows, withPublic, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { createStaffBooking } from "./booking";
+import { createStaffBooking, staffExclusionAlternatives } from "./booking";
 import { type PlanFloor } from "./floor-seat";
 import { bumpRate } from "./context";
 import { enqueueConfirmationAndReminder, enqueueRejection, type ReservationMailPayload } from "./delivery";
@@ -373,17 +373,22 @@ async function linkAccepted(args: {
   reservationId: string;
   kind: "geburtstag" | "kita";
 }): Promise<WebsiteRequestView> {
-  await args.tx.execute(sql`
-    update website_booking_requests
-    set status = 'angenommen',
-        reservation_id = ${args.reservationId},
-        rejection_reason = '',
-        decided_at = now(),
-        decided_by_principal_id = ${args.actor.principalId}
-    where id = ${args.requestId}
-      and location_id = ${args.locationId}
-      and status in ('angefragt', 'bearbeitet', 'abgelehnt')
-  `);
+  const linked = await rows<{ id: string }>(
+    args.tx,
+    sql`
+      update website_booking_requests
+      set status = 'angenommen',
+          reservation_id = ${args.reservationId},
+          rejection_reason = '',
+          decided_at = now(),
+          decided_by_principal_id = ${args.actor.principalId}
+      where id = ${args.requestId}
+        and location_id = ${args.locationId}
+        and status in ('angefragt', 'bearbeitet', 'abgelehnt')
+      returning id
+    `,
+  );
+  if (!linked[0]) throw new AppError("conflict", "request_changed");
   await insertAudit(args.tx, {
     tenantId: args.actor.tenantId,
     locationId: args.locationId,
@@ -476,52 +481,83 @@ async function acceptBirthday(args: {
   if (!parsed.success) {
     return { ok: false, reason: "Die Anfrage passt nicht in den Buchungsservice." };
   }
-  let result: Awaited<ReturnType<typeof createStaffBooking>>;
+  const visitMinutes = windowMinutes(args.booking.zeitfenster);
   try {
-    result = await createStaffBooking({
-      actor: args.actor,
-      input: parsed.data,
-      correlationId: args.correlationId,
-      planFloor: args.planFloor,
-      preparationTasks: () => args.preparationTasks,
-      visitMinutes: windowMinutes(args.booking.zeitfenster),
+    return await withTenant(args.actor.tenantId, async (tx) => {
+      const locked = await rows<RequestRow>(
+        tx,
+        sql`
+          ${requestSelect}
+          where r.location_id = ${args.locationId} and r.id = ${args.requestId}
+          for update of r
+        `,
+      );
+      const current = locked[0];
+      if (!current) throw new AppError("not_found", "request");
+      if (current.status === "angenommen" && current.reservation_id) {
+        const link = await reservationLink(tx, current.reservation_id);
+        if (!link) throw new AppError("not_found", "reservation");
+        return { ok: true, request: toView(current), ...link };
+      }
+      const result = await createStaffBooking({
+        actor: args.actor,
+        input: parsed.data,
+        correlationId: args.correlationId,
+        planFloor: args.planFloor,
+        preparationTasks: () => args.preparationTasks,
+        visitMinutes,
+        tx,
+      });
+      if (!result.ok) return { ok: false, reason: unavailableReason(parsed.data.localTime, result) };
+      const view = await linkAccepted({
+        tx,
+        actor: args.actor,
+        locationId: args.locationId,
+        requestId: args.requestId,
+        reservationId: result.booking.id,
+        kind: "geburtstag",
+      });
+      const link = await reservationLink(tx, result.booking.id);
+      if (!link || view.status !== "angenommen") {
+        throw new AppError("conflict", "request_changed");
+      }
+      return {
+        ok: true,
+        request: view,
+        reference: link.reference,
+        localDate: link.localDate,
+        localTime: link.localTime,
+        durationMinutes: link.durationMinutes,
+      };
     });
   } catch (error) {
     if (isAppError(error) && (error.code === "validation" || error.code === "incomplete_rules")) {
       return { ok: false, reason: "Die Anfrage passt nicht in den Buchungsservice." };
     }
+    if (isAppError(error) && error.code === "conflict" && error.message === "request_changed") {
+      return { ok: false, reason: "Die Anfrage wurde inzwischen abgelehnt." };
+    }
+    if (pgCode(error) === "23P01") {
+      const alternatives = await staffExclusionAlternatives({
+        tenantId: args.actor.tenantId,
+        input: parsed.data,
+        planFloor: args.planFloor,
+        visitMinutes,
+      });
+      return { ok: false, reason: unavailableReason(parsed.data.localTime, { alternatives, suggestions: [] }) };
+    }
     throw error;
   }
-  if (!result.ok) {
-    const times = [...new Set(result.alternatives.map((slot) => slot.localTime))];
-    const hint = times.length > 0 ? ` Mögliche Zeiten: ${times.join(", ")}.` : "";
-    const corner = result.suggestions.length > 0 ? ` Übergang vor Ort prüfen: ${result.suggestions.join(" und ")}.` : "";
-    return { ok: false, reason: `Kein Tisch ist für ${parsed.data.localTime} frei.${hint}${corner}` };
-  }
-  const created = result.booking;
-  const request = await withTenant(args.actor.tenantId, async (tx) => {
-    const view = await linkAccepted({
-      tx,
-      actor: args.actor,
-      locationId: args.locationId,
-      requestId: args.requestId,
-      reservationId: created.id,
-      kind: "geburtstag",
-    });
-    const link = await reservationLink(tx, created.id);
-    return { view, link };
-  });
-  if (!request.link || request.view.status !== "angenommen") {
-    return { ok: false, reason: "Die Anfrage wurde inzwischen abgelehnt." };
-  }
-  return {
-    ok: true,
-    request: request.view,
-    reference: request.link.reference,
-    localDate: request.link.localDate,
-    localTime: request.link.localTime,
-    durationMinutes: request.link.durationMinutes,
-  };
+}
+
+function unavailableReason(
+  localTime: string,
+  result: { alternatives: { localTime: string }[]; suggestions: string[] },
+): string {
+  const times = [...new Set(result.alternatives.map((slot) => slot.localTime))];
+  const hint = times.length > 0 ? ` Mögliche Zeiten: ${times.join(", ")}.` : "";
+  const corner = result.suggestions.length > 0 ? ` Übergang vor Ort prüfen: ${result.suggestions.join(" und ")}.` : "";
+  return `Kein Tisch ist für ${localTime} frei.${hint}${corner}`;
 }
 
 function kitaNotes(booking: WebsiteKita): string {

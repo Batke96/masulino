@@ -14,19 +14,25 @@ export type {
   WebsiteRequestView,
 } from "./website-requests";
 export {
+  isTableArt,
+  isTableMonth,
+  monthSlotWindows,
+  offeredTableWindows,
   readBirthdayWindows,
+  readFreeTables,
+  readFreeTablesMonth,
   readPublicOpeningDays,
   storePublicApplication,
   storePublicBirthday,
   storePublicKita,
 } from "./website-public";
-export type { OpeningDay } from "./website-public";
+export type { FreeTable, FreeTablesMonthResult, FreeTablesResult, MonthDay, MonthSlot, OpeningDay, TableArt } from "./website-public";
 export type { BirthdayReceipt, BookingResult, DailyRow, GuestCaller, ReservationDetail } from "./booking";
 export { applyGuestPatch, rescheduleReservation, routeGuestToStaff, updateReservationContact } from "./changes";
 export { exchangeBookingLink, previewBookingLink, readGuestReservation, requireGuestSession, revokeGuestLinks } from "./access";
 export type { GuestReservationView } from "./access";
-export { birthdayPackage, birthdayTimes, publicAvailability, publicPackages, resolvePublishedVenue } from "./availability";
-export type { AvailabilitySlot, PublishedVenue } from "./availability";
+export { birthdayPackage, birthdayTimes, publicAvailability, publicPackages, resolvePublishedVenue, staffSlotAvailability } from "./availability";
+export type { AvailabilitySlot, PublishedVenue, StaffSlot } from "./availability";
 export {
   formatGermanDate,
   formatReservationMail,

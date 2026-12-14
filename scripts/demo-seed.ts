@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import pg from "pg";
 import { birthdayPackages } from "../packages/contracts/src/reservations.ts";
 import { publishedVenueRuleDefaults } from "../packages/contracts/src/venue-policy.ts";
-import { floorModules } from "../lib/booking/tables.ts";
+import { floorModules } from "@masulino/indoor-play";
 import { fixturePackage } from "../lib/demo/workplace.ts";
 import { loadProductionOperatorEnv, loadRootEnv } from "./load-env";
 

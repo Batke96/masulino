@@ -22,7 +22,7 @@ The workplace is role-scoped and German, built around one venue's day rather tha
 
 ## Operating Context
 
-`pnpm dev:workspace` runs embedded Postgres, the API on port 8787, and the UI on `http://localhost:5173`. `pnpm dev` is the UI only and expects that API. The first screen is staff login. Signed-in sections load from Postgres when the role may see them. Kasse, Bistro, the assistant and weather campaigns stay out of the signed-in workplace. Campaign approve/send writes a local preview only. The public birthday form is a separate server-to-server API; families pay at the venue, and the page takes no card data.
+How to start, which ports the stack uses, and which accounts exist is in `README.md`. Surfaces and where each rule lives are in `docs/karte.md`.
 
 ## Capabilities and Constraints
 
@@ -44,7 +44,7 @@ The workplace is role-scoped and German, built around one venue's day rather tha
 
 - Role map and local run steps: `README.md`.
 - Task boundary and domain limits: `AGENTS.md`.
-- Refactor notes and acceptance checks: `AGENT_HANDOFF.md`.
+- Refactor notes and acceptance checks: `docs/archiv/AGENT_HANDOFF.md`. The current map is `docs/karte.md`.
 - Staff accounts in the local database are synthetic. Do not present fixtures, demo copy or prepared assistant replies as live data, live customers or a live model.
 
 ## Product Principles

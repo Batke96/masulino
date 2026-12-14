@@ -8,14 +8,14 @@ import {
   createBookingSchema,
   isAppError,
 } from "@masulino/contracts";
-import { defaultPreparationTasks } from "@masulino/indoor-play";
-import { planSeating } from "../../../lib/booking/seating";
+import { defaultPreparationTasks, planSeating } from "@masulino/indoor-play";
 import {
   cancelReservation,
   createStaffBooking,
   dailyView,
   readBookedValueReport,
   readReservation,
+  staffSlotAvailability,
   upcomingView,
 } from "@masulino/reservations";
 import {
@@ -27,6 +27,7 @@ import {
 import { packagesFor } from "../queries";
 import { describeRole, getStaffSession, resolveDefaultScope } from "../session";
 import { errorResponse, json } from "../errors";
+import { sendReadyMail } from "../outbox";
 
 export type BookingViewModel = {
   id: string;
@@ -255,6 +256,27 @@ export async function handlePackages(request: Request): Promise<Response> {
   }
 }
 
+export async function handleBookingAvailability(request: Request): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    const resolved = await scope(request);
+    const children = url.searchParams.get("children");
+    const adults = url.searchParams.get("adults");
+    const result = await staffSlotAvailability({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+      localDate: url.searchParams.get("date") ?? "",
+      childrenCount: children === null ? Number.NaN : Number(children),
+      adultCount: adults === null ? Number.NaN : Number(adults),
+      packageId: url.searchParams.get("packageId") ?? "",
+      planFloor: planSeating,
+    });
+    return json({ source: "live", closed: result.closed, slots: result.slots });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
 export async function handleCreateBooking(request: Request): Promise<Response> {
   try {
     const body = (await request.json()) as Record<string, unknown>;
@@ -262,10 +284,10 @@ export async function handleCreateBooking(request: Request): Promise<Response> {
     const parsed = createBookingSchema.safeParse({
       locationId: body.locationId ?? resolved.locationId,
       idempotencyKey: body.idempotencyKey,
-      localDate: body.localDate ?? todayInTimezone(resolved.timezone),
-      localTime: body.localTime ?? "16:00",
+      localDate: body.localDate,
+      localTime: body.localTime,
       childrenCount: Number(body.childrenCount),
-      adultCount: Number(body.adultCount ?? 2),
+      adultCount: Number(body.adultCount),
       packageId: body.packageId,
       organizerName: body.organizerName,
       organizerEmail: body.organizerEmail,
@@ -301,6 +323,11 @@ export async function handleCreateBooking(request: Request): Promise<Response> {
       locationId: resolved.locationId,
       reservationId: result.booking.id,
     });
+    try {
+      await sendReadyMail();
+    } catch {
+      // The booking is already stored. The daily cron retries the mail.
+    }
     return json({
       source: "live",
       replayed: result.replayed,
@@ -328,6 +355,11 @@ export async function handleCancelBooking(request: Request): Promise<Response> {
       correlationId: randomUUID(),
       planFloor: planSeating,
     });
+    try {
+      await sendReadyMail();
+    } catch {
+      // The cancellation is already stored. The daily cron retries the mail.
+    }
     return json({ source: "live", ok: true });
   } catch (error) {
     return errorResponse(error);

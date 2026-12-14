@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { closePools, rows, withTenant } from "@masulino/database";
-import { defaultPreparationTasks } from "@masulino/indoor-play";
-import { createStaffBooking, dailyView } from "@masulino/reservations";
-import { planSeating } from "../lib/booking/seating";
-import { lockFixture, reset, seed, staff, unlockFixture } from "./test/fixture";
+import { websiteBirthdaySchema } from "@masulino/contracts";
+import { defaultPreparationTasks, planSeating } from "@masulino/indoor-play";
+import { acceptWebsiteRequest, createStaffBooking, dailyView, storePublicBirthday } from "@masulino/reservations";
+import { admin, lockFixture, reset, seed, staff, unlockFixture } from "./test/fixture";
 
 describe.sequential("tenant isolation and allocation", () => {
   beforeEach(async () => {
@@ -126,5 +126,95 @@ describe.sequential("tenant isolation and allocation", () => {
         input: { ...base.input, childrenCount: 5 },
       }),
     ).rejects.toMatchObject({ code: "idempotency_mismatch" });
+  });
+
+  it("keeps one reservation when two staff accept the same birthday", async () => {
+    const fixture = await seed();
+    const client = await admin();
+    await client.query(`update packages set public_code = 'comfort' where id = $1`, [fixture.packageId]);
+    const requestId = randomUUID();
+    const booking = websiteBirthdaySchema.parse({
+      buchung: "geburtstag",
+      datum: "2026-12-14",
+      zeitfenster: "10:00\u201313:30 Uhr",
+      paket: "comfort",
+      kind_name: "Lea",
+      kind_alter: "8",
+      kinder: 4,
+      erwachsene: 2,
+      erwachsenenZusatz: false,
+      summeVorschau: 0,
+      vorname: "Ada",
+      nachname: "Test",
+      anrede: "Frau",
+      adresse: "Spielstrasse 1",
+      plz: "65183",
+      email: "gast@example.test",
+      telefon: "0611123456",
+      datenschutz: "on",
+      website: "",
+    });
+    await client.query(
+      `insert into website_booking_requests (id, tenant_id, location_id, kind, status, payload)
+       values ($1, $2, $3, 'geburtstag', 'angefragt', $4::jsonb)`,
+      [requestId, fixture.tenantA, fixture.locationA, JSON.stringify(booking)],
+    );
+    await client.end();
+    const other = { ...staff(fixture), principalId: randomUUID() };
+    const shared = {
+      locationId: fixture.locationA,
+      requestId,
+      planFloor: planSeating,
+      preparationTasks: defaultPreparationTasks(),
+    };
+    const [left, right] = await Promise.all([
+      acceptWebsiteRequest({ ...shared, actor: staff(fixture), correlationId: randomUUID() }),
+      acceptWebsiteRequest({ ...shared, actor: other, correlationId: randomUUID() }),
+    ]);
+    expect(left.ok).toBe(true);
+    expect(right.ok).toBe(true);
+    if (left.ok && right.ok) expect(left.reference).toBe(right.reference);
+    const stored = await withTenant(fixture.tenantA, async (tx) =>
+      rows<{ id: string }>(tx, sql`select id from reservations`),
+    );
+    expect(stored).toHaveLength(1);
+  });
+
+  it("stores one row when the same birthday form arrives twice at once", async () => {
+    const fixture = await seed();
+    const booking = websiteBirthdaySchema.parse({
+      buchung: "geburtstag",
+      datum: "2026-12-21",
+      zeitfenster: "10:00\u201313:30 Uhr",
+      paket: "comfort",
+      kind_name: "Lea",
+      kind_alter: "8",
+      kinder: 4,
+      erwachsene: 1,
+      erwachsenenZusatz: false,
+      summeVorschau: 0,
+      vorname: "Ada",
+      nachname: "Test",
+      anrede: "Frau",
+      adresse: "Spielstrasse 1",
+      plz: "65183",
+      email: "gast@example.test",
+      telefon: "0611123456",
+      datenschutz: "on",
+      website: "",
+    });
+    const [left, right] = await Promise.all([
+      storePublicBirthday({ booking, idempotencyKey: null, planFloor: planSeating }),
+      storePublicBirthday({ booking, idempotencyKey: null, planFloor: planSeating }),
+    ]);
+    expect(left.ok && right.ok).toBe(true);
+    if (left.ok && right.ok) {
+      const replayed = [left.replayed, right.replayed].filter(Boolean);
+      expect(replayed).toHaveLength(1);
+    }
+    const stored = await withTenant(fixture.tenantA, async (tx) =>
+      rows<{ id: string }>(tx, sql`select id from website_booking_requests`),
+    );
+    expect(stored).toHaveLength(1);
   });
 });

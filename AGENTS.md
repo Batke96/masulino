@@ -1,39 +1,21 @@
 # Masulino project instructions
 
-Read `README.md`, `AGENT_HANDOFF.md`, and `SOURCE_SNAPSHOT.md` first.
+The current map is `docs/karte.md`. Where a document and the code disagree, the code wins.
 
-## Current task boundary
+## What this repository is
 
-This is a local source export of an interactive UI prototype. Preserve the German Masulino design and the existing interactions unless the user requests a change. It is not a production ERP. Do not represent fixtures or prepared assistant responses as live data or AI.
+Staff workplace for Masulino Spielwelt, plus the domain packages and the Node API. The UI is German. `app/` is the shell. Feature screens live under `components/`. Domain rules live in `packages/` and do not import React. `server/` is the API. `app/api` proxies every call to that server.
+
+## Invariants
+
+- Preserve the German copy and the existing interactions unless the user requests a change.
+- Keep domain rules outside display components. Server-side rules are the source of truth for permissions and external actions.
+- Campaign actions, reminders, payments, and check-ins that the screen still treats as demos stay demos. Do not silently enable email, push, payment, customer imports, or background jobs.
+- Reuse `components/ui` and the tokens in `app/globals.css`. Before creating or revising a surface, read `lib/ui/actions.ts` and `components/ui/block.tsx`, then follow `.cursor/skills/funktionsblock/SKILL.md`. A function is one Block. Verbs, icons, tones, and the fuse come from the action catalog.
+- Treat the current CSS as the visual baseline. Consolidate duplicate rules only after comparing screenshots at the relevant viewport sizes.
+- Do not infer credentials from the hosting manifest, and do not publish externally without a user request.
+- Preserve `pnpm-lock.yaml` during ordinary edits, and preserve third-party license files.
 
 ## Development
 
-- Use Node >=22.13.0 and the declared pnpm 11.25.0. Preserve `pnpm-lock.yaml` and dependency versions during initial extraction/refactoring.
-- Install with `pnpm install --frozen-lockfile`; develop with `pnpm dev`.
-- The clean checkout selects the portable runtime automatically. Do not recreate managed-host directories or depend on the original workspace paths.
-- Reuse the existing UI primitives in `components/ui` and visual tokens in `app/globals.css`.
-- Before creating or revising a surface, read `lib/ui/actions.ts` and `components/ui/block.tsx`, then follow `.cursor/skills/bloecke/SKILL.md`. Verbs, icons, tones and the fuse come from the action catalog. A block fills the frame. One app per change when moving mock content into blocks.
-- Refactor feature by feature. Keep state shared where a scenario, approval or check-in appears in more than one surface.
-- Treat the current CSS as the visual baseline. Consolidate duplicate rules incrementally only after comparing screenshots at relevant viewport sizes.
-- Validate changed flows and run `pnpm exec tsc --noEmit` and `pnpm build`. Initial browser QA is still needed; see the handoff.
-- Preserve third-party license files.
-
-## Domain and integration
-
-- The architecture and thresholds in this prototype are proposals; consult the actual approved ERP architecture before selecting production services or schemas.
-- Keep domain rules outside display components. Server-side rules must be the source of truth for real permissions and external actions.
-- The current campaign actions, reminders, payments and check-ins are simulations. Do not silently enable email, push, payment, real customer imports or background jobs.
-- Add real integrations only within the user's requested scope. Surface data freshness, failure, empty and loading states when connecting services.
-- The exported hosting manifest has no project identity. Do not infer credentials, reconnect to the original hosted Site, or publish externally without a user request.
-
-## First recommended assignment
-
-Establish that this snapshot runs locally; capture reference screenshots; then split the large page into reusable feature modules without changing the UI. See `AGENT_HANDOFF.md` for the proposed boundaries and manual acceptance checks.
-
-## Cursor Cloud specific instructions
-
-- The default image already has Node 22.14+ and Corepack. Activate the declared package manager with `corepack prepare pnpm@11.25.0 --activate`, then install with `pnpm install --frozen-lockfile`.
-- `.env` is gitignored. Copy `.env.example` to `.env` before the first workspace start. The checked-in values are local-only.
-- `pnpm dev:workspace` is the full local stack: embedded Postgres on `127.0.0.1:54329`, the API on `8787`, and the UI on `http://localhost:5173`. `pnpm dev` is the UI only and expects that API to already be running.
-- Embedded Postgres `initdb` uses locale `en_US.UTF-8`, which the default image already provides.
-- Staff sign-in is the end-to-end check. Admin is `user@example.test` / `password`. Other synthetic accounts use `Synthetic-Staff-1`; the role table is in `README.md`.
+Start, accounts, ports, and commands are in `README.md`. Surfaces and where each rule lives are in `docs/karte.md`. Validate a changed flow, then run `pnpm exec tsc --noEmit`.

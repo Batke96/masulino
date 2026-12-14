@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { planSeating } from "../lib/booking/seating.ts";
-import { floorModules } from "../lib/booking/tables.ts";
+import { floorModules, planSeating } from "@masulino/indoor-play";
 import { loadProductionOperatorEnv, loadRootEnv } from "./load-env";
 
 /**

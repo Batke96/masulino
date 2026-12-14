@@ -30,6 +30,7 @@ export type Loaded = {
     bufferBefore: number;
     bufferAfter: number;
     slotMinutes: number;
+    horizonDays: number;
     openingHours: OpeningHours;
     adultSeating: "not_required" | "required";
   };
@@ -105,6 +106,7 @@ export async function loadBookingContext(
     buffer_before_minutes: number;
     buffer_after_minutes: number;
     slot_minutes: number;
+    horizon_days: number;
     opening_hours: unknown;
     adult_seating: "not_required" | "required" | "unconfigured";
     cancellation_policy: string | null;
@@ -114,7 +116,7 @@ export async function loadBookingContext(
     tx,
     sql`
       select id, version, timezone, buffer_before_minutes, buffer_after_minutes, slot_minutes,
-             opening_hours, adult_seating, cancellation_policy, business_decisions_confirmed, fixture
+             horizon_days, opening_hours, adult_seating, cancellation_policy, business_decisions_confirmed, fixture
       from venue_rules
       where location_id = ${locationId} and status = 'published'
     `,
@@ -221,6 +223,7 @@ export async function loadBookingContext(
       bufferBefore: rule.buffer_before_minutes,
       bufferAfter: rule.buffer_after_minutes,
       slotMinutes: rule.slot_minutes,
+      horizonDays: rule.horizon_days,
       openingHours,
       adultSeating: rule.adult_seating,
     },

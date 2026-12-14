@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isCalendarDate, websiteRequestDecisionSchema } from "@masulino/contracts";
-import { defaultPreparationTasks } from "@masulino/indoor-play";
-import { planSeating } from "../../../lib/booking/seating";
+import { defaultPreparationTasks, planSeating } from "@masulino/indoor-play";
 import {
   acceptWebsiteRequest,
   deleteWebsiteRequest,
@@ -10,7 +9,16 @@ import {
   reviewWebsiteRequest,
 } from "@masulino/reservations";
 import { errorResponse, json } from "../errors";
+import { sendReadyMail } from "../outbox";
 import { resolveDefaultScope } from "../session";
+
+async function deliverReadyMail(): Promise<void> {
+  try {
+    await sendReadyMail();
+  } catch {
+    // The booking is already stored. The daily cron retries the mail.
+  }
+}
 
 export async function handleListWebsiteRequests(request: Request): Promise<Response> {
   try {
@@ -53,6 +61,7 @@ export async function handleWebsiteDecision(
     if (action === "ablehnen") {
       const result = await rejectWebsiteRequest({ ...shared, reason: parsed.data.reason ?? "" });
       if (!result.ok) return json({ ok: false, reason: result.reason }, 409);
+      await deliverReadyMail();
       return json({ ok: true });
     }
     const result = await acceptWebsiteRequest({
@@ -62,6 +71,7 @@ export async function handleWebsiteDecision(
       correlationId: randomUUID(),
     });
     if (!result.ok) return json({ ok: false, reason: result.reason }, 409);
+    await deliverReadyMail();
     return json({
       ok: true,
       reference: result.reference,

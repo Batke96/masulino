@@ -9,8 +9,8 @@ import { ActionButton, RowAction } from "@/components/ui/row-action";
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetClose } from "@/components/ui/sheet";
 import { Sidebar, SidebarProvider, SidebarContent, SidebarHeader, SidebarFooter, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { BookingKindFilter, type BookingKind } from "@/components/booking-kind-filter";
-import { PeriodToggle } from "@/components/period-toggle";
+import { BookingKindFilter, type BookingKind } from "@/components/booking/booking-kind-filter";
+import { PeriodToggle } from "@/components/booking/period-toggle";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -21,7 +21,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import {
   cancelBooking,
-  createBooking,
   enableWorkspaceFromEnv,
   fetchBootstrap,
   fetchPackages,
@@ -31,7 +30,6 @@ import {
   fetchTeamLive,
   fetchUpcomingBookings,
   isWorkspaceMode,
-  newIdempotencyKey,
   type BookingViewModel,
   type FamilyRow,
   type PackageOption,
@@ -41,9 +39,10 @@ import { PosDashboard } from "@/components/reports/pos-dashboard";
 import { StaffAccess, useStaffIdentity, type StaffIdentity } from "@/app/staff-access";
 import { appVisible, viewVisible } from "@/lib/workspace/capabilities";
 import { shownBookings } from "@/lib/workspace/shown-bookings";
-import { TableFloor } from "@/app/table-floor";
+import { TableFloor } from "@/components/booking/table-floor";
 import { OccupancyPanel } from "@/components/booking/occupancy-panel";
-import { ItWorkspace } from "@/app/it-workspace";
+import { NewBookingDialog } from "@/components/booking/new-booking-dialog";
+import { ItWorkspace } from "@/components/it/it-workspace";
 import { PersonalWorkspace } from "@/components/personal/personal-workspace";
 import { SegmentNav } from "@/components/personal/segment-nav";
 import "./nav-sections.css";
@@ -51,9 +50,9 @@ import { TagesmappeApp } from "@/components/tagesmappe/tagesmappe-app";
 import type { SpanBooking } from "@/lib/reports/booking-window";
 import { FeedbackWidget } from "@/components/feedback/feedback-widget";
 import { KpiCard } from "@/components/ui/kpi-card";
-import { BookingSchedule, type ScheduleRow } from "@/app/booking-lists";
+import { BookingSchedule, type ScheduleRow } from "@/components/booking/booking-lists";
 import { BookingDetail } from "@/components/booking/booking-detail";
-import { BookingRequests } from "@/app/booking-requests";
+import { BookingRequests } from "@/components/booking/booking-requests";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { visitSortKey } from "@/lib/tables/sort";
 import { browserLocalDate, formatDayLabel, periodCovers, periodDates, periodLabel, type BookingPeriod } from "@/lib/booking/period";
@@ -268,8 +267,6 @@ function Workspace(){
  const [selectedArticle,setSelectedArticle]=useState<number|null>(null);
  const [detailBooking,setDetailBooking]=useState<string|null>(null);
  const [newBooking,setNewBooking]=useState(false);
- const [newName,setNewName]=useState("");
- const [newCount,setNewCount]=useState("4");
  const [extraBookings,setExtraBookings]=useState<typeof reservations>([]);
  const [liveBookings,setLiveBookings]=useState<BookingViewModel[]|null>(null);
  const [priorDays,setPriorDays]=useState<Array<{date:string;type:string}>|null>(null);
@@ -288,13 +285,7 @@ function Workspace(){
  const [pinnedIds,setPinnedIds]=useState<AppId[]>(()=>defaultPinnedIds(null));
  const [pinDraft,setPinDraft]=useState<AppId[]>([]);
  const [editingPins,setEditingPins]=useState(false);
- const [newEmail,setNewEmail]=useState("");
- const [newPhone,setNewPhone]=useState("");
  const [workspaceReady,setWorkspaceReady]=useState(false);
- const [bookingBusy,setBookingBusy]=useState(false);
- const [bookingAlternatives,setBookingAlternatives]=useState<string[]>([]);
- const [idempotencyKey,setIdempotencyKey]=useState("");
- const [selectedPackageId,setSelectedPackageId]=useState("");
  const [sale,setSale]=useState(0);
  const [cart,setCart]=useState(0);
  const [reminder,setReminder]=useState(false);
@@ -418,10 +409,7 @@ function Workspace(){
     if(bookings){setLiveBookings(bookings);setBookingsFailed(false);}
     else setBookingsFailed(true);
     const packages=await fetchPackages();
-    if(!cancelled&&packages){
-      setLivePackages(packages);
-      if(packages[0]) setSelectedPackageId(packages[0].id);
-    }
+    if(!cancelled&&packages) setLivePackages(packages);
   })();
   return()=>{cancelled=true};
  },[]);
@@ -485,10 +473,6 @@ function Workspace(){
   setPinnedIds(readPinnedIds(pinKey, staff?.capabilities??null));
   setEditingPins(false);
  },[pinKey,capabilityKey]);
- useEffect(()=>{
-  if(newBooking&&!idempotencyKey) setIdempotencyKey(newIdempotencyKey());
-  if(!newBooking){setIdempotencyKey("");setBookingAlternatives([]);setBookingBusy(false);setNewEmail("");setNewPhone("")}
- },[newBooking,idempotencyKey]);
  useEffect(()=>{
   type ToolContext={registerTool:(tool:unknown,options:{signal:AbortSignal})=>void|Promise<void>};
   const context=(document as unknown as {modelContext?:ToolContext}).modelContext;if(!context?.registerTool)return;
@@ -626,7 +610,7 @@ function Workspace(){
  }
  function Stat({icon:Icon,label,value,note,warning=false}:{icon:LucideIcon;label:string;value:string;note:string;warning?:boolean}){return <div className="stat"><div className="stat-label"><Icon size={16}/>{label}</div><div className="stat-value">{value}</div><div className={"stat-note "+(warning?"warning":"")}>{note}</div></div>}
 
- return <SidebarProvider style={{"--sidebar-width":"440px","--sidebar-width-icon":"72px"} as CSSProperties}><Navigation view={view} onNavigate={navigate} staff={staff}/><div className="main-shell"><header className={view==="team"||view==="reports"?"topbar has-area-nav":"topbar"}><div className="breadcrumb"><SidebarTrigger className="mobile-nav-trigger"/><h1 className="topbar-title">{title}<span className="orange-text">.</span></h1></div><div className="header-actions">{view==="team"?<div id="personal-area-slot" className="personal-area-slot"/>:null}{view==="reports"?<div id="report-area-slot" className="report-area-slot"/>:null}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<PeriodToggle value={bookingPeriod} onChange={setBookingPeriod} label="Zeitraum" align="right" />}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<ActionButton action="folder" variant="soft" onClick={()=>navigate("mappe")} />}{iconButton(Search,"Suchen",()=>setSearchOpen(true))}</div></header>
+ return <SidebarProvider style={{"--sidebar-width":"440px","--sidebar-width-icon":"72px"} as CSSProperties}><Navigation view={view} onNavigate={navigate} staff={staff}/><div className="main-shell"><header className={view==="team"||view==="reports"||view==="it"?"topbar has-area-nav":"topbar"}><div className="breadcrumb"><SidebarTrigger className="mobile-nav-trigger"/><h1 className="topbar-title">{title}<span className="orange-text">.</span></h1></div><div className="header-actions">{view==="team"?<div id="personal-area-slot" className="personal-area-slot"/>:null}{view==="reports"?<div id="report-area-slot" className="report-area-slot"/>:null}{view==="it"?<div id="it-area-slot" className="it-area-slot"/>:null}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<PeriodToggle value={bookingPeriod} onChange={setBookingPeriod} label="Zeitraum" align="right" />}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<ActionButton action="folder" variant="soft" onClick={()=>navigate("mappe")} />}{iconButton(Search,"Suchen",()=>setSearchOpen(true))}</div></header>
  <div className="main-scroll" id="main-scroll"><main className="main-content" id="main-content">
  {view==="today"?<>
   <div className="dashboard-header">
@@ -664,7 +648,7 @@ function Workspace(){
  <Dialog open={rulesOpen} onOpenChange={setRulesOpen}><DialogContent className="rules-dialog" showCloseButton={false}><CloseDialog/><DialogTitle>Deine Agenten. Deine Regeln.</DialogTitle><DialogDescription>Für diese Demo gilt: Vorschläge vorbereiten, Freigabe abwarten.</DialogDescription>{(Object.keys(enabled) as Suggestion[]).map(k=><div className="rule-row" key={k}><div><strong>{k==="weather"?"Wetter-Agent":k==="return"?"Familien-Agent":"Betriebs-Agent"}</strong><p>{k==="weather"?"Ab 60 % Regenchance oder unter 40 % Auslastung":k==="return"?"Nach 60 Tagen ohne Besuch":"Bei einer Lücke im Schichtbedarf"}</p></div><Switch aria-label={(k==="weather"?"Wetter":k==="return"?"Familien":"Betrieb")+"-Hinweise"} checked={enabled[k]} onCheckedChange={v=>setEnabled(x=>({...x,[k]:v}))}/></div>)}<div className="rule-principles"><p><ShieldCheck size={17}/>Freigabe vor jeder externen Aktion</p><p><Clock3 size={17}/>Mindestens 14 Tage zwischen Kampagnen</p><p><Users size={17}/>Keine Einladungen ab 85 % erwarteter Auslastung</p><p><Mail size={17}/>Nur Kontakte mit passender Freigabe</p></div><button className="button dark" onClick={()=>setRulesOpen(false)}>Fertig</button></DialogContent></Dialog>
  <Dialog open={selectedArticle!==null} onOpenChange={v=>{if(!v)setSelectedArticle(null)}}><DialogContent className="article-dialog" showCloseButton={false}><CloseDialog/><Pill>DEMO-WISSEN</Pill><DialogTitle>{selectedArticle!==null?knowledge[selectedArticle].title:""}</DialogTitle><DialogDescription>Wissenskarte · Stand 29. September 2026</DialogDescription><p>{selectedArticle!==null?knowledge[selectedArticle].text:""}</p><div className="callout blue"><Info size={20}/><p>Diese Regeln illustrieren die Benutzeroberfläche. Sie sind noch keine bestätigten Masulino-Betriebsregeln.</p></div><button className="button dark" onClick={()=>{const t=knowledge[selectedArticle!].title;setSelectedArticle(null);ask(t)}}><Sparkles size={17}/>Masu dazu fragen</button></DialogContent></Dialog>
  <Dialog open={detailBooking!==null} onOpenChange={v=>{if(!v)setDetailBooking(null)}}><DialogContent showCloseButton={false} className="article-dialog booking-card">{(()=>{const b=openBookingCard();if(!b)return <CloseDialog/>;return <BookingDetail booking={b} checkedIn={checkedIn.includes(b.id)} canRemove={canRemoveBooking} onCheckIn={()=>markCheckIn(b.id)} onRemove={()=>{void removeReservation(b.id, reservationVersion(b)).then((ok)=>{if(ok)setDetailBooking(null)})}} />})()}</DialogContent></Dialog>
- <Dialog open={newBooking} onOpenChange={setNewBooking}><DialogContent showCloseButton={false} className="article-dialog"><CloseDialog/><DialogTitle>Eine neue Spielzeit</DialogTitle><DialogDescription>{workspaceReady?"Buchung über den Domain-Service.":"Beispielbuchung für heute, 16 Uhr."}</DialogDescription><form onSubmit={async e=>{e.preventDefault();if(!newName.trim()||bookingBusy)return;if(workspaceReady&&(!newEmail.trim()||!newPhone.trim())){toast("E-Mail und Telefon sind erforderlich.");return;}if(workspaceReady&&livePackages&&livePackages.length>0){setBookingBusy(true);const result=await createBooking({idempotencyKey:idempotencyKey||newIdempotencyKey(),organizerName:newName.trim(),childrenCount:Number(newCount)||1,adultCount:2,packageId:selectedPackageId||livePackages[0]!.id,localTime:"16:00",organizerEmail:newEmail.trim(),organizerPhone:newPhone.trim()});setBookingBusy(false);if(!result.ok){setBookingAlternatives(result.alternatives??[]);toast(result.error==="conflict"?"Kein freier Tisch":result.error==="forbidden"?"Keine Berechtigung":"Buchung fehlgeschlagen",{description:result.alternatives?.join(" · ")});return;}const refreshed=await fetchSectionBookings("bookings");if(refreshed) setLiveBookings(refreshed);setBookingRevision((value)=>value+1);setNewBooking(false);setNewName("");setBookingAlternatives([]);toast("Buchung bestätigt",{description:result.reference});return;}setExtraBookings(b=>[...b,{id:"M-DEMO-"+(b.length+1),time:"16:00",name:newName.trim(),detail:"Familienbesuch · "+newCount+" Gäste",type:"Familie",color:"blue"}]);setNewBooking(false);setNewName("");toast("Demo-Buchung angelegt")}}><label className="field-label">Buchungsname<input required maxLength={60} value={newName} onChange={e=>setNewName(e.target.value)} placeholder="z. B. Familie Beispiel"/></label><label className="field-label">Anzahl Gäste<input type="number" min="1" max="12" required value={newCount} onChange={e=>setNewCount(e.target.value)}/></label>{workspaceReady&&<><label className="field-label">E-Mail<input type="email" required autoComplete="email" value={newEmail} onChange={e=>setNewEmail(e.target.value)}/></label><label className="field-label">Telefon<input required autoComplete="tel" value={newPhone} onChange={e=>setNewPhone(e.target.value)} minLength={3}/></label></>}{workspaceReady&&livePackages&&livePackages.length>0&&<label className="field-label">Paket<GlideSelect options={livePackages.map(p=>({value:p.id,label:p.name}))} value={selectedPackageId||livePackages[0]!.id} onChange={setSelectedPackageId} showTags={false} size="md" placement="top" ariaLabel="Paket"/></label>}{bookingAlternatives.length>0&&<div className="callout amber"><Info size={18}/><p>Alternativen: {bookingAlternatives.join(" · ")}</p></div>}<JellyButton className="full-width" type="submit" disabled={bookingBusy}>{bookingBusy?"Wird gespeichert …":workspaceReady?"Buchung anlegen":"Demo-Buchung anlegen"}</JellyButton></form></DialogContent></Dialog>
+ <NewBookingDialog open={newBooking} onOpenChange={setNewBooking} workspaceReady={workspaceReady} anchorDate={anchorDate} packages={livePackages} onBooked={()=>{void fetchSectionBookings("bookings").then((refreshed)=>{if(refreshed) setLiveBookings(refreshed);});setBookingRevision((value)=>value+1);}} onDemoBooking={(booking)=>setExtraBookings((rows)=>[...rows,{id:"M-DEMO-"+(rows.length+1),time:booking.time,name:booking.name,detail:booking.detail,type:"Familie",color:"blue"}])} />
  <FeedbackWidget appId={view} appName={title} />
  <Toaster position="bottom-center" richColors/>
  </SidebarProvider>

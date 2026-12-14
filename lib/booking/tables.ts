@@ -1,3 +1,4 @@
+import { floorTables } from "@masulino/indoor-play";
 import type { BookingKind, TimeWindow } from "./slots";
 import { startsWithin } from "./slots";
 
@@ -10,26 +11,29 @@ export type TableSeat = {
   h: number;
 };
 
-/**
- * Wiesbaden floor, plan 6.1. Positions are percentages of the room.
- * Each table is one unit. T7 and T14 are 15 because the column takes a seat.
- */
-export const tableSeats: TableSeat[] = [
-  { id: 1, seats: 10, x: 19.2, y: 22.7, w: 4.5, h: 20.5 },
-  { id: 2, seats: 12, x: 30.8, y: 22.6, w: 4.3, h: 25.8 },
-  { id: 3, seats: 10, x: 42.2, y: 22.6, w: 4.5, h: 20.6 },
-  { id: 4, seats: 18, x: 54.3, y: 10.1, w: 4.3, h: 38.5 },
-  { id: 5, seats: 18, x: 65.8, y: 10.1, w: 4.3, h: 38.7 },
-  { id: 6, seats: 18, x: 77.1, y: 10.1, w: 4.2, h: 38.6 },
-  { id: 7, seats: 15, x: 84.9, y: 56.5, w: 4.5, h: 33.4 },
-  { id: 8, seats: 12, x: 74.5, y: 63.6, w: 4.2, h: 26.3 },
-  { id: 9, seats: 12, x: 63.2, y: 63.6, w: 4.2, h: 26.2 },
-  { id: 10, seats: 12, x: 51.8, y: 63.6, w: 4.2, h: 26.2 },
-  { id: 11, seats: 12, x: 40.2, y: 60.5, w: 4.3, h: 25.8 },
-  { id: 12, seats: 12, x: 29.0, y: 64.2, w: 4.3, h: 25.7 },
-  { id: 13, seats: 12, x: 17.7, y: 64.2, w: 4.3, h: 25.7 },
-  { id: 14, seats: 15, x: 6.3, y: 56.5, w: 4.5, h: 33.4 },
-];
+/** Positions are percentages of the room. Seat counts live with the planner. */
+const layout: Record<number, { x: number; y: number; w: number; h: number }> = {
+  1: { x: 19.2, y: 22.7, w: 4.5, h: 20.5 },
+  2: { x: 30.8, y: 22.6, w: 4.3, h: 25.8 },
+  3: { x: 42.2, y: 22.6, w: 4.5, h: 20.6 },
+  4: { x: 54.3, y: 10.1, w: 4.3, h: 38.5 },
+  5: { x: 65.8, y: 10.1, w: 4.3, h: 38.7 },
+  6: { x: 77.1, y: 10.1, w: 4.2, h: 38.6 },
+  7: { x: 84.9, y: 56.5, w: 4.5, h: 33.4 },
+  8: { x: 74.5, y: 63.6, w: 4.2, h: 26.3 },
+  9: { x: 63.2, y: 63.6, w: 4.2, h: 26.2 },
+  10: { x: 51.8, y: 63.6, w: 4.2, h: 26.2 },
+  11: { x: 40.2, y: 60.5, w: 4.3, h: 25.8 },
+  12: { x: 29.0, y: 64.2, w: 4.3, h: 25.7 },
+  13: { x: 17.7, y: 64.2, w: 4.3, h: 25.7 },
+  14: { x: 6.3, y: 56.5, w: 4.5, h: 33.4 },
+};
+
+export const tableSeats: TableSeat[] = floorTables.map((table) => {
+  const box = layout[table.id];
+  if (!box) throw new Error(`missing layout for table ${table.id}`);
+  return { id: table.id, seats: table.seats, ...box };
+});
 
 export type RoomMark = {
   id: string;
@@ -59,19 +63,6 @@ export const roomMarks: RoomMark[] = [
   { id: "column-right", x: 90.4, y: 86.2, w: 2.3, h: 3.9, label: "Säule", kind: "column" },
   { id: "column-aisle", x: 90.4, y: 43.6, w: 2.3, h: 3.5, label: "Säule", kind: "column" },
 ];
-
-export function moduleResourceName(tableId: number): string {
-  return `Tisch ${tableId}`;
-}
-
-export function floorModules(): Array<{ table: number; module: number; seats: number; name: string }> {
-  return tableSeats.map((seat) => ({
-    table: seat.id,
-    module: 1,
-    seats: seat.seats,
-    name: moduleResourceName(seat.id),
-  }));
-}
 
 export type FloorBooking = {
   id: string;

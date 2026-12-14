@@ -180,14 +180,9 @@ export function StaffAccess({ children }: { children: ReactNode }) {
               </button>
             </form>
             <details className="staff-gate-hint">
-              <summary>Lokale Testzugänge</summary>
-              <p>Jede Rolle meldet sich mit E-Mail und Passwort an.</p>
-              <p>it.masulino@example.test · Synthetic-Staff-1</p>
-              <p>owner.masulino@example.test · Synthetic-Staff-1</p>
-              <p>reception.masulino@example.test · Synthetic-Staff-1</p>
-              <p>employee.masulino@example.test · Synthetic-Staff-1</p>
-              <p>manager.masulino@example.test · Synthetic-Staff-1</p>
+              <summary>Lokaler Entwicklerzugang</summary>
               <p>user@example.test · password</p>
+              <p>Dieses Konto sieht jeden Bereich.</p>
             </details>
           </>
         ) : null}

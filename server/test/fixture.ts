@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { publishedVenueRuleDefaults } from "@masulino/contracts";
-import { floorModules } from "../../lib/booking/tables";
+import { floorModules } from "@masulino/indoor-play";
 import pg from "pg";
 import type { ActorContext } from "@masulino/core";
 

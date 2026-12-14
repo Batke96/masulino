@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 
-import { ListSearch } from "@/app/booking-lists"
+import { ListSearch } from "@/components/booking/booking-lists"
 import { DataTable, type DataColumn } from "@/components/data-table"
 import { Block } from "@/components/ui/block"
 import { GlideSelect } from "@/components/ui/glide-select"

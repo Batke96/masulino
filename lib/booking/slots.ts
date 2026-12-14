@@ -4,7 +4,7 @@ import {
   isPublicHoliday as dateIsPublicHoliday,
   isSchoolVacation,
   publicSpan,
-} from "../../packages/contracts/src/schedule";
+} from "@masulino/contracts";
 import { weekday } from "./period";
 
 export type BookingKind = "group" | "birthday";

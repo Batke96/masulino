@@ -72,6 +72,8 @@ export async function createStaffBooking(args: {
   preparationTasks: () => string[];
   /** When set, the visit occupies this many minutes instead of the package length. */
   visitMinutes?: number;
+  /** When set, the insert joins this transaction instead of opening its own. */
+  tx?: Tx;
 }): Promise<BookingResult> {
   requirePermission(args.actor, "reservations.booking.create", args.input.locationId);
   return createReservation({ ...args, caller: { kind: "staff", actor: args.actor } });
@@ -112,12 +114,12 @@ async function createReservation(args: {
   preparationTasks: () => string[];
   guestCreateLimit?: number;
   visitMinutes?: number;
+  tx?: Tx;
 }): Promise<BookingResult> {
   const tenantId = tenantOf(args.caller);
   const payloadHash = hashPayload(args.input);
   const principalId = args.caller.kind === "staff" ? args.caller.actor.principalId : null;
-  try {
-    return await withTenant(tenantId, async (tx) => {
+  const write = async (tx: Tx): Promise<BookingResult> => {
       const existing = await rows<{ payload_hash: string; reservation_id: string | null }>(
         tx,
         sql`
@@ -281,26 +283,56 @@ async function createReservation(args: {
           exchangeToken,
         },
       };
-    });
+  };
+  if (args.tx) {
+    try {
+      return await write(args.tx);
+    } catch (error) {
+      if (isAppError(error) && error.code === "conflict") return conflictResult(error);
+      throw error;
+    }
+  }
+  try {
+    return await withTenant(tenantId, write);
   } catch (error) {
-    if (isAppError(error) && error.code === "conflict") {
-      const details = error.details as { alternatives?: AlternativeSlot[]; suggestions?: SeatCorner[] } | undefined;
+    if (isAppError(error) && error.code === "conflict") return conflictResult(error);
+    if (pgCode(error) === "23P01") {
       return {
         ok: false,
         code: "conflict",
-        alternatives: details?.alternatives ?? [],
-        suggestions: details?.suggestions ?? [],
+        alternatives: await staffExclusionAlternatives({
+          tenantId,
+          input: args.input,
+          planFloor: args.planFloor,
+          visitMinutes: args.visitMinutes,
+        }),
+        suggestions: [],
       };
-    }
-    if (pgCode(error) === "23P01") {
-      const alternatives = await withTenant(tenantId, async (tx) => {
-        const loaded = await loadBookingContext(tx, args.input.locationId, args.input.packageId, args.input.localDate);
-        return openAlternatives(tx, args, loaded, randomUUID());
-      });
-      return { ok: false, code: "conflict", alternatives, suggestions: [] };
     }
     throw error;
   }
+}
+
+function conflictResult(error: AppError): BookingResult {
+  const details = error.details as { alternatives?: AlternativeSlot[]; suggestions?: SeatCorner[] } | undefined;
+  return {
+    ok: false,
+    code: "conflict",
+    alternatives: details?.alternatives ?? [],
+    suggestions: details?.suggestions ?? [],
+  };
+}
+
+export async function staffExclusionAlternatives(args: {
+  tenantId: string;
+  input: CreateBookingInput;
+  planFloor: PlanFloor;
+  visitMinutes?: number;
+}): Promise<AlternativeSlot[]> {
+  return withTenant(args.tenantId, async (tx) => {
+    const loaded = await loadBookingContext(tx, args.input.locationId, args.input.packageId, args.input.localDate);
+    return openAlternatives(tx, args, loaded, randomUUID());
+  });
 }
 
 export type BirthdayReceipt = {

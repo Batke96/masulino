@@ -1,5 +1,7 @@
 import {
   CalendarCheck,
+  CalendarClock,
+  CalendarOff,
   CalendarX,
   Check,
   ChevronLeft,
@@ -8,6 +10,8 @@ import {
   Eye,
   FolderOpen,
   Pencil,
+  Ban,
+  LockOpen,
   Plus,
   RefreshCcw,
   RefreshCw,
@@ -17,6 +21,7 @@ import {
   Trash2,
   Undo2,
   UserCheck,
+  UserPlus,
   X,
   type LucideIcon,
 } from "lucide-react"
@@ -43,6 +48,11 @@ export type ActionId =
   | "search"
   | "propose"
   | "reload"
+  | "invite"
+  | "suspend"
+  | "restore"
+  | "reschedule"
+  | "cancelReservation"
 
 export type ActionDefinition = {
   verb: string
@@ -74,6 +84,11 @@ export const actionCatalog: Record<ActionId, ActionDefinition> = {
   search: { verb: "Suchen", icon: "Search", label: "Suchen", tone: "neutral", unambiguous: true },
   propose: { verb: "Vorschlagen", icon: "Sparkles", label: "Planvorschlag", tone: "neutral", unambiguous: false },
   reload: { verb: "Nachladen", icon: "RefreshCw", label: "Nachladen", tone: "neutral", unambiguous: false },
+  invite: { verb: "Einladen", icon: "UserPlus", label: "Einladen", tone: "neutral", unambiguous: false },
+  suspend: { verb: "Sperren", icon: "Ban", label: "Sperren", tone: "danger", undo: "fuse", unambiguous: true },
+  restore: { verb: "Wiederherstellen", icon: "LockOpen", label: "Wiederherstellen", tone: "present", unambiguous: true },
+  reschedule: { verb: "Verschieben", icon: "CalendarClock", label: "Verschieben", tone: "neutral", unambiguous: false },
+  cancelReservation: { verb: "Stornieren", icon: "CalendarOff", label: "Stornieren", tone: "danger", undo: "fuse", unambiguous: true },
 }
 
 const icons: Record<ActionDefinition["icon"], LucideIcon> = {
@@ -93,9 +108,14 @@ const icons: Record<ActionDefinition["icon"], LucideIcon> = {
   RefreshCw,
   RotateCcw,
   CalendarCheck,
+  CalendarClock,
+  CalendarOff,
   CalendarX,
+  Ban,
+  LockOpen,
   Search,
   Sparkles,
+  UserPlus,
 }
 
 export function actionIcon(id: ActionId): LucideIcon {

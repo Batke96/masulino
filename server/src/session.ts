@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import { getAuth } from "./auth";
 import { staffCapabilities } from "./capabilities";
 import {
+  EXAMPLE_ADMIN_EMAIL,
   ensureExampleAdminGrants,
   isExampleAdmin,
   withExampleAdminEntitlements,
@@ -20,8 +21,6 @@ import {
 import { allowDevSession, requireMfa } from "./env";
 import { json } from "./errors";
 import { readTwoFactorEnabled, rotatePreMfaSessions } from "./mfa";
-
-const DEV_OWNER_EMAIL = "owner.masulino@example.test";
 
 export type StaffSession = {
   user: { id: string; email: string; name: string };
@@ -62,7 +61,7 @@ async function loadDevOwnerSession(): Promise<StaffSession | null> {
   const result = await authDb.execute(sql`
     select id, email, name
     from identity."user"
-    where email = ${DEV_OWNER_EMAIL}
+    where email = ${EXAMPLE_ADMIN_EMAIL}
     limit 1
   `);
   const found = (

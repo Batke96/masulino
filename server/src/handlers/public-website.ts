@@ -1,17 +1,23 @@
 import {
   isAppError,
+  isCalendarDate,
   parseWebsiteApplication,
   parseWebsiteBirthday,
   parseWebsiteKita,
 } from "@masulino/contracts";
 import {
+  isTableArt,
+  isTableMonth,
+  offeredTableWindows,
   readBirthdayWindows,
+  readFreeTables,
+  readFreeTablesMonth,
   readPublicOpeningDays,
   storePublicApplication,
   storePublicBirthday,
   storePublicKita,
 } from "@masulino/reservations";
-import { planSeating } from "../../../lib/booking/seating";
+import { planSeating } from "@masulino/indoor-play";
 import { env } from "../env";
 import { json } from "../errors";
 import { bearerMatches } from "../security";
@@ -64,6 +70,37 @@ export async function handlePublicOpeningHours(request: Request): Promise<Respon
   try {
     const days = await readPublicOpeningDays({ from, to });
     return json({ days });
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function handlePublicFreeTablesMonth(request: Request): Promise<Response> {
+  const auth = requireSiteKey(request);
+  if (auth) return auth;
+  const url = new URL(request.url);
+  const monat = url.searchParams.get("monat") ?? "";
+  const art = url.searchParams.get("art") ?? "";
+  if (!isTableMonth(monat) || !isTableArt(art)) return declined();
+  try {
+    return json(await readFreeTablesMonth({ monat, art, today: berlinToday() }));
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function handlePublicFreeTables(request: Request): Promise<Response> {
+  const auth = requireSiteKey(request);
+  if (auth) return auth;
+  const url = new URL(request.url);
+  const datum = url.searchParams.get("datum") ?? "";
+  const zeitfenster = url.searchParams.get("zeitfenster") ?? "";
+  const today = berlinToday();
+  if (!isCalendarDate(datum) || datum < today || !offeredTableWindows(datum).includes(zeitfenster)) {
+    return declined();
+  }
+  try {
+    return json(await readFreeTables({ datum, zeitfenster, today }));
   } catch (error) {
     return unavailable(error);
   }
