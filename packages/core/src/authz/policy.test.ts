@@ -202,11 +202,11 @@ describe("permission matrix", () => {
     expect(authorize(actor("it", null), "marketing.campaign.approve")).toEqual({ allow: true });
   });
 
-  it("reads a stored legacy role as its new role", () => {
-    expect(canonicalRoleKey("tenant_administrator")).toBe("it");
-    expect(canonicalRoleKey("location_manager")).toBe("lead");
-    expect(canonicalRoleKey("shift_lead")).toBe("lead");
-    expect(canonicalRoleKey("reception")).toBe("employee");
+  it("drops a stored role that is no longer one of the four", () => {
+    expect(canonicalRoleKey("tenant_administrator")).toBeNull();
+    expect(canonicalRoleKey("location_manager")).toBeNull();
+    expect(canonicalRoleKey("shift_lead")).toBeNull();
+    expect(canonicalRoleKey("reception")).toBeNull();
     expect(canonicalRoleKey("lead")).toBe("lead");
     expect(canonicalRoleKey("unknown")).toBeNull();
     expect(
@@ -214,16 +214,13 @@ describe("permission matrix", () => {
         { role_key: "location_manager", location_id: "loc-a" },
         { role_key: "shift_lead", location_id: "loc-a" },
         { role_key: "reception", location_id: "loc-a" },
+        { role_key: "employee", location_id: "loc-a" },
       ]),
-    ).toEqual([
-      { roleKey: "lead", locationId: "loc-a" },
-      { roleKey: "employee", locationId: "loc-a" },
-    ] satisfies Grant[]);
+    ).toEqual([{ roleKey: "employee", locationId: "loc-a" }] satisfies Grant[]);
     expect(
       authorize(legacyActor("reception", "loc-a", { locationId: "loc-a" }), "reservations.booking.create"),
-    ).toEqual({ allow: true });
-    expect(authorize(legacyActor("tenant_administrator", null), "core.roles.manage")).toEqual({ allow: true });
-    expect(authorize(legacyActor("location_manager", "loc-a", { locationId: "loc-a" }), "resources.manage")).toEqual({
+    ).toEqual({ allow: false, reason: "permission" });
+    expect(authorize(legacyActor("tenant_administrator", null), "core.roles.manage")).toEqual({
       allow: false,
       reason: "permission",
     });

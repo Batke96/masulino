@@ -131,17 +131,10 @@ export function roleNeedsLocation(role: RoleKey): boolean {
   return !(tenantWideRoles as readonly string[]).includes(role);
 }
 
-const legacyRoleAlias = {
-  tenant_administrator: "it",
-  location_manager: "lead",
-  shift_lead: "lead",
-  reception: "employee",
-} as const satisfies Record<string, RoleKey>;
-
-/** Maps a stored role key onto the four current roles. Unknown keys are dropped. */
+/** Keeps a stored role key when it is one of the four current roles. Unknown keys are dropped. */
 export function canonicalRoleKey(roleKey: string): RoleKey | null {
   if ((roleKeys as readonly string[]).includes(roleKey)) return roleKey as RoleKey;
-  return legacyRoleAlias[roleKey as keyof typeof legacyRoleAlias] ?? null;
+  return null;
 }
 
 export function grantsFromStored(
