@@ -1,5 +1,5 @@
-import { AppError, roleKeys, type RoleKey } from "@masulino/contracts";
-import { insertAudit, requirePermission, type ActorContext } from "@masulino/core";
+import { AppError } from "@masulino/contracts";
+import { grantsFromStored, insertAudit, requirePermission, type ActorContext } from "@masulino/core";
 import { rows, withPublic, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -428,14 +428,11 @@ async function actorForPrincipal(tx: Tx, tenantId: string, principalId: string):
     tx,
     sql`select module_id, enabled from module_entitlements`,
   );
-  const known = new Set<string>(roleKeys);
   return {
     principalId,
     tenantId,
     membershipStatus: membership.status,
-    grants: grantRows
-      .filter((row) => known.has(row.role_key))
-      .map((row) => ({ roleKey: row.role_key as RoleKey, locationId: row.location_id })),
+    grants: grantsFromStored(grantRows),
     entitlements: Object.fromEntries(entitlementRows.map((row) => [row.module_id, row.enabled])),
     mfaSatisfied: true,
   };

@@ -327,7 +327,7 @@ function MfaEnroll({
   return (
     <>
       <h1>Zwei-Faktor einrichten</h1>
-      <p>Für Inhaber, Verwaltung, IT und Standortleitung ist ein zweiter Faktor erforderlich, bevor der Betrieb zugänglich ist.</p>
+      <p>Für Inhaber und IT ist ein zweiter Faktor erforderlich, bevor der Betrieb zugänglich ist.</p>
       {error === "invalid" ? <p className="staff-gate-error" role="alert">Das Passwort stimmt nicht.</p> : null}
       {error === "code" ? <p className="staff-gate-error" role="alert">Der Code ist ungültig. Prüfe die Uhrzeit des Geräts.</p> : null}
       {secret ? (

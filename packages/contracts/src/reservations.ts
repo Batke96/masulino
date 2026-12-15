@@ -216,15 +216,7 @@ export type InviteStaffInput = z.infer<typeof inviteStaffSchema>;
 export const createStaffAccountSchema = z.object({
   name: z.string().trim().min(1).max(120),
   email: z.email(),
-  roleKey: z.enum([
-    "tenant_owner",
-    "tenant_administrator",
-    "it",
-    "location_manager",
-    "shift_lead",
-    "reception",
-    "employee",
-  ]),
+  roleKey: z.enum(roleKeys),
   locationId: z.uuid().nullable(),
   password: z.string().min(12).max(200),
 });

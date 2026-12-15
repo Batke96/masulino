@@ -29,7 +29,7 @@ Open the local URL printed by the development server, normally `http://localhost
 
 https://masulino-rho.vercel.app uses the bootstrapped Inhaber, not this local login. An optional public demo for an empty database is a separate command in `docs/deploy.md`. Do not run it against a database that already has real guests or an owner. A real deployment still starts with one Inhaber, who opens IT → Benutzer and creates later accounts. The password is shown once. IT cannot create or remove an Inhaber.
 
-Every role signs in with email and password and opens its workplace. The second factor stays in the code and stays off, including a production deploy, until `MASULINO_REQUIRE_MFA=1`. An authenticator enrolled earlier does not ask for a code while it is off. Synthetic staff enrollment is cleared, so IT and Inhaber are not left on a code or a backup code. `user@example.test` is also an owner and uses the same password sign-in.
+Inhaber, IT, Leiter, and Mitarbeiter sign in with email and password and open the workplace that role allows. Inhaber and IT see the whole workplace. Leiter and Mitarbeiter see Buchungen and the Tagesmappe. The second factor stays in the code and stays off, including a production deploy, until `MASULINO_REQUIRE_MFA=1`. An authenticator enrolled earlier does not ask for a code while it is off. Synthetic staff enrollment is cleared, so IT and Inhaber are not left on a code or a backup code. `user@example.test` is also an owner and uses the same password sign-in.
 
 `pnpm dev:workspace` starts Postgres, applies migrations, seeds synthetic tenants, and starts the API and the UI. If Postgres is already running, it is reused.
 

@@ -116,11 +116,8 @@ const developerMembership = await membership(tenantA, developerPrincipal, "activ
 await client.query(
   `insert into grants (tenant_id, membership_id, role_key, location_id) values
     ($1, $2, 'tenant_owner', null),
-    ($1, $2, 'tenant_administrator', null),
     ($1, $2, 'it', null),
-    ($1, $2, 'location_manager', $3),
-    ($1, $2, 'shift_lead', $3),
-    ($1, $2, 'reception', $3),
+    ($1, $2, 'lead', $3),
     ($1, $2, 'employee', $3)`,
   [tenantA, developerMembership, locationA],
 );

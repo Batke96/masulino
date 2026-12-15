@@ -28,15 +28,16 @@ import { ActionButton, RowAction } from "@/components/ui/row-action";
 
 const roleLabel: Record<string, string> = {
   tenant_owner: "Inhaber",
-  tenant_administrator: "Verwaltung",
   it: "IT",
-  location_manager: "Standortleitung",
-  shift_lead: "Schichtleitung",
-  reception: "Empfang",
-  employee: "Team",
+  lead: "Leiter",
+  employee: "Mitarbeiter",
+  tenant_administrator: "IT",
+  location_manager: "Leiter",
+  shift_lead: "Leiter",
+  reception: "Mitarbeiter",
 };
 
-const tenantWideRoles = new Set(["tenant_owner", "tenant_administrator", "it"]);
+const tenantWideRoles = new Set(["tenant_owner", "it"]);
 
 function grantText(member: ItMember): string {
   return member.grants.map((grant) => `${roleLabel[grant.roleKey] ?? grant.roleKey}${grant.locationName ? ` · ${grant.locationName}` : ""}`).join(", ") || "Keine Rolle";
@@ -107,7 +108,7 @@ export function ItWorkspace() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [email, setEmail] = useState("");
-  const [roleKey, setRoleKey] = useState("reception");
+  const [roleKey, setRoleKey] = useState("employee");
   const [inviteLocation, setInviteLocation] = useState("");
   const [acceptPath, setAcceptPath] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);

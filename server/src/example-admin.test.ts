@@ -17,11 +17,8 @@ describe("example admin", () => {
   it("covers every staff role", () => {
     expect([...exampleAdminTenantRoles, ...exampleAdminLocationRoles]).toEqual([
       "tenant_owner",
-      "tenant_administrator",
       "it",
-      "location_manager",
-      "shift_lead",
-      "reception",
+      "lead",
       "employee",
     ]);
   });

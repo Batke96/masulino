@@ -130,7 +130,7 @@ export function staff(fixture: Fixture): ActorContext {
     principalId: fixture.principalA,
     tenantId: fixture.tenantA,
     membershipStatus: "active",
-    grants: [{ roleKey: "reception", locationId: fixture.locationA }],
+    grants: [{ roleKey: "employee", locationId: fixture.locationA }],
     entitlements: { core: true, reservations: true, content: true },
     mfaSatisfied: true,
   };
@@ -139,7 +139,7 @@ export function staff(fixture: Fixture): ActorContext {
 export function manager(fixture: Fixture): ActorContext {
   return {
     ...staff(fixture),
-    grants: [{ roleKey: "location_manager", locationId: fixture.locationA }],
+    grants: [{ roleKey: "lead", locationId: fixture.locationA }],
     mfaSatisfied: true,
   };
 }

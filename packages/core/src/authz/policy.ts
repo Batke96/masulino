@@ -66,243 +66,107 @@ const noAccess = {
   "core.records.manage": none,
 } satisfies Record<Action, PermissionScope>;
 
+const fullAccess = {
+  "reservations.booking.read": "tenant",
+  "reservations.booking.create": "tenant",
+  "reservations.booking.update": "tenant",
+  "reservations.booking.cancel": "tenant",
+  "resources.manage": "tenant",
+  "content.notice.read": "tenant",
+  "content.notice.manage": "tenant",
+  "content.notice.publish": "tenant",
+  "core.users.invite": "tenant",
+  "core.roles.manage": "tenant",
+  "core.membership.read": "tenant",
+  "core.settings.read": "tenant",
+  "core.audit.read": "tenant",
+  "workforce.availability.read": "tenant",
+  "workforce.availability.write": "tenant",
+  "workforce.schedule.read": "tenant",
+  "workforce.schedule.propose": "tenant",
+  "workforce.schedule.publish": "tenant",
+  "workforce.time.read": "tenant",
+  "workforce.time.record": "tenant",
+  "workforce.time.correct": "tenant",
+  "workforce.time.approve": "tenant",
+  "workforce.compensation.read": "tenant",
+  "operations.checklist.read": "tenant",
+  "operations.checklist.complete": "tenant",
+  "operations.checklist.manage": "tenant",
+  "contacts.consent.read": "tenant",
+  "contacts.consent.write": "tenant",
+  "marketing.audience.read": "tenant",
+  "marketing.campaign.draft": "tenant",
+  "marketing.campaign.approve": "tenant",
+  "marketing.campaign.send": "tenant",
+  "loyalty.ledger.read": "tenant",
+  "loyalty.reward.issue": "tenant",
+  "loyalty.reward.redeem": "tenant",
+  "reporting.booked_value.read": "tenant",
+  "core.records.manage": "tenant",
+} satisfies Record<Action, PermissionScope>;
+
+const bookingDesk = {
+  ...noAccess,
+  "reservations.booking.read": "location",
+  "reservations.booking.create": "location",
+  "reservations.booking.update": "location",
+  "reservations.booking.cancel": "location",
+} satisfies Record<Action, PermissionScope>;
+
 export const permissionMatrix: Matrix = {
-  tenant_owner: {
-    "reservations.booking.read": "tenant",
-    "reservations.booking.create": "tenant",
-    "reservations.booking.update": "tenant",
-    "reservations.booking.cancel": "tenant",
-    "resources.manage": "tenant",
-    "content.notice.read": "tenant",
-    "content.notice.manage": "tenant",
-    "content.notice.publish": "tenant",
-    "core.users.invite": "tenant",
-    "core.roles.manage": "tenant",
-    "core.membership.read": "tenant",
-    "core.settings.read": "tenant",
-    "core.audit.read": "tenant",
-    "workforce.availability.read": "tenant",
-    "workforce.availability.write": "tenant",
-    "workforce.schedule.read": "tenant",
-    "workforce.schedule.propose": "tenant",
-    "workforce.schedule.publish": "tenant",
-    "workforce.time.read": "tenant",
-    "workforce.time.record": "tenant",
-    "workforce.time.correct": "tenant",
-    "workforce.time.approve": "tenant",
-    "workforce.compensation.read": "tenant",
-    "operations.checklist.read": "tenant",
-    "operations.checklist.complete": "tenant",
-    "operations.checklist.manage": "tenant",
-    "contacts.consent.read": "tenant",
-    "contacts.consent.write": "tenant",
-    "marketing.audience.read": "tenant",
-    "marketing.campaign.draft": "tenant",
-    "marketing.campaign.approve": "tenant",
-    "marketing.campaign.send": "tenant",
-    "loyalty.ledger.read": "tenant",
-    "loyalty.reward.issue": "tenant",
-    "loyalty.reward.redeem": "tenant",
-    "reporting.booked_value.read": "tenant",
-    "core.records.manage": "tenant",
-  },
-  tenant_administrator: {
-    "reservations.booking.read": "tenant",
-    "reservations.booking.create": "tenant",
-    "reservations.booking.update": "tenant",
-    "reservations.booking.cancel": "tenant",
-    "resources.manage": "tenant",
-    "content.notice.read": "tenant",
-    "content.notice.manage": "tenant",
-    "content.notice.publish": "tenant",
-    "core.users.invite": "tenant",
-    "core.roles.manage": none,
-    "core.membership.read": "tenant",
-    "core.settings.read": "tenant",
-    "core.audit.read": none,
-    "workforce.availability.read": none,
-    "workforce.availability.write": none,
-    "workforce.schedule.read": none,
-    "workforce.schedule.propose": none,
-    "workforce.schedule.publish": none,
-    "workforce.time.read": none,
-    "workforce.time.record": none,
-    "workforce.time.correct": none,
-    "workforce.time.approve": none,
-    "workforce.compensation.read": none,
-    "operations.checklist.read": none,
-    "operations.checklist.complete": none,
-    "operations.checklist.manage": none,
-    "contacts.consent.read": none,
-    "contacts.consent.write": none,
-    "marketing.audience.read": none,
-    "marketing.campaign.draft": none,
-    "marketing.campaign.approve": none,
-    "marketing.campaign.send": none,
-    "loyalty.ledger.read": none,
-    "loyalty.reward.issue": none,
-    "loyalty.reward.redeem": none,
-    "reporting.booked_value.read": none,
-    "core.records.manage": none,
-  },
-  it: {
-    ...noAccess,
-    "core.users.invite": "tenant",
-    "core.membership.read": "tenant",
-    "core.settings.read": "tenant",
-    "core.audit.read": "tenant",
-    "core.records.manage": "tenant",
-    "reservations.booking.read": "tenant",
-    "reservations.booking.update": "tenant",
-    "reservations.booking.cancel": "tenant",
-    "resources.manage": "tenant",
-    "reporting.booked_value.read": "tenant",
-  },
-  location_manager: {
-    "reservations.booking.read": "location",
-    "reservations.booking.create": "location",
-    "reservations.booking.update": "location",
-    "reservations.booking.cancel": "location",
-    "resources.manage": "location",
-    "content.notice.read": "location",
-    "content.notice.manage": "location",
-    "content.notice.publish": "location",
-    "core.users.invite": none,
-    "core.roles.manage": none,
-    "core.membership.read": "location",
-    "core.settings.read": "location",
-    "core.audit.read": none,
-    "workforce.availability.read": "location",
-    "workforce.availability.write": none,
-    "workforce.schedule.read": "location",
-    "workforce.schedule.propose": "location",
-    "workforce.schedule.publish": "location",
-    "workforce.time.read": "location",
-    "workforce.time.record": none,
-    "workforce.time.correct": none,
-    "workforce.time.approve": "location",
-    "workforce.compensation.read": none,
-    "operations.checklist.read": "location",
-    "operations.checklist.complete": "location",
-    "operations.checklist.manage": "location",
-    "contacts.consent.read": none,
-    "contacts.consent.write": none,
-    "marketing.audience.read": "location",
-    "marketing.campaign.draft": "location",
-    "marketing.campaign.approve": none,
-    "marketing.campaign.send": none,
-    "loyalty.ledger.read": none,
-    "loyalty.reward.issue": none,
-    "loyalty.reward.redeem": none,
-    "reporting.booked_value.read": "location",
-    "core.records.manage": none,
-  },
-  shift_lead: {
-    ...noAccess,
-    "reservations.booking.read": "location",
-    "content.notice.read": "location",
-    "workforce.schedule.read": "location",
-    "workforce.time.read": "location",
-    "operations.checklist.read": "location",
-    "operations.checklist.complete": "location",
-  },
-  reception: {
-    "reservations.booking.read": "location",
-    "reservations.booking.create": "location",
-    "reservations.booking.update": "location",
-    "reservations.booking.cancel": "location",
-    "resources.manage": none,
-    "content.notice.read": "location",
-    "content.notice.manage": none,
-    "content.notice.publish": none,
-    "core.users.invite": none,
-    "core.roles.manage": none,
-    "core.membership.read": none,
-    "core.settings.read": none,
-    "core.audit.read": none,
-    "workforce.availability.read": none,
-    "workforce.availability.write": none,
-    "workforce.schedule.read": none,
-    "workforce.schedule.propose": none,
-    "workforce.schedule.publish": none,
-    "workforce.time.read": none,
-    "workforce.time.record": none,
-    "workforce.time.correct": none,
-    "workforce.time.approve": none,
-    "workforce.compensation.read": none,
-    "operations.checklist.read": none,
-    "operations.checklist.complete": none,
-    "operations.checklist.manage": none,
-    "contacts.consent.read": none,
-    "contacts.consent.write": none,
-    "marketing.audience.read": none,
-    "marketing.campaign.draft": none,
-    "marketing.campaign.approve": none,
-    "marketing.campaign.send": none,
-    "loyalty.ledger.read": none,
-    "loyalty.reward.issue": none,
-    "loyalty.reward.redeem": none,
-    "reporting.booked_value.read": none,
-    "core.records.manage": none,
-  },
-  employee: {
-    ...noAccess,
-    "workforce.availability.read": "location",
-    "workforce.availability.write": "location",
-    "workforce.schedule.read": "location",
-    "workforce.time.read": "location",
-    "workforce.time.record": "location",
-    "workforce.time.correct": "location",
-    "operations.checklist.read": "location",
-    "operations.checklist.complete": "location",
-  },
+  tenant_owner: fullAccess,
+  it: fullAccess,
+  lead: bookingDesk,
+  employee: bookingDesk,
 };
 
-export const privilegedRoles = [
-  "tenant_owner",
-  "tenant_administrator",
-  "location_manager",
-  "it",
-] as const satisfies readonly RoleKey[];
+export const privilegedRoles = ["tenant_owner", "it"] as const satisfies readonly RoleKey[];
 
-export const staffRoleOrder = [
-  "tenant_owner",
-  "it",
-  "tenant_administrator",
-  "location_manager",
-  "shift_lead",
-  "reception",
-  "employee",
-] as const satisfies readonly RoleKey[];
+export const staffRoleOrder = ["tenant_owner", "it", "lead", "employee"] as const satisfies readonly RoleKey[];
 
-export const tenantWideRoles = ["tenant_owner", "tenant_administrator", "it"] as const satisfies readonly RoleKey[];
+export const tenantWideRoles = ["tenant_owner", "it"] as const satisfies readonly RoleKey[];
 
 export function roleNeedsLocation(role: RoleKey): boolean {
   return !(tenantWideRoles as readonly string[]).includes(role);
 }
 
+const legacyRoleAlias = {
+  tenant_administrator: "it",
+  location_manager: "lead",
+  shift_lead: "lead",
+  reception: "employee",
+} as const satisfies Record<string, RoleKey>;
+
+/** Maps a stored role key onto the four current roles. Unknown keys are dropped. */
+export function canonicalRoleKey(roleKey: string): RoleKey | null {
+  if ((roleKeys as readonly string[]).includes(roleKey)) return roleKey as RoleKey;
+  return legacyRoleAlias[roleKey as keyof typeof legacyRoleAlias] ?? null;
+}
+
+export function grantsFromStored(
+  rows: readonly { role_key: string; location_id: string | null }[],
+): Grant[] {
+  const grants: Grant[] = [];
+  for (const row of rows) {
+    const roleKey = canonicalRoleKey(row.role_key);
+    if (!roleKey) continue;
+    if (grants.some((grant) => grant.roleKey === roleKey && grant.locationId === row.location_id)) continue;
+    grants.push({ roleKey, locationId: row.location_id });
+  }
+  return grants;
+}
+
+function resolvedGrant(grant: Grant): Grant | null {
+  const roleKey = canonicalRoleKey(grant.roleKey);
+  if (!roleKey) return null;
+  return { roleKey, locationId: grant.locationId };
+}
+
 export const grantableRoles: Record<RoleKey, readonly RoleKey[]> = {
-  tenant_owner: [
-    "tenant_owner",
-    "it",
-    "tenant_administrator",
-    "location_manager",
-    "shift_lead",
-    "reception",
-    "employee",
-  ],
-  tenant_administrator: ["shift_lead", "reception", "employee"],
-  it: [
-    "it",
-    "tenant_administrator",
-    "location_manager",
-    "shift_lead",
-    "reception",
-    "employee",
-  ],
-  location_manager: [],
-  shift_lead: [],
-  reception: [],
+  tenant_owner: ["tenant_owner", "it", "lead", "employee"],
+  it: ["it", "lead", "employee"],
+  lead: [],
   employee: [],
 };
 
@@ -310,7 +174,9 @@ export function rolesActorMayGrant(actor: AuthzInput): RoleKey[] {
   if (!authorize(actor, "core.users.invite").allow) return [];
   const allowed = new Set<RoleKey>();
   for (const grant of actor.grants) {
-    for (const role of grantableRoles[grant.roleKey]) allowed.add(role);
+    const role = canonicalRoleKey(grant.roleKey);
+    if (!role) continue;
+    for (const next of grantableRoles[role]) allowed.add(next);
   }
   return staffRoleOrder.filter((role) => allowed.has(role));
 }
@@ -322,9 +188,10 @@ export function canRemoveGrants(actor: AuthzInput, grants: readonly Grant[]): bo
 }
 
 export function holdsPrivilegedGrant(grants: readonly Grant[]): boolean {
-  return grants.some((grant) =>
-    (privilegedRoles as readonly string[]).includes(grant.roleKey),
-  );
+  return grants.some((grant) => {
+    const role = canonicalRoleKey(grant.roleKey);
+    return role !== null && (privilegedRoles as readonly string[]).includes(role);
+  });
 }
 
 /**
@@ -361,9 +228,10 @@ export function authorize(input: AuthzInput, action: Action): AuthzDecision {
     return { allow: false, reason: "mfa" };
   }
 
-  const matching = input.grants.filter(
-    (grant) => permissionMatrix[grant.roleKey][action] !== "none",
-  );
+  const matching = input.grants.flatMap((grant) => {
+    const resolved = resolvedGrant(grant);
+    return resolved ? [resolved] : [];
+  }).filter((grant) => permissionMatrix[grant.roleKey][action] !== "none");
   if (matching.length === 0) {
     return { allow: false, reason: "permission" };
   }
@@ -399,22 +267,24 @@ export function canAssignRole(
 ): boolean {
   const invite = authorize(actor, "core.users.invite");
   if (!invite.allow) return false;
-  const allowed = actor.grants.some((grant) =>
-    grantableRoles[grant.roleKey].includes(targetRole),
-  );
+  const resolved = actor.grants.flatMap((grant) => {
+    const next = resolvedGrant(grant);
+    return next ? [next] : [];
+  });
+  const allowed = resolved.some((grant) => grantableRoles[grant.roleKey].includes(targetRole));
   if (!allowed) return false;
-  const tenantWide = actor.grants.some(
+  const tenantWide = resolved.some(
     (grant) => grant.locationId === null && grantableRoles[grant.roleKey].includes(targetRole),
   );
   if (tenantWide) return true;
   if (!targetLocationId) return false;
-  return actor.grants.some(
+  return resolved.some(
     (grant) =>
       grant.locationId === targetLocationId && grantableRoles[grant.roleKey].includes(targetRole),
   );
 }
 
-const tenantWideAssignable = new Set<RoleKey>(["tenant_owner", "tenant_administrator", "it"]);
+const tenantWideAssignable = new Set<RoleKey>(["tenant_owner", "it"]);
 
 /** Roles this actor may pass to inviteStaff. Location roles use a sample location because a tenant-wide grant covers every site. */
 export function rolesActorMayAssign(actor: AuthzInput): RoleKey[] {

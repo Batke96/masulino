@@ -67,7 +67,7 @@ That writes a published `venue_rules` row with buffers 0, adult seating `require
 
 ## Sign-in
 
-Staff open the workplace with email and password. Inhaber, Verwaltung, IT, Standortleitung, Empfang, Schichtleitung, and Team follow that path. Better Auth stays mounted. The TOTP plugin, the enroll screen, and the code screen run only when `MASULINO_REQUIRE_MFA=1`. While the flag is off, an existing authenticator does not ask for a code or a backup code.
+Staff open the workplace with email and password. Inhaber, IT, Leiter, and Mitarbeiter follow that path. Better Auth stays mounted. The TOTP plugin, the enroll screen, and the code screen run only when `MASULINO_REQUIRE_MFA=1`. While the flag is off, an existing authenticator does not ask for a code or a backup code.
 
 Synthetic `@example.test` accounts have their authenticator rows removed on the next sign-in, through the auth database role. That clears the current IT and owner logins without a backup-code step. Other people’s authenticator secrets stay stored, and they are used again only after the flag is turned on.
 
@@ -75,7 +75,7 @@ When the flag is on, backup codes are shown once at enrollment and stored hashed
 
 A tenant needs at least one active `locations` row. `pnpm bootstrap:owner` creates `hauptstandort`. If an older bootstrap omitted it, run `DATABASE_URL_MIGRATE='…' pnpm db:ensure-location` once.
 
-The next person is created in the signed-in app, not from a laptop. The bootstrapped Inhaber opens IT → Benutzer, enters name, email, role, location when the role needs one, and a password. The account is written to the database this deployment already uses. The password is shown once and stored as a hash. IT can then create IT, Verwaltung, Standortleitung, Schichtleitung, Empfang, and Team. IT cannot create or remove an Inhaber. The last active Inhaber cannot be removed.
+The next person is created in the signed-in app, not from a laptop. The bootstrapped Inhaber opens IT → Benutzer, enters name, email, role, location when the role needs one, and a password. The account is written to the database this deployment already uses. The password is shown once and stored as a hash. IT can then create IT, Leiter, and Mitarbeiter. IT cannot create or remove an Inhaber. The last active Inhaber cannot be removed. Leiter and Mitarbeiter open only Buchungen and the Tagesmappe at their location.
 
 `pnpm staff:add` remains only for the case where nobody can sign in. It needs the gitignored migration URL and is not the way to add each person:
 

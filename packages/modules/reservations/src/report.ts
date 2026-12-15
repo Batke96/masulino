@@ -1,5 +1,5 @@
 import { AppError } from "@masulino/contracts";
-import { requirePermission, type ActorContext } from "@masulino/core";
+import { authorize, requirePermission, type ActorContext } from "@masulino/core";
 import { rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { DateTime } from "luxon";
@@ -146,15 +146,18 @@ function spanLength(fromDate: string, toDate: string): number {
   return Math.round((to - from) / 86_400_000);
 }
 
-/** Reservations in a date window for the reports page. Cancelled and draft rows stay out. */
+/** Reservations in a date window for the booking desk and the reports page. Cancelled and draft rows stay out. Booked amounts stay behind the report permission. */
 export async function readReservationSpan(args: {
   actor: ActorContext;
   locationId: string;
   fromDate: string;
   toDate: string;
 }): Promise<ReservationSpanRow[]> {
-  requirePermission(args.actor, "reporting.booked_value.read", args.locationId);
   requirePermission(args.actor, "reservations.booking.read", args.locationId);
+  const includeBookedValue = authorize(
+    { ...args.actor, locationId: args.locationId },
+    "reporting.booked_value.read",
+  ).allow;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(args.fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(args.toDate)) {
     throw new AppError("validation", "date_range");
   }
@@ -225,7 +228,7 @@ export async function readReservationSpan(args: {
       childrenCount: row.children_count,
       adultCount: row.adult_count,
       tables: groupTableNames(tables.filter((table) => table.reservation_id === row.id).map((table) => table.name)),
-      bookedValueMinor: row.booked_value_minor,
+      bookedValueMinor: includeBookedValue ? row.booked_value_minor : 0,
       currency: (row.currency_snapshot ?? "EUR").trim() || "EUR",
     }));
   });

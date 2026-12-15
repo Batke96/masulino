@@ -4,11 +4,19 @@ import {
   type Action,
   type InviteStaffInput,
   type RoleKey,
-  roleKeys,
 } from "@masulino/contracts";
 import { rows, withIdentity, withTenant, withWorker, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
-import { authorize, canAssignRole, redactChanges, roleNeedsLocation, type AuthzInput, type Grant } from "./authz/policy";
+import {
+  authorize,
+  canAssignRole,
+  canonicalRoleKey,
+  grantsFromStored,
+  redactChanges,
+  roleNeedsLocation,
+  type AuthzInput,
+  type Grant,
+} from "./authz/policy";
 
 export const IDENTITY_ISSUER = "urn:masulino:better-auth";
 
@@ -120,10 +128,7 @@ export async function loadActor(input: {
       tx,
       sql`select module_id, enabled from module_entitlements`,
     );
-    const known = new Set<string>(roleKeys);
-    const grants: Grant[] = grantRows
-      .filter((row) => known.has(row.role_key))
-      .map((row) => ({ roleKey: row.role_key as RoleKey, locationId: row.location_id }));
+    const grants: Grant[] = grantsFromStored(grantRows);
     return {
       principalId: input.principalId,
       tenantId: input.tenantId,
@@ -210,6 +215,8 @@ export async function acceptInvitation(input: {
   );
   const invitation = found[0];
   if (!invitation) throw new AppError("not_found", "invitation");
+  const roleKey = canonicalRoleKey(invitation.role_key);
+  if (!roleKey) throw new AppError("validation", "role");
   if (invitation.email.toLowerCase() !== input.email.toLowerCase()) {
     throw new AppError("forbidden", "invitation_email");
   }
@@ -230,7 +237,7 @@ export async function acceptInvitation(input: {
     }
     await tx.execute(sql`
       insert into grants (tenant_id, membership_id, role_key, location_id)
-      values (${invitation.tenant_id}, ${membershipId}, ${invitation.role_key}, ${invitation.location_id})
+      values (${invitation.tenant_id}, ${membershipId}, ${roleKey}, ${invitation.location_id})
       on conflict do nothing
     `);
     const updated = await rows<{ id: string }>(
@@ -252,7 +259,7 @@ export async function acceptInvitation(input: {
       targetId: invitation.id,
       outcome: "success",
       correlationId: input.correlationId,
-      changes: { roleKey: invitation.role_key },
+      changes: { roleKey },
     });
   });
   return { tenantId: invitation.tenant_id };
@@ -402,9 +409,13 @@ export async function listStaffDirectory(actor: ActorContext): Promise<{
         status: row.status,
         grants: [],
       };
-      if (row.role_key) {
+      const roleKey = row.role_key ? canonicalRoleKey(row.role_key) : null;
+      if (
+        roleKey &&
+        !current.grants.some((grant) => grant.roleKey === roleKey && grant.locationId === row.location_id)
+      ) {
         current.grants.push({
-          roleKey: row.role_key,
+          roleKey,
           locationId: row.location_id,
           locationName: row.location_name,
         });
@@ -433,7 +444,7 @@ export async function listStaffDirectory(actor: ActorContext): Promise<{
       invitations: invitationRows.map((row) => ({
         id: row.id,
         email: row.email,
-        roleKey: row.role_key,
+        roleKey: canonicalRoleKey(row.role_key) ?? row.role_key,
         locationId: row.location_id,
         locationName: row.location_name,
         expiresAt: row.expires_at instanceof Date ? row.expires_at.toISOString() : String(row.expires_at),

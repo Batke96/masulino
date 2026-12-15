@@ -19,15 +19,7 @@ const email = process.env.STAFF_EMAIL;
 const password = process.env.STAFF_PASSWORD;
 const displayName = process.env.STAFF_NAME?.trim() || email?.split("@")[0] || "Staff";
 const roleKey = process.env.STAFF_ROLE?.trim() || "tenant_owner";
-const allowedRoles = new Set([
-  "tenant_owner",
-  "tenant_administrator",
-  "location_manager",
-  "shift_lead",
-  "it",
-  "reception",
-  "employee",
-]);
+const allowedRoles = new Set(["tenant_owner", "it", "lead", "employee"]);
 if (!email || !password) {
   throw new Error("STAFF_EMAIL and STAFF_PASSWORD are required.");
 }

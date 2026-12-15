@@ -134,12 +134,13 @@ function widenExampleAdmin(email: string, actor: ActorContext | null): ActorCont
 
 const roleLabels: Record<string, string> = {
   tenant_owner: "Inhaber",
-  tenant_administrator: "Verwaltung",
   it: "IT",
-  location_manager: "Standortleitung",
-  shift_lead: "Schichtleitung",
-  reception: "Empfang",
-  employee: "Team",
+  lead: "Leiter",
+  employee: "Mitarbeiter",
+  tenant_administrator: "IT",
+  location_manager: "Leiter",
+  shift_lead: "Leiter",
+  reception: "Mitarbeiter",
 };
 
 export function roleLabel(roleKey: string): string {

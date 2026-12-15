@@ -23,7 +23,7 @@ function actor(fixture: Fixture, principalId: string, roleKey: ActorContext["gra
     principalId,
     tenantId: fixture.tenantA,
     membershipStatus: "active",
-    grants: [{ roleKey, locationId: roleKey === "reception" ? fixture.locationA : null }],
+    grants: [{ roleKey, locationId: roleKey === "lead" || roleKey === "employee" ? fixture.locationA : null }],
     entitlements: { core: true, reservations: true, content: true },
     mfaSatisfied: true,
   };
@@ -42,7 +42,7 @@ async function directoryFixture(): Promise<Actors> {
     `insert into principals (id, issuer, subject, email, display_name) values
       ($1, 'urn:masulino:better-auth', $2, 'it-actor@example.test', 'IT'),
       ($3, 'urn:masulino:better-auth', $4, 'owner-actor@example.test', 'Inhaber'),
-      ($5, 'urn:masulino:better-auth', $6, 'admin-actor@example.test', 'Verwaltung')`,
+      ($5, 'urn:masulino:better-auth', $6, 'admin-actor@example.test', 'Leiter')`,
     [itPrincipal, `subject-${itPrincipal}`, ownerPrincipal, `subject-${ownerPrincipal}`, adminPrincipal, `subject-${adminPrincipal}`],
   );
   await client.query(
@@ -56,8 +56,8 @@ async function directoryFixture(): Promise<Actors> {
     `insert into grants (tenant_id, membership_id, role_key, location_id) values
       ($1, $2, 'it', null),
       ($1, $3, 'tenant_owner', null),
-      ($1, $4, 'tenant_administrator', null)`,
-    [fixture.tenantA, itMembership, ownerMembership, adminMembership],
+      ($1, $4, 'lead', $5)`,
+    [fixture.tenantA, itMembership, ownerMembership, adminMembership, fixture.locationA],
   );
   const rule = await client.query<{ id: string }>(`select id from venue_rules where tenant_id = $1 limit 1`, [
     fixture.tenantA,
@@ -86,7 +86,7 @@ async function directoryFixture(): Promise<Actors> {
     fixture,
     itActor: actor(fixture, itPrincipal, "it"),
     ownerActor: actor(fixture, ownerPrincipal, "tenant_owner"),
-    adminActor: actor(fixture, adminPrincipal, "tenant_administrator"),
+    adminActor: actor(fixture, adminPrincipal, "lead"),
     ownerMembershipId: ownerMembership,
   };
 }
@@ -133,7 +133,7 @@ describe.sequential("staff account create and remove", () => {
     await closePools();
   });
 
-  it("creates a reception login inside the tenant and removes it without erasing bookings", async () => {
+  it("creates a Mitarbeiter login inside the tenant and removes it without erasing bookings", async () => {
     const { fixture, itActor, adminActor } = await directoryFixture();
     const appRole = await withTenant(fixture.tenantA, async (tx) =>
       rows<{ role_name: string }>(tx, sql`select current_user as role_name`),
@@ -157,9 +157,9 @@ describe.sequential("staff account create and remove", () => {
       createStaffAccount(
         itActor,
         {
-          name: "Verwaltung Standort",
-          email: `verwaltung-${randomUUID()}@example.test`,
-          roleKey: "tenant_administrator",
+          name: "IT Standort",
+          email: `it-ort-${randomUUID()}@example.test`,
+          roleKey: "it",
           locationId: fixture.locationA,
           password,
         },
@@ -170,7 +170,7 @@ describe.sequential("staff account create and remove", () => {
     await expect(
       createStaffAccount(
         itActor,
-        { name: "Ohne Standort", email: `ohne-${randomUUID()}@example.test`, roleKey: "reception", locationId: null, password },
+        { name: "Ohne Standort", email: `ohne-${randomUUID()}@example.test`, roleKey: "employee", locationId: null, password },
         randomUUID(),
         staffCredentials,
       ),
@@ -181,7 +181,7 @@ describe.sequential("staff account create and remove", () => {
         {
           name: "Leitung",
           email: `leitung-${randomUUID()}@example.test`,
-          roleKey: "location_manager",
+          roleKey: "employee",
           locationId: fixture.locationA,
           password,
         },
@@ -192,7 +192,7 @@ describe.sequential("staff account create and remove", () => {
     await expect(
       createStaffAccount(
         itActor,
-        { name: "Kurz", email: `kurz-${randomUUID()}@example.test`, roleKey: "reception", locationId: fixture.locationA, password: "short-pass" },
+        { name: "Kurz", email: `kurz-${randomUUID()}@example.test`, roleKey: "employee", locationId: fixture.locationA, password: "short-pass" },
         randomUUID(),
         staffCredentials,
       ),
@@ -201,7 +201,7 @@ describe.sequential("staff account create and remove", () => {
     const before = await counts(fixture.tenantA);
     const created = await createStaffAccount(
       itActor,
-      { name: "Nora Empfang", email, roleKey: "reception", locationId: fixture.locationA, password },
+      { name: "Nora Mitarbeiter", email, roleKey: "employee", locationId: fixture.locationA, password },
       randomUUID(),
       staffCredentials,
     );
@@ -254,7 +254,7 @@ describe.sequential("staff account create and remove", () => {
 
     const directory = await listAccountDirectory(itActor);
     const person = directory.people.find((item) => item.email === email);
-    expect(person?.roleKey).toBe("reception");
+    expect(person?.roleKey).toBe("employee");
     expect(person?.removable).toBe(true);
     expect(directory.roles.map((role) => role.roleKey)).not.toContain("tenant_owner");
     expect(directory.people.find((item) => item.roleKey === "tenant_owner")?.removable).toBe(false);
@@ -297,10 +297,7 @@ describe.sequential("staff account create and remove", () => {
     expect(ownerDirectory.roles.map((role) => role.roleKey)).toEqual([
       "tenant_owner",
       "it",
-      "tenant_administrator",
-      "location_manager",
-      "shift_lead",
-      "reception",
+      "lead",
       "employee",
     ]);
     await expect(

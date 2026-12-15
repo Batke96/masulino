@@ -5,18 +5,9 @@ import { sql } from "drizzle-orm";
 /** Public demo account. It keeps every staff role so the workplace menu can open. */
 export const EXAMPLE_ADMIN_EMAIL = "user@example.test";
 
-export const exampleAdminTenantRoles = [
-  "tenant_owner",
-  "tenant_administrator",
-  "it",
-] as const satisfies readonly RoleKey[];
+export const exampleAdminTenantRoles = ["tenant_owner", "it"] as const satisfies readonly RoleKey[];
 
-export const exampleAdminLocationRoles = [
-  "location_manager",
-  "shift_lead",
-  "reception",
-  "employee",
-] as const satisfies readonly RoleKey[];
+export const exampleAdminLocationRoles = ["lead", "employee"] as const satisfies readonly RoleKey[];
 
 export function isExampleAdmin(email: string): boolean {
   return email.trim().toLowerCase() === EXAMPLE_ADMIN_EMAIL;

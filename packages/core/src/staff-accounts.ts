@@ -3,13 +3,13 @@ import {
   AppError,
   type CreateStaffAccountInput,
   type RoleKey,
-  roleKeys,
 } from "@masulino/contracts";
 import { rows, withTenant } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import {
   canAssignRole,
   canRemoveGrants,
+  canonicalRoleKey,
   roleNeedsLocation,
   rolesActorMayGrant,
   staffRoleOrder,
@@ -43,8 +43,6 @@ export type StaffDirectory = {
   roles: Array<{ roleKey: RoleKey; needsLocation: boolean }>;
   locations: Array<{ id: string; name: string }>;
 };
-
-const knownRoles = new Set<string>(roleKeys);
 
 function assertAccountShape(input: CreateStaffAccountInput): { email: string; name: string } {
   const name = input.name.trim();
@@ -97,8 +95,8 @@ export async function listStaffDirectory(actor: ActorContext): Promise<StaffDire
         grants: [],
         locationNames: new Map<string, string | null>(),
       };
-      if (row.role_key && knownRoles.has(row.role_key)) {
-        const roleKey = row.role_key as RoleKey;
+      const roleKey = row.role_key ? canonicalRoleKey(row.role_key) : null;
+      if (roleKey && !current.grants.some((grant) => grant.roleKey === roleKey && grant.locationId === row.location_id)) {
         current.grants.push({ roleKey, locationId: row.location_id });
         current.locationNames.set(`${roleKey}:${row.location_id ?? ""}`, row.location_name);
       }
@@ -235,9 +233,13 @@ export async function removeStaffAccount(
       tx,
       sql`select role_key, location_id from grants where membership_id = ${membership.id}`,
     );
-    const grants: Grant[] = grantRows
-      .filter((row) => knownRoles.has(row.role_key))
-      .map((row) => ({ roleKey: row.role_key as RoleKey, locationId: row.location_id }));
+    const grants: Grant[] = [];
+    for (const row of grantRows) {
+      const roleKey = canonicalRoleKey(row.role_key);
+      if (!roleKey) continue;
+      if (grants.some((grant) => grant.roleKey === roleKey && grant.locationId === row.location_id)) continue;
+      grants.push({ roleKey, locationId: row.location_id });
+    }
     if (!canRemoveGrants(actor, grants)) {
       throw new AppError("forbidden", "grant_outside_authority");
     }

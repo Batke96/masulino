@@ -29,19 +29,19 @@ describe.sequential("IT invite permission and catalog write", () => {
     await closePools();
   });
 
-  it("lets IT invite reception and refuses reception invites and owner grants", async () => {
+  it("lets IT invite a Mitarbeiter and refuses Mitarbeiter invites and owner grants", async () => {
     const fixture = await seed();
     await expect(
       inviteStaff(
         staff(fixture),
-        { email: "new.reception@example.test", roleKey: "reception", locationId: fixture.locationA },
+        { email: "new.employee@example.test", roleKey: "employee", locationId: fixture.locationA },
         randomUUID(),
       ),
     ).rejects.toMatchObject({ code: "forbidden" });
 
     const created = await inviteStaff(
       itActor(fixture),
-      { email: "new.reception@example.test", roleKey: "reception", locationId: fixture.locationA },
+      { email: "new.employee@example.test", roleKey: "employee", locationId: fixture.locationA },
       randomUUID(),
     );
     expect(created.acceptPath).toContain("token=");
@@ -61,7 +61,7 @@ describe.sequential("IT invite permission and catalog write", () => {
         sql`select email, role_key from staff_invitations order by created_at`,
       ),
     );
-    expect(invitations).toEqual([{ email: "new.reception@example.test", role_key: "reception" }]);
+    expect(invitations).toEqual([{ email: "new.employee@example.test", role_key: "employee" }]);
 
     const audits = await withTenant(fixture.tenantA, async (tx) =>
       rows<{ changes: { email?: string; roleKey?: string } | string }>(
@@ -70,7 +70,7 @@ describe.sequential("IT invite permission and catalog write", () => {
       ),
     );
     const changes = typeof audits[0]?.changes === "string" ? JSON.parse(audits[0].changes) : audits[0]?.changes;
-    expect(changes).toMatchObject({ email: "[redacted]", roleKey: "reception" });
+    expect(changes).toMatchObject({ email: "[redacted]", roleKey: "employee" });
   });
 
   it("lets IT change a package price and add a closure, and keeps audit rows append-only", async () => {
@@ -158,7 +158,7 @@ describe.sequential("IT invite permission and catalog write", () => {
     await client.query(
       `insert into grants (tenant_id, membership_id, role_key, location_id) values
         ($1, $2, 'tenant_owner', null),
-        ($1, $3, 'reception', $4)`,
+        ($1, $3, 'employee', $4)`,
       [fixture.tenantA, membershipId, receptionMembership, fixture.locationA],
     );
     await client.end();
