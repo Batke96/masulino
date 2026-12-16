@@ -22,4 +22,9 @@ describe("reminder schedule", () => {
     const reminder = reminderAt("2026-10-26", "Europe/Berlin");
     expect(reminder.toISOString()).toBe("2026-10-25T08:00:00.000Z");
   });
+
+  it("uses the saved lead time and clock", () => {
+    const reminder = reminderAt("2026-06-15", "Europe/Berlin", { daysBefore: 2, minuteOfDay: 15 * 60 + 30 });
+    expect(reminder.toISOString()).toBe("2026-06-13T13:30:00.000Z");
+  });
 });

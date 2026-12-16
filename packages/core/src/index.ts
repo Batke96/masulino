@@ -6,6 +6,7 @@ export {
   canonicalRoleKey,
   grantableRoles,
   grantsFromStored,
+  holdsInvite,
   holdsPrivilegedGrant,
   mfaSatisfiedForSession,
   permissionMatrix,
@@ -33,6 +34,19 @@ export {
   revokeMembership,
   suspendMembership,
 } from "./platform";
-export { createStaffAccount, listStaffDirectory as listAccountDirectory, removeStaffAccount } from "./staff-accounts";
+export {
+  createStaffAccount,
+  listStaffDirectory as listAccountDirectory,
+  removeStaffAccount,
+  resetStaffPassword,
+} from "./staff-accounts";
+export {
+  consumePasswordReset,
+  findPrincipalBySubject,
+  issuePasswordReset,
+  readPasswordMustChange,
+  setPasswordMustChange,
+  temporaryPassword,
+} from "./passwords";
 export type { ActorContext, OutboxJob } from "./platform";
 export type { StaffCredentialPort, StaffDirectory, StaffPerson } from "./staff-accounts";

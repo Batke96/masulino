@@ -1,0 +1,183 @@
+[data-slot="dialog-content"].view-card {
+  top: var(--space-8);
+  translate: -50% 0;
+  width: min(calc(var(--space-1) * 190), calc(100vw - var(--space-8)));
+  max-height: calc(100vh - var(--space-8) * 2);
+  overflow: auto;
+}
+
+.view-card .view-card-head {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-right: 0;
+}
+
+.view-card .view-card-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.view-card .view-card-identity [data-slot="dialog-title"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  padding-right: 0;
+  font-size: var(--text-title);
+  line-height: var(--leading-heading);
+  font-weight: var(--font-weight-heading);
+}
+
+.view-card .view-card-identity [data-view-card-title]:focus {
+  outline: none;
+}
+
+.view-card .view-card-identity [data-view-card-title]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: var(--space-1);
+  border-radius: var(--radius-control);
+}
+
+.view-card-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.view-card .view-card-identity .pill {
+  flex: none;
+  margin: 0;
+}
+
+.view-card .view-card-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.view-card .view-card-actions .icon-button {
+  width: var(--space-9);
+  min-width: var(--space-9);
+  height: var(--space-9);
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: color-mix(in srgb, var(--ink) 14%, var(--background));
+  color: var(--ink);
+}
+
+.view-card .view-card-actions .icon-button:hover {
+  background: color-mix(in srgb, var(--ink) 22%, var(--background));
+  color: var(--ink);
+}
+
+.view-card .view-card-reason {
+  margin: 0;
+  font-size: var(--text-label);
+}
+
+.view-card .view-card-maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.view-card .view-card-map {
+  min-height: var(--space-9);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: color-mix(in srgb, var(--ink) 14%, var(--background));
+  color: var(--ink);
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-heading);
+  line-height: 1;
+}
+
+.view-card .view-card-map:hover {
+  background: color-mix(in srgb, var(--ink) 22%, var(--background));
+}
+
+.view-card .view-card-map[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--primary-foreground);
+}
+
+.view-card .view-card-map[aria-selected="true"]:hover {
+  background: var(--ink-hover);
+  color: var(--primary-foreground);
+}
+
+.view-card .view-card-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-label);
+  line-height: 1.4;
+}
+
+.view-card .view-card-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+.view-card .view-card-facts p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-label);
+  line-height: 1.4;
+}
+
+.view-card .view-card-facts svg {
+  margin-top: 1px;
+  color: var(--text-secondary);
+}
+
+.view-card .view-card-facts span {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.view-card .view-card-fact-label {
+  color: var(--text-secondary);
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-body, 400);
+}
+
+.view-card .view-card-facts p.is-wide {
+  grid-column: 1 / -1;
+}
+
+.view-card .view-card-facts strong {
+  overflow-wrap: break-word;
+  font-weight: var(--font-weight-heading);
+}
+
+@media (max-width: 767px) {
+  .view-card .view-card-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .view-card .view-card-facts {
+    grid-template-columns: 1fr;
+  }
+}

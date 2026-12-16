@@ -32,12 +32,17 @@ describe("reservation mail", () => {
     expect(mail.text).toContain("Anna Beispiel");
     expect(mail.text).toContain("05.12.2026 um 14:30 Uhr");
     expect(mail.text).toContain("Paket: Deluxe");
-    expect(mail.text).toContain("Storno-Test.");
+    expect(mail.text).toContain("Bis 7 Tage vor dem Termin ist eine kostenfreie Stornierung möglich.");
+    expect(mail.text).not.toContain("{Hinweis}");
   });
 
   it("formats reminder and cancellation subjects", () => {
-    expect(formatReservationMail({ ...sample, kind: "reminder" }).subject).toMatch(/Erinnerung/);
-    expect(formatReservationMail({ ...sample, kind: "cancellation" }).subject).toMatch(/Stornierung/);
+    const reminder = formatReservationMail({ ...sample, kind: "reminder" });
+    const cancellation = formatReservationMail({ ...sample, kind: "cancellation" });
+    expect(reminder.subject).toMatch(/Erinnerung/);
+    expect(reminder.text).toContain("Bis 7 Tage vor dem Termin ist eine kostenfreie Stornierung möglich.");
+    expect(cancellation.subject).toMatch(/Stornierung/);
+    expect(cancellation.text).toContain("Bis 7 Tage vor dem Termin ist eine kostenfreie Stornierung möglich.");
   });
 
   it("formats a German rejection, with the reason when one was given", () => {
@@ -53,9 +58,25 @@ describe("reservation mail", () => {
     expect(mail.text).toContain("05.12.2026 um 14:30 Uhr (Deluxe)");
     expect(mail.text).toContain("leider nicht annehmen");
     expect(mail.text).toContain("Grund: Kein Tisch frei.");
-    expect(mail.text).not.toContain("Storno-Test.");
+    expect(mail.text).not.toContain("kostenfreie Stornierung");
     const withoutReason = formatReservationMail({ ...sample, kind: "rejection", reference: "", reason: "  " });
     expect(withoutReason.text).not.toContain("Grund:");
+  });
+
+  it("fills the wording stored on the job", () => {
+    const mail = formatReservationMail({
+      ...sample,
+      templateSubject: "Hallo {Name}",
+      templateText: "Buchung {Buchung} am {Termin}.",
+    });
+    expect(mail.subject).toBe("Hallo Anna Beispiel");
+    expect(mail.text).toBe("Buchung MS-TEST1 am 05.12.2026 um 14:30 Uhr.");
+  });
+
+  it("keeps the built-in wording when the stored template is blank", () => {
+    const mail = formatReservationMail({ ...sample, templateSubject: "  ", templateText: "" });
+    expect(mail.subject).toContain("MS-TEST1");
+    expect(mail.text).toContain("wir bestätigen Ihre Buchung");
   });
 
   it("ignores unrelated outbox job types", async () => {

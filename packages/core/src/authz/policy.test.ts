@@ -7,6 +7,7 @@ import {
   canonicalRoleKey,
   grantableRoles,
   grantsFromStored,
+  holdsInvite,
   mfaSatisfiedForSession,
   permissionMatrix,
   redactChanges,
@@ -157,18 +158,36 @@ describe("permission matrix", () => {
     expect(canRemoveGrants(itActor, [{ roleKey: "tenant_owner", locationId: null }])).toBe(false);
   });
 
-  it("lets the owner grant every role and keeps the booking desk from granting any", () => {
+  it("lets the owner grant every role and the location lead grant only the booking desk", () => {
     expect(grantableRoles.tenant_owner).toEqual(["tenant_owner", "it", "lead", "employee"]);
     expect(grantableRoles.it).toEqual(["it", "lead", "employee"]);
-    expect(grantableRoles.lead).toEqual([]);
+    expect(grantableRoles.lead).toEqual(["lead", "employee"]);
     expect(grantableRoles.employee).toEqual([]);
     expect(rolesActorMayGrant(actor("tenant_owner", null))).toEqual(["tenant_owner", "it", "lead", "employee"]);
     expect(rolesActorMayAssign(actor("tenant_owner", null))).toEqual(["tenant_owner", "it", "lead", "employee"]);
     expect(canAssignRole(actor("tenant_owner", null), "tenant_owner", null)).toBe(true);
     expect(canAssignRole(actor("tenant_owner", null), "lead", "loc-a")).toBe(true);
-    expect(canAssignRole(actor("lead", "loc-a"), "employee", "loc-a")).toBe(false);
+    const lead = actor("lead", "loc-a");
+    expect(holdsInvite(lead)).toBe(true);
+    expect(holdsInvite(actor("employee", "loc-a"))).toBe(false);
+    expect(rolesActorMayGrant(lead)).toEqual(["lead", "employee"]);
+    expect(rolesActorMayAssign(lead)).toEqual(["lead", "employee"]);
+    expect(canAssignRole(lead, "employee", "loc-a")).toBe(true);
+    expect(canAssignRole(lead, "lead", "loc-a")).toBe(true);
+    expect(canAssignRole(lead, "employee", "loc-b")).toBe(false);
+    expect(canAssignRole(lead, "it", null)).toBe(false);
+    expect(canAssignRole(lead, "tenant_owner", null)).toBe(false);
     expect(canAssignRole(actor("employee", "loc-a"), "employee", "loc-a")).toBe(false);
-    expect(canRemoveGrants(actor("lead", "loc-a"), [{ roleKey: "employee", locationId: "loc-a" }])).toBe(false);
+    expect(canRemoveGrants(lead, [{ roleKey: "employee", locationId: "loc-a" }])).toBe(true);
+    expect(canRemoveGrants(lead, [{ roleKey: "lead", locationId: "loc-a" }])).toBe(true);
+    expect(canRemoveGrants(lead, [{ roleKey: "employee", locationId: "loc-b" }])).toBe(false);
+    expect(canRemoveGrants(lead, [{ roleKey: "it", locationId: null }])).toBe(false);
+    expect(
+      canRemoveGrants(lead, [
+        { roleKey: "employee", locationId: "loc-a" },
+        { roleKey: "it", locationId: null },
+      ]),
+    ).toBe(false);
     expect(canRemoveGrants(actor("tenant_owner", null), [{ roleKey: "tenant_owner", locationId: null }])).toBe(true);
     expect(canRemoveGrants(actor("tenant_owner", null), [{ roleKey: "it", locationId: null }])).toBe(true);
     expect(roleNeedsLocation("lead")).toBe(true);
@@ -180,7 +199,6 @@ describe("permission matrix", () => {
   it("keeps the booking desk off the rest of the workplace", () => {
     const location = { locationId: "loc-a" };
     for (const role of ["lead", "employee"] as const) {
-      expect(authorize(actor(role, "loc-a", location), "core.users.invite")).toEqual({ allow: false, reason: "permission" });
       expect(authorize(actor(role, "loc-a", location), "reporting.booked_value.read")).toEqual({
         allow: false,
         reason: "permission",
@@ -198,6 +216,16 @@ describe("permission matrix", () => {
         reason: "permission",
       });
     }
+    expect(authorize(actor("employee", "loc-a", location), "core.users.invite")).toEqual({
+      allow: false,
+      reason: "permission",
+    });
+    expect(authorize(actor("lead", "loc-a", location), "core.users.invite")).toEqual({ allow: true });
+    expect(authorize(actor("lead", "loc-a", { locationId: "loc-b" }), "core.users.invite")).toEqual({
+      allow: false,
+      reason: "location",
+    });
+    expect(authorize(actor("lead", "loc-a"), "core.users.invite")).toEqual({ allow: false, reason: "location" });
     expect(authorize(actor("tenant_owner", null), "workforce.compensation.read")).toEqual({ allow: true });
     expect(authorize(actor("it", null), "marketing.campaign.approve")).toEqual({ allow: true });
   });
@@ -256,7 +284,6 @@ describe("permission matrix", () => {
 describe("documented denies", () => {
   const denied: Array<[RoleKey, Action]> = [
     ["lead", "resources.manage"],
-    ["lead", "core.users.invite"],
     ["lead", "reporting.booked_value.read"],
     ["lead", "workforce.schedule.read"],
     ["lead", "content.notice.read"],

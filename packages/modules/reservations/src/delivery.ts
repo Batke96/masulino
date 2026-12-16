@@ -3,6 +3,7 @@ import {
   formatGermanDate,
   formatReservationMail,
   venueCancellationPolicy,
+  type MailRuleKey,
   type ReservationMailPayload,
 } from "@masulino/contracts";
 
@@ -12,6 +13,7 @@ import { requirePermission, type ActorContext } from "@masulino/core";
 import { rows, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { DateTime } from "luxon";
+import { ensureMailRules, mailJobType, payloadWithRule, readMailRule, reminderSchedule } from "./mail-rules";
 import { readSmtpConfig, sendSmtpMail } from "./smtp";
 import { reminderAt } from "./time";
 
@@ -104,23 +106,51 @@ async function enqueueJob(
   `);
 }
 
+async function enqueueFromRule(
+  tx: Tx,
+  args: {
+    tenantId: string;
+    kind: MailRuleKey;
+    idempotencyKey: string;
+    payload: ReservationMailPayload;
+    localDate?: string;
+    timezone?: string;
+  },
+): Promise<void> {
+  const rule = await readMailRule(tx, args.tenantId, args.kind);
+  const next = payloadWithRule(rule, { ...args.payload, kind: args.kind });
+  if (!next) return;
+  await enqueueJob(tx, {
+    tenantId: args.tenantId,
+    jobType: mailJobType[args.kind],
+    idempotencyKey: args.idempotencyKey,
+    payload: next,
+    availableAt:
+      args.kind === "reminder" && args.localDate
+        ? reminderAt(args.localDate, args.timezone || "Europe/Berlin", reminderSchedule(rule))
+        : undefined,
+  });
+}
+
 export async function enqueueConfirmationAndReminder(tx: Tx, input: DeliveryInput): Promise<void> {
   const base = await loadMailContext(tx, input);
   if (!base) return;
-  await enqueueJob(tx, {
-    tenantId: input.tenantId,
-    jobType: "reservation.confirmation",
-    idempotencyKey: `reservation.confirmation:${input.reservationId}:v${input.version}`,
-    payload: { ...base, kind: "confirmation" },
-  });
+  await ensureMailRules(tx, input.tenantId);
   const timezone = input.timezone || "Europe/Berlin";
   const localDate = input.localDate || base.localDate;
-  await enqueueJob(tx, {
+  await enqueueFromRule(tx, {
     tenantId: input.tenantId,
-    jobType: "reservation.reminder",
+    kind: "confirmation",
+    idempotencyKey: `reservation.confirmation:${input.reservationId}:v${input.version}`,
+    payload: base,
+  });
+  await enqueueFromRule(tx, {
+    tenantId: input.tenantId,
+    kind: "reminder",
     idempotencyKey: `reservation.reminder:${input.reservationId}:v${input.version}`,
-    payload: { ...base, kind: "reminder" },
-    availableAt: reminderAt(localDate, timezone),
+    payload: base,
+    localDate,
+    timezone,
   });
 }
 
@@ -128,22 +158,24 @@ export async function enqueueRejection(
   tx: Tx,
   input: { tenantId: string; requestId: string; payload: ReservationMailPayload },
 ): Promise<void> {
-  await enqueueJob(tx, {
+  await ensureMailRules(tx, input.tenantId);
+  await enqueueFromRule(tx, {
     tenantId: input.tenantId,
-    jobType: "website_request.rejection",
+    kind: "rejection",
     idempotencyKey: `website_request.rejection:${input.requestId}`,
-    payload: { ...input.payload, kind: "rejection" },
+    payload: input.payload,
   });
 }
 
 export async function enqueueCancellation(tx: Tx, input: DeliveryInput): Promise<void> {
   const base = await loadMailContext(tx, input);
   if (!base) return;
-  await enqueueJob(tx, {
+  await ensureMailRules(tx, input.tenantId);
+  await enqueueFromRule(tx, {
     tenantId: input.tenantId,
-    jobType: "reservation.cancellation",
+    kind: "cancellation",
     idempotencyKey: `reservation.cancellation:${input.reservationId}:v${input.version}:${Date.now()}`,
-    payload: { ...base, kind: "cancellation" },
+    payload: base,
   });
 }
 
@@ -161,14 +193,16 @@ export async function replaceReminder(tx: Tx, input: DeliveryInput): Promise<voi
   await invalidateQueuedReminders(tx, input.reservationId);
   const base = await loadMailContext(tx, input);
   if (!base) return;
+  await ensureMailRules(tx, input.tenantId);
   const timezone = input.timezone || "Europe/Berlin";
   const localDate = input.localDate || base.localDate;
-  await enqueueJob(tx, {
+  await enqueueFromRule(tx, {
     tenantId: input.tenantId,
-    jobType: "reservation.reminder",
+    kind: "reminder",
     idempotencyKey: `reservation.reminder:${input.reservationId}:v${input.version}`,
-    payload: { ...base, kind: "reminder" },
-    availableAt: reminderAt(localDate, timezone),
+    payload: base,
+    localDate,
+    timezone,
   });
 }
 
@@ -199,6 +233,8 @@ function parsePayload(raw: unknown): ReservationMailPayload {
     reservationId: value.reservationId || "",
     version: value.version ?? 1,
     reason: value.reason?.trim() || undefined,
+    templateSubject: value.templateSubject?.trim() || undefined,
+    templateText: value.templateText?.trim() || undefined,
   };
 }
 

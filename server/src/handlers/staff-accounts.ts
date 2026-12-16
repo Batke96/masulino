@@ -45,7 +45,7 @@ export async function handleCreateStaff(request: Request): Promise<Response> {
       email: created.email,
       roleKey: created.roleKey,
       roleLabel: roleLabel(created.roleKey),
-      password: parsed.data.password,
+      password: created.password,
     });
   } catch (error) {
     return errorResponse(error);

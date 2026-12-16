@@ -91,7 +91,7 @@
 }
 .personal-lead {
   margin: 0;
-  max-width: 720px;
+  max-width: calc(var(--space-1) * 180);
   font-size: var(--text-label);
 }
 .personal-head-row {
@@ -145,7 +145,7 @@
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  flex: 1 1 280px;
+  flex: 1 1 calc(var(--space-1) * 70);
   min-width: 0;
 }
 span.personal-issue-text {
@@ -208,8 +208,8 @@ span.personal-issue-text {
   gap: var(--space-1);
 }
 .personal-legend-swatch {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size);
+  height: var(--icon-size);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
 }
@@ -279,8 +279,9 @@ span.personal-issue-text {
     color var(--motion-duration-fast) var(--motion-easing-standard);
 }
 .personal-day {
+  container: personal-day / inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   align-content: start;
   column-gap: var(--space-2);
   row-gap: var(--space-2);
@@ -365,26 +366,38 @@ span.personal-issue-text {
   white-space: nowrap;
 }
 .personal-day-weather {
-  --personal-day-weather-size: var(--space-8);
+  container-type: inline-size;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: flex-end;
   align-self: start;
   justify-self: stretch;
   gap: var(--space-1);
   min-width: 0;
-  height: var(--personal-day-weather-size);
   color: var(--text-secondary);
 }
+/* Icon plus the widest reading, „−12°“, is about 3em plus the gap. Children query this row, so the pair shrinks instead of painting past the card. */
+.personal-day-weather > * {
+  --personal-day-weather-size: min(var(--space-8), calc((100cqi - var(--space-1)) / 3));
+}
 .personal-day-weather svg {
+  flex: none;
   width: var(--personal-day-weather-size);
   height: var(--personal-day-weather-size);
 }
 .personal-day-temp {
+  flex: none;
   font-size: var(--personal-day-weather-size);
   font-weight: var(--font-weight-heading);
   line-height: 1;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@container personal-day (max-width: 120px) {
+  .personal-day-weather {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
 }
 .personal-day-bookings {
   grid-column: 1 / -1;
@@ -691,7 +704,7 @@ span.personal-issue-text {
 }
 .personal-textarea {
   resize: vertical;
-  min-height: 88px;
+  min-height: calc(var(--space-1) * 22);
 }
 .personal-input-wrap {
   position: relative;
@@ -726,7 +739,7 @@ span.personal-issue-text {
   width: 100% !important;
 }
 .personal-toolbar-person [data-slot="glide-select"] {
-  min-width: 220px;
+  min-width: calc(var(--space-1) * 55);
 }
 .personal-icon-button[data-variant="icon"] {
   border-color: var(--border);
@@ -830,7 +843,7 @@ span.personal-issue-text {
   margin-bottom: 0;
 }
 .personal-dialog-wide {
-  max-width: 680px !important;
+  max-width: calc(var(--space-1) * 170) !important;
 }
 .personal-dialog-titlebar {
   display: flex;
@@ -879,7 +892,7 @@ span.personal-issue-text {
   flex-wrap: wrap;
 }
 .personal-proposal-list {
-  max-height: 288px;
+  max-height: calc(var(--space-1) * 72);
   overflow-y: auto;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-control);
@@ -915,7 +928,7 @@ span.personal-issue-text {
 /* Mitarbeiter */
 .personal-people {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-1) * 75), 1fr));
   gap: var(--space-4);
   align-items: start;
 }
@@ -1207,12 +1220,12 @@ span.personal-issue-text {
 .personal-punch-list li,
 .personal-correction-list li {
   display: grid;
-  grid-template-columns: 200px 128px minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--space-1) * 50) calc(var(--space-1) * 32) minmax(0, 1fr) auto;
   gap: var(--space-3) var(--space-4);
   align-items: center;
 }
 .personal-correction-list li {
-  grid-template-columns: 200px minmax(0, 1fr) 96px auto;
+  grid-template-columns: calc(var(--space-1) * 50) minmax(0, 1fr) calc(var(--space-1) * 24) auto;
 }
 .personal-punch-list,
 .personal-correction-list {
@@ -1294,7 +1307,7 @@ span.personal-issue-text {
 }
 .personal-toggle-list p {
   margin: 0;
-  max-width: 560px;
+  max-width: calc(var(--space-1) * 140);
   font-size: var(--text-label);
   color: var(--text-secondary);
 }
@@ -1408,14 +1421,14 @@ span.personal-issue-text {
   }
   .personal-day,
   .personal-weekday {
-    flex: 0 0 124px;
+    flex: 0 0 calc(var(--space-1) * 31);
     scroll-snap-align: start;
   }
   .personal-booking-rows {
     overflow-x: auto;
   }
   .personal-weekday {
-    flex-basis: 84px;
+    flex-basis: calc(var(--space-1) * 21);
   }
   .personal-weekday-time {
     white-space: nowrap;
@@ -1515,7 +1528,7 @@ span.personal-issue-text {
 }
 .personal-timeline-plot {
   position: relative;
-  height: calc(var(--timeline-steps) * 22px);
+  height: calc(var(--timeline-steps) * var(--timeline-step));
   overflow: hidden;
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
@@ -1625,16 +1638,16 @@ span.personal-issue-text {
   outline-offset: var(--focus-ring-offset);
 }
 .personal-timeline-stroke-line {
-  width: 2px;
+  width: var(--mark);
   flex: 1 1 auto;
-  min-height: 2px;
+  min-height: var(--mark);
   margin-top: -1px;
   background: currentColor;
   border-radius: 1px;
 }
 .personal-timeline-stroke[data-kind="booking"]:hover .personal-timeline-stroke-line,
 .personal-timeline-stroke[data-kind="booking"]:focus-visible .personal-timeline-stroke-line {
-  width: 3px;
+  width: var(--mark-strong);
 }
 .personal-timeline-stroke[data-kind="shift"]:hover,
 .personal-timeline-stroke[data-kind="shift"]:focus-visible {
@@ -1662,8 +1675,8 @@ span.personal-issue-text {
   background: var(--background);
 }
 .personal-timeline-swatch {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size);
+  height: var(--icon-size);
   border-radius: 50%;
   background: var(--timeline-role);
 }
@@ -1686,7 +1699,7 @@ span.personal-issue-text {
 @media (max-width: 767px) {
   .personal-week-block {
     --timeline-gutter: 2.75rem;
-    --week-column: 124px;
+    --week-column: calc(var(--space-1) * 31);
   }
   .personal-week-sheet {
     overflow-x: auto;

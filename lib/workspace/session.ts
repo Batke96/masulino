@@ -6,7 +6,7 @@ export type StaffSession =
   | {
       authenticated: true;
       source?: "session" | "dev";
-      access: "none" | "mfa_enroll";
+      access: "none" | "mfa_enroll" | "password_change";
       user: { name: string; email: string };
     }
   | {
@@ -42,6 +42,71 @@ export async function fetchStaffSession(): Promise<StaffSession> {
   } catch {
     return { authenticated: false };
   }
+}
+
+export async function changeOwnPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ ok: true } | { ok: false; details: string }> {
+  try {
+    const response = await fetch("/api/account/password", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const body = await readJson<{ details?: unknown }>(response);
+    if (!response.ok) {
+      return { ok: false, details: typeof body?.details === "string" ? body.details : "generic" };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, details: "offline" };
+  }
+}
+
+export async function requestPasswordReset(email: string): Promise<{ ok: true } | { ok: false }> {
+  try {
+    const response = await fetch("/api/account/password/forgot", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) return { ok: false };
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function completePasswordReset(
+  token: string,
+  password: string,
+): Promise<{ ok: true } | { ok: false; details: string }> {
+  try {
+    const response = await fetch("/api/account/password/reset", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ token, password }),
+    });
+    const body = await readJson<{ details?: unknown }>(response);
+    if (!response.ok) {
+      return { ok: false, details: typeof body?.details === "string" ? body.details : "generic" };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, details: "offline" };
+  }
+}
+
+export function passwordChangeMessage(details: string): string {
+  if (details === "password_rejected") return "Das bisherige Passwort stimmt nicht.";
+  if (details === "password_length") return "Das neue Passwort braucht mindestens 12 Zeichen.";
+  if (details === "reset_invalid") return "Der Link ist ungültig oder abgelaufen.";
+  if (details === "offline") return "Der Anmeldedienst ist nicht erreichbar.";
+  return "Das hat nicht geklappt. Bitte erneut versuchen.";
 }
 
 export async function signInStaff(

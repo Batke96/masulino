@@ -1,14 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { AppError } from "@masulino/contracts";
-import { createStaffAccount, listAccountDirectory, removeStaffAccount, type ActorContext } from "@masulino/core";
+import {
+  createStaffAccount,
+  issuePasswordReset,
+  listAccountDirectory,
+  removeStaffAccount,
+  resetStaffPassword,
+  type ActorContext,
+} from "@masulino/core";
 import { closePools, getPool, rows, withTenant } from "@masulino/database";
 import { getAuth } from "./src/auth";
+import { handleApiRequest } from "./src/api-entry";
+import { handleForgotPassword } from "./src/handlers/passwords";
 import { staffCredentials } from "./src/staff-credentials";
 import { admin, lockFixture, reset, seed, unlockFixture, type Fixture } from "./test/fixture";
-
-const password = "Empfang-Pass-91";
 
 type Actors = {
   fixture: Fixture;
@@ -148,7 +154,7 @@ describe.sequential("staff account create and remove", () => {
     await expect(
       createStaffAccount(
         itActor,
-        { name: "Inhaber Versuch", email: `owner-${randomUUID()}@example.test`, roleKey: "tenant_owner", locationId: null, password },
+        { name: "Inhaber Versuch", email: `owner-${randomUUID()}@example.test`, roleKey: "tenant_owner", locationId: null },
         randomUUID(),
         staffCredentials,
       ),
@@ -161,7 +167,6 @@ describe.sequential("staff account create and remove", () => {
           email: `it-ort-${randomUUID()}@example.test`,
           roleKey: "it",
           locationId: fixture.locationA,
-          password,
         },
         randomUUID(),
         staffCredentials,
@@ -170,7 +175,7 @@ describe.sequential("staff account create and remove", () => {
     await expect(
       createStaffAccount(
         itActor,
-        { name: "Ohne Standort", email: `ohne-${randomUUID()}@example.test`, roleKey: "employee", locationId: null, password },
+        { name: "Ohne Standort", email: `ohne-${randomUUID()}@example.test`, roleKey: "employee", locationId: null },
         randomUUID(),
         staffCredentials,
       ),
@@ -181,31 +186,34 @@ describe.sequential("staff account create and remove", () => {
         {
           name: "Leitung",
           email: `leitung-${randomUUID()}@example.test`,
-          roleKey: "employee",
-          locationId: fixture.locationA,
-          password,
+          roleKey: "it",
+          locationId: null,
         },
         randomUUID(),
         staffCredentials,
       ),
     ).rejects.toMatchObject({ code: "forbidden" });
-    await expect(
-      createStaffAccount(
-        itActor,
-        { name: "Kurz", email: `kurz-${randomUUID()}@example.test`, roleKey: "employee", locationId: fixture.locationA, password: "short-pass" },
-        randomUUID(),
-        staffCredentials,
-      ),
-    ).rejects.toBeInstanceOf(AppError);
-
     const before = await counts(fixture.tenantA);
     const created = await createStaffAccount(
       itActor,
-      { name: "Nora Mitarbeiter", email, roleKey: "employee", locationId: fixture.locationA, password },
+      { name: "Nora Mitarbeiter", email, roleKey: "employee", locationId: fixture.locationA },
       randomUUID(),
       staffCredentials,
     );
     expect(created.email).toBe(email);
+    expect(created.password.length).toBeGreaterThanOrEqual(16);
+    const flagged = await withTenant(fixture.tenantA, async (tx) =>
+      rows<{ password_must_change: boolean }>(
+        tx,
+        sql`
+          select p.password_must_change
+          from principals p
+          join memberships m on m.principal_id = p.id
+          where m.id = ${created.membershipId}
+        `,
+      ),
+    );
+    expect(flagged[0]?.password_must_change).toBe(true);
 
     const { getAppDb } = await import("@masulino/database");
     const hidden = await getAppDb().transaction(async (tx) => rows<{ id: string }>(tx, sql`select id from memberships`));
@@ -232,9 +240,9 @@ describe.sequential("staff account create and remove", () => {
     stored.release();
     const hash = account.rows[0]?.password ?? "";
     expect(hash).not.toBe("");
-    expect(hash).not.toContain(password);
+    expect(hash).not.toContain(created.password);
     const context = await getAuth().$context;
-    expect(await context.password.verify({ hash, password })).toBe(true);
+    expect(await context.password.verify({ hash, password: created.password })).toBe(true);
 
     const audit = await withTenant(fixture.tenantA, async (tx) =>
       rows<{ action: string; changes: string }>(
@@ -245,10 +253,10 @@ describe.sequential("staff account create and remove", () => {
     expect(audit.some((row) => row.action === "core.users.create")).toBe(true);
     const createRow = audit.find((row) => row.action === "core.users.create");
     expect(createRow?.changes).toContain("[redacted]");
-    expect(createRow?.changes).not.toContain(password);
+    expect(createRow?.changes).not.toContain(created.password);
     expect(createRow?.changes).not.toContain(email);
 
-    const signedIn = await signIn(email, password);
+    const signedIn = await signIn(email, created.password);
     await signedIn.text();
     expect(signedIn.status).toBe(200);
 
@@ -260,7 +268,7 @@ describe.sequential("staff account create and remove", () => {
     expect(directory.people.find((item) => item.roleKey === "tenant_owner")?.removable).toBe(false);
 
     await removeStaffAccount(itActor, created.membershipId, randomUUID(), staffCredentials);
-    const afterSignIn = await signIn(email, password);
+    const afterSignIn = await signIn(email, created.password);
     await afterSignIn.text();
     expect(afterSignIn.ok).toBe(false);
 
@@ -303,7 +311,7 @@ describe.sequential("staff account create and remove", () => {
     await expect(
       createStaffAccount(
         ownerActor,
-        { name: "Ira mit Standort", email: `ort-${randomUUID()}@example.test`, roleKey: "it", locationId: "00000000-0000-4000-8000-000000000099", password },
+        { name: "Ira mit Standort", email: `ort-${randomUUID()}@example.test`, roleKey: "it", locationId: "00000000-0000-4000-8000-000000000099" },
         randomUUID(),
         staffCredentials,
       ),
@@ -311,7 +319,7 @@ describe.sequential("staff account create and remove", () => {
     await expect(
       createStaffAccount(
         adminActor,
-        { name: "Verwaltung IT", email: `admin-it-${randomUUID()}@example.test`, roleKey: "it", locationId: null, password },
+        { name: "Verwaltung IT", email: `admin-it-${randomUUID()}@example.test`, roleKey: "it", locationId: null },
         randomUUID(),
         staffCredentials,
       ),
@@ -319,7 +327,7 @@ describe.sequential("staff account create and remove", () => {
 
     const created = await createStaffAccount(
       ownerActor,
-      { name: "Ira IT", email, roleKey: "it", locationId: null, password },
+      { name: "Ira IT", email, roleKey: "it", locationId: null },
       randomUUID(),
       staffCredentials,
     );
@@ -329,13 +337,13 @@ describe.sequential("staff account create and remove", () => {
     expect(person?.removable).toBe(true);
     expect(person?.locationId).toBeNull();
 
-    const signedIn = await signIn(email, password);
+    const signedIn = await signIn(email, created.password);
     const body = (await signedIn.json()) as { twoFactorRedirect?: boolean; user?: unknown };
     expect(signedIn.status).toBe(200);
     expect(body.twoFactorRedirect === true || Boolean(body.user)).toBe(true);
 
     await removeStaffAccount(ownerActor, created.membershipId, randomUUID(), staffCredentials);
-    const afterSignIn = await signIn(email, password);
+    const afterSignIn = await signIn(email, created.password);
     await afterSignIn.text();
     expect(afterSignIn.ok).toBe(false);
     const gone = await listAccountDirectory(ownerActor);
@@ -354,5 +362,146 @@ describe.sequential("staff account create and remove", () => {
       rows<{ status: string }>(tx, sql`select status from memberships where id = ${ownerMembershipId}`),
     );
     expect(still[0]?.status).toBe("active");
+  });
+
+  it("lets a location lead manage only Leiter and Mitarbeiter at that site", async () => {
+    const { fixture, adminActor, ownerMembershipId } = await directoryFixture();
+    const email = `mia-${randomUUID()}@example.test`;
+    const created = await createStaffAccount(
+      adminActor,
+      { name: "Mia Mitarbeiter", email, roleKey: "employee", locationId: fixture.locationA },
+      randomUUID(),
+      staffCredentials,
+    );
+    const directory = await listAccountDirectory(adminActor);
+    expect(directory.people.some((person) => person.email === email)).toBe(true);
+    expect(directory.people.some((person) => person.roleKey === "tenant_owner" || person.roleKey === "it")).toBe(false);
+    expect(directory.roles.map((role) => role.roleKey)).toEqual(["lead", "employee"]);
+    expect(directory.locations.map((location) => location.id)).toEqual([fixture.locationA]);
+    await expect(
+      createStaffAccount(
+        adminActor,
+        { name: "Fremd", email: `fremd-${randomUUID()}@example.test`, roleKey: "employee", locationId: randomUUID() },
+        randomUUID(),
+        staffCredentials,
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      resetStaffPassword(adminActor, ownerMembershipId, randomUUID(), staffCredentials),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    const reset = await resetStaffPassword(adminActor, created.membershipId, randomUUID(), staffCredentials);
+    expect(reset.password).not.toBe(created.password);
+    expect(reset.password.length).toBeGreaterThanOrEqual(16);
+    const oldSignIn = await signIn(email, created.password);
+    await oldSignIn.text();
+    expect(oldSignIn.ok).toBe(false);
+    const nextSignIn = await signIn(email, reset.password);
+    await nextSignIn.text();
+    expect(nextSignIn.status).toBe(200);
+    const flagged = await withTenant(fixture.tenantA, async (tx) =>
+      rows<{ password_must_change: boolean }>(
+        tx,
+        sql`select password_must_change from principals where id = ${created.principalId}`,
+      ),
+    );
+    expect(flagged[0]?.password_must_change).toBe(true);
+  });
+
+  it("keeps the workplace closed until the temporary password is replaced", async () => {
+    const { fixture, itActor } = await directoryFixture();
+    const email = `wechsel-${randomUUID()}@example.test`;
+    const created = await createStaffAccount(
+      itActor,
+      { name: "Wera Wechsel", email, roleKey: "employee", locationId: fixture.locationA },
+      randomUUID(),
+      staffCredentials,
+    );
+    const signedIn = await signIn(email, created.password);
+    const cookie = signedIn.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+    expect(cookie).not.toBe("");
+    const session = await handleApiRequest(
+      new Request("http://localhost:5173/api/session", { headers: { cookie, accept: "application/json" } }),
+    );
+    expect(await session.json()).toMatchObject({ access: "password_change" });
+    const blocked = await handleApiRequest(
+      new Request("http://localhost:5173/api/workspace", { headers: { cookie, accept: "application/json" } }),
+    );
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toMatchObject({ details: "password_change_required" });
+    const changed = await handleApiRequest(
+      new Request("http://localhost:5173/api/account/password", {
+        method: "POST",
+        headers: { cookie, accept: "application/json", "content-type": "application/json", origin: "http://localhost:5173" },
+        body: JSON.stringify({ currentPassword: created.password, newPassword: "Neues-Passwort-91" }),
+      }),
+    );
+    expect(changed.status).toBe(200);
+    const opened = await handleApiRequest(
+      new Request("http://localhost:5173/api/session", { headers: { cookie, accept: "application/json" } }),
+    );
+    expect(await opened.json()).toMatchObject({ access: "active" });
+    const subject = await withTenant(fixture.tenantA, async (tx) =>
+      rows<{ subject: string }>(
+        tx,
+        sql`select subject from principals where id = ${created.principalId}`,
+      ),
+    );
+    const token = await issuePasswordReset({
+      principalId: created.principalId,
+      subject: subject[0]?.subject ?? "",
+    });
+    expect(token).toBeTruthy();
+    const reset = await handleApiRequest(
+      new Request("http://localhost:5173/api/account/password/reset", {
+        method: "POST",
+        headers: { accept: "application/json", "content-type": "application/json", origin: "http://localhost:5173" },
+        body: JSON.stringify({ token, password: "Link-Passwort-91" }),
+      }),
+    );
+    expect(reset.status).toBe(200);
+    const withLink = await signIn(email, "Link-Passwort-91");
+    await withLink.text();
+    expect(withLink.status).toBe(200);
+  });
+
+  it("answers a forgotten password the same way for every address", async () => {
+    const { fixture, itActor } = await directoryFixture();
+    const email = `vergessen-${randomUUID()}@example.test`;
+    await createStaffAccount(
+      itActor,
+      { name: "Vera Vergessen", email, roleKey: "employee", locationId: fixture.locationA },
+      randomUUID(),
+      staffCredentials,
+    );
+    const sent: string[] = [];
+    const known = await handleForgotPassword(
+      new Request("http://localhost:5173/api/account/password/forgot", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:5173" },
+        body: JSON.stringify({ email }),
+      }),
+      async (_email, token) => {
+        sent.push(token);
+      },
+    );
+    const unknown = await handleForgotPassword(
+      new Request("http://localhost:5173/api/account/password/forgot", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:5173" },
+        body: JSON.stringify({ email: "fehlt@example.test" }),
+      }),
+      async () => {
+        sent.push("unexpected");
+      },
+    );
+    const knownBody = await known.json();
+    const unknownBody = await unknown.json();
+    expect(knownBody).toEqual(unknownBody);
+    expect(knownBody).toEqual({
+      ok: true,
+      message: "Wenn ein Konto mit dieser Adresse besteht, geht ein Link hinaus. Er gilt 30 Minuten.",
+    });
+    expect(JSON.stringify(knownBody)).not.toContain("passwort=");
+    expect(sent.some((token) => token === "unexpected")).toBe(false);
   });
 });

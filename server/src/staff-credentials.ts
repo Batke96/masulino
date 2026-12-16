@@ -1,6 +1,16 @@
 import { AppError } from "@masulino/contracts";
 import type { StaffCredentialPort } from "@masulino/core";
+import { getAuthDb } from "@masulino/database";
+import { sql } from "drizzle-orm";
 import { getAuth } from "./auth";
+
+function authRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result && typeof result === "object" && "rows" in result) {
+    return (result as { rows: T[] }).rows;
+  }
+  return [];
+}
 
 export const staffCredentials: StaffCredentialPort = {
   async provision(input) {
@@ -44,5 +54,38 @@ export const staffCredentials: StaffCredentialPort = {
     const existing = await context.internalAdapter.findUserById(subject);
     if (!existing) return;
     await context.internalAdapter.deleteUser(subject);
+  },
+
+  async verifyPassword(subject, password) {
+    const result = await getAuthDb().execute(sql`
+      select password from identity.account
+      where user_id = ${subject} and provider_id = 'credential'
+      limit 1
+    `);
+    const hash = authRows<{ password: string | null }>(result)[0]?.password;
+    if (!hash) return false;
+    const context = await getAuth().$context;
+    return context.password.verify({ hash, password });
+  },
+
+  async replacePassword(subject, password) {
+    const context = await getAuth().$context;
+    const hash = await context.password.hash(password);
+    await getAuthDb().execute(sql`
+      update identity.account
+      set password = ${hash}, updated_at = now()
+      where user_id = ${subject} and provider_id = 'credential'
+    `);
+  },
+
+  async revokeSessions(subject, keepToken) {
+    if (keepToken) {
+      await getAuthDb().execute(sql`
+        delete from identity.session
+        where user_id = ${subject} and token <> ${keepToken}
+      `);
+      return;
+    }
+    await getAuthDb().execute(sql`delete from identity.session where user_id = ${subject}`);
   },
 };

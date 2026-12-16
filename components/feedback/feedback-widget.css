@@ -15,8 +15,8 @@
 }
 
 .feedback-panel {
-  width: min(360px, 100%);
-  max-height: min(480px, calc(100dvh - 96px));
+  width: min(calc(var(--space-1) * 90), 100%);
+  max-height: min(calc(var(--space-1) * 120), calc(100dvh - calc(var(--space-1) * 24)));
   overflow: auto;
   display: grid;
   gap: var(--space-3);
@@ -63,7 +63,7 @@
 
 .feedback-field textarea {
   width: 100%;
-  min-height: 120px;
+  min-height: calc(var(--space-1) * 30);
   resize: vertical;
   border: var(--border-width) solid var(--input);
   border-radius: var(--radius-control);

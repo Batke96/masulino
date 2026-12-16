@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm";
 import {
   authorize,
   canAssignRole,
+  canRemoveGrants,
   canonicalRoleKey,
   grantsFromStored,
   redactChanges,
@@ -459,7 +460,6 @@ async function setMembershipStatus(input: {
   status: "active" | "suspended";
   correlationId: string;
 }): Promise<void> {
-  requirePermission(input.actor, "core.users.invite");
   await withTenant(input.actor.tenantId, async (tx) => {
     const target = await rows<{ id: string; status: string }>(
       tx,
@@ -467,6 +467,13 @@ async function setMembershipStatus(input: {
     );
     const membership = target[0];
     if (!membership) throw new AppError("not_found", "membership");
+    const grantRows = await rows<{ role_key: string; location_id: string | null }>(
+      tx,
+      sql`select role_key, location_id from grants where membership_id = ${membership.id}`,
+    );
+    if (!canRemoveGrants(input.actor, grantsFromStored(grantRows))) {
+      throw new AppError("forbidden", "grant_outside_authority");
+    }
     if (membership.status === input.status) return;
     if (membership.status === "revoked" || (input.status === "active" && membership.status !== "suspended")) {
       throw new AppError("validation", "membership_status");

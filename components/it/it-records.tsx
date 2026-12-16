@@ -105,11 +105,9 @@ const closureColumns: DataColumn<ItClosure>[] = [
 
 export function ItRecordsView({
   locationId,
-  locations,
   onLocationChange,
 }: {
   locationId: string;
-  locations: Array<{ id: string; name: string }>;
   onLocationChange: (locationId: string) => void;
 }) {
   const [records, setRecords] = useState<ItRecords | null>(null);
@@ -497,18 +495,6 @@ export function ItRecordsView({
 
   return (
     <div className="it-records">
-      <div className="it-records-scope">
-        <GlideSelect
-          options={locations.map((location) => ({ value: location.id, label: location.name }))}
-          value={locationId}
-          onChange={onLocationChange}
-          showTags={false}
-          variant="button"
-          size="md"
-          ariaLabel="Standort"
-        />
-        <p className="work-block-note">Fester Katalog. Audit, Einwilligungen, Zeitbuchungen, Club-Punkte, Zahlungsdaten und Zugangsgeheimnisse werden hier nicht geändert. Es gibt kein Löschen beliebiger Zeilen.</p>
-      </div>
       {failed ? (
         <div className="empty-state"><h3>Die Stammdaten sind nicht erreichbar.</h3></div>
       ) : null}

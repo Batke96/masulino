@@ -114,10 +114,15 @@ const bookingDesk = {
   "reservations.booking.cancel": "location",
 } satisfies Record<Action, PermissionScope>;
 
+const locationLead = {
+  ...bookingDesk,
+  "core.users.invite": "location",
+} satisfies Record<Action, PermissionScope>;
+
 export const permissionMatrix: Matrix = {
   tenant_owner: fullAccess,
   it: fullAccess,
-  lead: bookingDesk,
+  lead: locationLead,
   employee: bookingDesk,
 };
 
@@ -159,23 +164,30 @@ function resolvedGrant(grant: Grant): Grant | null {
 export const grantableRoles: Record<RoleKey, readonly RoleKey[]> = {
   tenant_owner: ["tenant_owner", "it", "lead", "employee"],
   it: ["it", "lead", "employee"],
-  lead: [],
+  lead: ["lead", "employee"],
   employee: [],
 };
 
+export function holdsInvite(actor: AuthzInput): boolean {
+  return actor.grants.some(
+    (grant) => authorize({ ...actor, locationId: grant.locationId }, "core.users.invite").allow,
+  );
+}
+
 export function rolesActorMayGrant(actor: AuthzInput): RoleKey[] {
-  if (!authorize(actor, "core.users.invite").allow) return [];
+  if (!holdsInvite(actor)) return [];
   const allowed = new Set<RoleKey>();
   for (const grant of actor.grants) {
     const role = canonicalRoleKey(grant.roleKey);
     if (!role) continue;
+    if (!authorize({ ...actor, locationId: grant.locationId }, "core.users.invite").allow) continue;
     for (const next of grantableRoles[role]) allowed.add(next);
   }
   return staffRoleOrder.filter((role) => allowed.has(role));
 }
 
 export function canRemoveGrants(actor: AuthzInput, grants: readonly Grant[]): boolean {
-  if (!authorize(actor, "core.users.invite").allow) return false;
+  if (!holdsInvite(actor)) return false;
   if (grants.length === 0) return true;
   return grants.every((grant) => canAssignRole(actor, grant.roleKey, grant.locationId));
 }
@@ -258,7 +270,7 @@ export function canAssignRole(
   targetRole: RoleKey,
   targetLocationId: string | null,
 ): boolean {
-  const invite = authorize(actor, "core.users.invite");
+  const invite = authorize({ ...actor, locationId: targetLocationId }, "core.users.invite");
   if (!invite.allow) return false;
   const resolved = actor.grants.flatMap((grant) => {
     const next = resolvedGrant(grant);
@@ -279,12 +291,17 @@ export function canAssignRole(
 
 const tenantWideAssignable = new Set<RoleKey>(["tenant_owner", "it"]);
 
-/** Roles this actor may pass to inviteStaff. Location roles use a sample location because a tenant-wide grant covers every site. */
+/** Roles this actor may pass to inviteStaff. A location lead is checked at their own sites. */
 export function rolesActorMayAssign(actor: AuthzInput): RoleKey[] {
   const sampleLocation = "00000000-0000-4000-8000-000000000001";
-  return roleKeys.filter((role) =>
-    canAssignRole(actor, role, tenantWideAssignable.has(role) ? null : sampleLocation),
-  );
+  const locations = actor.grants
+    .map((grant) => grant.locationId)
+    .filter((id): id is string => Boolean(id));
+  return roleKeys.filter((role) => {
+    if (tenantWideAssignable.has(role)) return canAssignRole(actor, role, null);
+    const samples = locations.length > 0 ? locations : [sampleLocation];
+    return samples.some((locationId) => canAssignRole(actor, role, locationId));
+  });
 }
 
 const sensitiveKey = /email|phone|password|token|secret|cookie|authorization|notes/i;

@@ -3,7 +3,7 @@
 .nav-item.nav-entry {
   align-items: center;
   height: auto;
-  min-height: 52px;
+  min-height: calc(var(--space-1) * 13);
   gap: var(--space-3);
 }
 

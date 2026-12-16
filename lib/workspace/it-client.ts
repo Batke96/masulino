@@ -1,3 +1,5 @@
+import type { MailRule, MailRuleUpdate } from "@masulino/contracts";
+
 export type ItMember = {
   id: string;
   displayName: string;
@@ -128,6 +130,10 @@ function post<T>(path: string, body: unknown) {
   return request<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
+function put<T>(path: string, body: unknown) {
+  return request<T>(path, { method: "PUT", body: JSON.stringify(body) });
+}
+
 export function fetchItDirectory() {
   return request<ItDirectory>("/api/it/directory");
 }
@@ -196,6 +202,14 @@ export function addItClosure(body: { locationId: string; startsOn: string; endsO
 
 export function saveItVenue(body: { locationId: string; publicSlug: string }) {
   return post<{ ok: true }>("/api/it/venue", body);
+}
+
+export function fetchItMails() {
+  return request<{ rules: MailRule[] }>("/api/it/mails");
+}
+
+export function saveItMail(body: MailRuleUpdate) {
+  return put<{ rule: MailRule }>("/api/it/mails", body);
 }
 
 export function saveReservationContact(body: {

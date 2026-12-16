@@ -33,7 +33,7 @@ Set these on the API, not in the browser bundle:
 - `CRON_SECRET`
 - `MASULINO_SITE_KEY` (website server only; at least 16 characters. Public intake and opening-hours routes send it as `Authorization: Bearer`. Without it those routes answer `503 unavailable`. The contract is in `docs/website-api.md`.)
 - `MASULINO_PUBLIC_VENUE_SLUG` (optional published venue slug for older public helpers; intake uses the single active location)
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (and optional `SMTP_FROM_NAME`, `SMTP_SECURE=1` for port 465). Used by the outbox cron to send booking confirmation mail.)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (and optional `SMTP_FROM_NAME`, `SMTP_SECURE=1` for port 465). Used by the outbox to send booking mail. For info@masulino.de the host is `smtp.ionos.de`, port `465`, `SMTP_SECURE=1`. The password stays in this environment, not in Neon. Apply `0018_mail_rules.sql` so edited templates are stored.)
 - `GITHUB_FEEDBACK_TOKEN` (a GitHub token with Issues: Read and write on this repository. Senden creates the issue on the server and does not open GitHub. `GH_TOKEN` or `GITHUB_TOKEN` is used when this one is unset. With no token the request is refused. Vercel only applies a new value on the next Production deploy.)
 - `GITHUB_FEEDBACK_REPO` (optional `owner/name`. Defaults to `Batke96/masulino`.)
 - `NODE_ENV=production`
@@ -114,4 +114,4 @@ Apply migration `0014_website_public_intake.sql` with the direct Neon URL before
 
 ## What this hosting still is not
 
-The shell is still the Vinext prototype. Domain packages stay the source of the business rules. Mail, SMS, cards, Ready2Order, and weather stay off. The older English birthday paths `/api/public/birthdays` are not mounted. The build machine region in the Vercel log is separate from the function region: `fra1` is where the function runs, not necessarily where the build logs say the compiler ran.
+The shell is still the Vinext prototype. Domain packages stay the source of the business rules. Booking mail sends when `SMTP_*` is set. SMS, cards, Ready2Order, and weather stay off. The older English birthday paths `/api/public/birthdays` are not mounted. The build machine region in the Vercel log is separate from the function region: `fra1` is where the function runs, not necessarily where the build logs say the compiler ran.

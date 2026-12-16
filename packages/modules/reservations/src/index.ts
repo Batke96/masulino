@@ -40,6 +40,8 @@ export {
   listDeliveries,
   retryDelivery,
 } from "./delivery";
+export { listMailRules, saveMailRule } from "./mail-rules";
+export { readSmtpConfig, sendSmtpMail } from "./smtp";
 export type { DeliveryRow, ReservationMailPayload } from "./delivery";
 export { generatePreparationSheet, readPreparationSheet } from "./print";
 export type { PreparationSheet, PrintLine } from "./print";

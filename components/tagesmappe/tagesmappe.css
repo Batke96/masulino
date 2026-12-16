@@ -2,9 +2,9 @@
   display: flex !important;
   flex-direction: column;
   gap: 0 !important;
-  width: min(800px, calc(100vw - 32px)) !important;
+  width: min(calc(var(--space-1) * 200), calc(100vw - var(--space-8))) !important;
   max-width: none !important;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - var(--space-8));
   overflow: hidden;
   padding: 0 !important;
   border-radius: var(--radius-surface);

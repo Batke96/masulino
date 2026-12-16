@@ -3,20 +3,33 @@
   gap: var(--space-6);
 }
 
-.mail-bookings .work-block-split {
+.mail-columns {
+  display: grid;
   align-items: start;
+  gap: var(--space-4);
+}
+
+.mail-column {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mail-column-title {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-heading);
+  line-height: var(--leading-heading);
 }
 
 .mail-list {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.mail-list li + li {
-  border-top: 1px solid var(--border);
 }
 
 .mail-list button {
@@ -28,14 +41,23 @@
   margin: 0;
   padding: var(--space-3) var(--space-2);
   border: 0;
-  border-radius: 12px;
-  background: transparent;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--ink) 8%, var(--background));
   color: inherit;
   text-align: left;
 }
 
+.mail-list button:hover {
+  background: color-mix(in srgb, var(--ink) 14%, var(--background));
+}
+
 .mail-list button[aria-selected="true"] {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: var(--ink);
+  color: var(--primary-foreground);
+}
+
+.mail-list button[aria-selected="true"]:hover {
+  background: var(--ink-hover);
 }
 
 .mail-list button span {
@@ -44,19 +66,39 @@
   line-height: 1.4;
 }
 
-.mail-editor {
+.mail-list button[aria-selected="true"] span {
+  color: color-mix(in srgb, var(--primary-foreground) 72%, transparent);
+}
+
+.mail-enabled {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mail-editor,
+.mail-source {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
+}
+
+.mail-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
 }
 
 .mail-preview {
   display: grid;
-  gap: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--ink) 6%, var(--background));
 }
 
 .mail-template-subject {
@@ -68,12 +110,7 @@
 }
 
 @media (min-width: 1100px) {
-  .mail-bookings .work-block-split {
-    grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
-  }
-
-  .mail-editor {
-    padding-top: 0;
-    border-top: 0;
+  .mail-columns {
+    grid-template-columns: minmax(calc(var(--space-1) * 48), 0.85fr) minmax(0, 1.15fr) minmax(0, 1fr);
   }
 }

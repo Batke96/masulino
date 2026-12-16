@@ -3,14 +3,14 @@
   --jr-active: #f5f5f5;
   --jr-text: #f5f5f5;
   --jr-active-text: #18181b;
-  --jr-gap: 8px;
-  --jr-radius: 18px;
-  --jr-h: 36px;
-  --jr-font: 13px;
-  --jr-px: 16px;
-  --jr-pad-x: 3px;
-  --jr-pad-y: 3px;
-  --jr-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --jr-gap: var(--space-2);
+  --jr-radius: var(--radius-surface);
+  --jr-h: var(--space-9);
+  --jr-font: var(--text-label);
+  --jr-px: var(--space-4);
+  --jr-pad-x: var(--space-1);
+  --jr-pad-y: var(--space-1);
+  --jr-ease-out: var(--motion-easing-standard);
 
   display: inline-flex;
   align-items: center;
@@ -70,9 +70,9 @@
   line-height: 1;
   white-space: nowrap;
   transition:
-    transform 160ms var(--jr-ease-out),
-    background-color 200ms ease,
-    color 200ms ease;
+    transform var(--motion-duration-fast) var(--jr-ease-out),
+    background-color var(--motion-duration-standard) var(--motion-easing-standard),
+    color var(--motion-duration-standard) var(--motion-easing-standard);
 }
 
 .jelly-radio__skin::before {
@@ -82,7 +82,7 @@
   background: var(--jr-text);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease;
+  transition: opacity var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {

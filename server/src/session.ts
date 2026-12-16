@@ -4,6 +4,7 @@ import {
   listMemberships,
   loadActor,
   mfaSatisfiedForSession,
+  readPasswordMustChange,
   staffRoleOrder,
   type ActorContext,
 } from "@masulino/core";
@@ -182,6 +183,13 @@ export async function handleStaffSession(request: Request): Promise<Response> {
   const actor = await loadRequestActor(staff, membership.tenant_id);
   if (!actor || actor.membershipStatus !== "active") {
     return json({ authenticated: true, access: "none" }, 403);
+  }
+  if (await readPasswordMustChange(staff.principalId, staff.user.id)) {
+    return json({
+      authenticated: true,
+      access: "password_change",
+      user: { name: staff.user.name, email: staff.user.email },
+    });
   }
   if (requireMfa() && holdsPrivilegedGrant(actor.grants) && !actor.mfaSatisfied) {
     return json({

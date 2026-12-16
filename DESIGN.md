@@ -205,6 +205,8 @@ Die Auslastungssteuerung bleibt ab 768px als direkt sichtbare Tabs auf einer Zei
 
 **The Token Step Rule.** Responsive Layouts dürfen nur auf vorhandene Abstands-, Radius- und Typerollen wechseln.
 
+Layout-Rollen stehen unter der Skala und sind keine neuen Abstandsstufen. `--topbar-height` (84px) und `--topbar-height-phone` (64px) sind die obere Leiste. `--col-aside` (296px), `--col-aside-wide` (328px), `--col-aside-desk` (272px) und `--col-aside-tablet` (256px) sind dieselbe Übersichtskolonne. `--search-min` (232px) und `--search-min-tablet` (208px) sind die Suche in der Leiste, `--search-open` (220px) die geöffnete Listensuche. `--split-aside` (220px) ist die schmale Spalte eines geteilten Fensters. `--sidebar-panel` (440px) und `--sidebar-icon` (72px) sind die Seitenleiste. `--timeline-step` (22px) ist eine Stunde im Dienstplan. `--icon-size` (14px) ist die kleine Iconfläche. Striche von 2px und 3px sind `--mark` und `--mark-strong`.
+
 ## Elevation & Depth
 
 Masulino ist flach im Ruhezustand. Primäre Arbeitsflächen tragen eine 1px-Grenze und keinen Schatten; Tiefe erscheint nur dort, wo die Interaktion oder Schichtung sie verlangt.

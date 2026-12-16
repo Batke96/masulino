@@ -45,9 +45,26 @@ export function minutesOfDay(dt: DateTime): number {
   return dt.hour * 60 + dt.minute;
 }
 
-export function reminderAt(localDate: string, timezone: string): Date {
+export function reminderAt(
+  localDate: string,
+  timezone: string,
+  schedule?: { daysBefore?: number; minuteOfDay?: number },
+): Date {
+  const daysBefore = schedule?.daysBefore ?? 1;
+  const minuteOfDay = schedule?.minuteOfDay ?? 9 * 60;
+  if (!Number.isInteger(daysBefore) || daysBefore < 0 || daysBefore > 14) {
+    throw new AppError("validation", "reminder_time");
+  }
+  if (!Number.isInteger(minuteOfDay) || minuteOfDay < 0 || minuteOfDay > 1439) {
+    throw new AppError("validation", "reminder_time");
+  }
   const party = DateTime.fromISO(localDate, { zone: timezone }).startOf("day");
-  const reminder = party.minus({ days: 1 }).set({ hour: 9, minute: 0, second: 0, millisecond: 0 });
+  const reminder = party.minus({ days: daysBefore }).set({
+    hour: Math.floor(minuteOfDay / 60),
+    minute: minuteOfDay % 60,
+    second: 0,
+    millisecond: 0,
+  });
   if (!party.isValid || !reminder.isValid) {
     throw new AppError("validation", "reminder_time");
   }

@@ -6,10 +6,20 @@ import { handleStaffSession } from "./session";
 import { json } from "./errors";
 import { handleCreateStaff, handleListStaff, handleRemoveStaff } from "./handlers/staff-accounts";
 import {
+  blockUntilPasswordChange,
+  handleChangePassword,
+  handleForgotPassword,
+  handleResetPassword,
+  handleResetStaffPassword,
+} from "./handlers/passwords";
+import { openDuringPasswordChange } from "./password-gate";
+import {
   handleInviteStaff,
   handleItClosure,
   handleItCombination,
   handleItDirectory,
+  handleItMailSave,
+  handleItMails,
   handleItPackage,
   handleItRecords,
   handleItReport,
@@ -56,6 +66,11 @@ export async function route(request: Request): Promise<Response> {
     return getAuth().handler(request);
   }
 
+  if (!openDuringPasswordChange(pathname)) {
+    const blocked = await blockUntilPasswordChange(request);
+    if (blocked) return blocked;
+  }
+
   if (pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, service: "masulino-api" });
   }
@@ -83,6 +98,22 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/staff/users/remove" && request.method === "POST") {
     return handleRemoveStaff(request);
+  }
+
+  if (pathname === "/api/staff/users/reset" && request.method === "POST") {
+    return handleResetStaffPassword(request);
+  }
+
+  if (pathname === "/api/account/password" && request.method === "POST") {
+    return handleChangePassword(request);
+  }
+
+  if (pathname === "/api/account/password/forgot" && request.method === "POST") {
+    return handleForgotPassword(request);
+  }
+
+  if (pathname === "/api/account/password/reset" && request.method === "POST") {
+    return handleResetPassword(request);
   }
 
   if (pathname === "/api/workspace" && request.method === "GET") {
@@ -220,6 +251,14 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/it/venue" && request.method === "POST") {
     return handleItVenue(request);
+  }
+
+  if (pathname === "/api/it/mails" && request.method === "GET") {
+    return handleItMails(request);
+  }
+
+  if (pathname === "/api/it/mails" && request.method === "PUT") {
+    return handleItMailSave(request);
   }
 
   if (pathname === "/api/feedback" && request.method === "POST") {

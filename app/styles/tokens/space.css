@@ -18,4 +18,20 @@
   --inset-line: calc(var(--border-width) + var(--inset-content));
   --shell-content-max: 1600px;
   --shell-pad-inline: var(--space-8);
+
+  /* Layout measures. Not space steps: the same role keeps one job at every width. */
+  --topbar-height: 84px;
+  --topbar-height-phone: 64px;
+  --col-aside: 296px;
+  --col-aside-wide: 328px;
+  --col-aside-desk: 272px;
+  --col-aside-tablet: 256px;
+  --search-min: 232px;
+  --search-min-tablet: 208px;
+  --search-open: 220px;
+  --split-aside: 220px;
+  --sidebar-panel: 440px;
+  --sidebar-icon: 72px;
+  --timeline-step: 22px;
+  --icon-size: 14px;
 }

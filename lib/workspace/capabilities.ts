@@ -8,6 +8,7 @@ export type StaffCapabilities = {
   portal: boolean;
   agents: boolean;
   it: boolean;
+  accounts: boolean;
   operations: boolean;
 };
 
@@ -16,6 +17,7 @@ const signedOutApps = new Set(["bookings", "mappe", "team", "reports"]);
 export function appVisible(id: string, capabilities: StaffCapabilities | null): boolean {
   if (!capabilities) return signedOutApps.has(id);
   if (id === "it") return capabilities.it;
+  if (id === "accounts") return capabilities.accounts && !capabilities.it;
   if (id === "bookings" || id === "mappe") return capabilities.bookings;
   if (id === "families") return capabilities.families;
   if (id === "team") return capabilities.team;

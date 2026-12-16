@@ -66,7 +66,6 @@ export async function createStaffAccount(input: {
   email: string;
   roleKey: string;
   locationId: string | null;
-  password: string;
 }): Promise<{ ok: true; access: IssuedAccess } | Failure> {
   try {
     const response = await fetch("/api/staff/users", {
@@ -80,6 +79,26 @@ export async function createStaffAccount(input: {
     const created = body as IssuedAccess;
     if (!created.email || !created.password) return { ok: false, error: "generic", details: "generic" };
     return { ok: true, access: created };
+  } catch {
+    return { ok: false, error: "generic", details: "generic" };
+  }
+}
+
+export async function resetStaffPassword(
+  membershipId: string,
+): Promise<{ ok: true; access: IssuedAccess } | Failure> {
+  try {
+    const response = await fetch("/api/staff/users/reset", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ membershipId }),
+    });
+    const body = await readBody(response);
+    if (!response.ok) return failure(body);
+    const created = body as IssuedAccess;
+    if (!created.password) return { ok: false, error: "generic", details: "generic" };
+    return { ok: true, access: { ...created, name: created.name ?? "", roleLabel: created.roleLabel ?? "" } };
   } catch {
     return { ok: false, error: "generic", details: "generic" };
   }
@@ -109,9 +128,8 @@ export function staffAccountMessage(details: string): string {
   if (details === "location_required") return "Für diese Rolle ist ein Standort nötig.";
   if (details === "location_not_allowed") return "Diese Rolle gilt für den ganzen Betrieb, ohne Standort.";
   if (details === "already_member" || details === "email_taken") return "Diese E-Mail ist schon vergeben.";
-  if (details === "password_length" || details === "invalid_staff_account") {
-    return "Das Passwort braucht mindestens 12 Zeichen. Prüfe auch Name, E-Mail und Rolle.";
-  }
+  if (details === "invalid_staff_account") return "Prüfe Name, E-Mail und Rolle.";
+  if (details === "password_length") return "Das neue Passwort braucht mindestens 12 Zeichen.";
   if (details === "location") return "Dieser Standort ist nicht verfügbar.";
   if (details === "mfa") return "Für diese Rolle fehlt der zweite Faktor.";
   return "Das hat nicht geklappt. Bitte erneut versuchen.";

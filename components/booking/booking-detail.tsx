@@ -1,12 +1,12 @@
 "use client"
 
-import { Armchair, Baby, Cake, CalendarDays, CircleCheck, CircleDashed, Clock3, School, User, X } from "lucide-react"
-import { DialogClose, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { useEffect, useState } from "react"
+import { Armchair, Baby, Cake, CalendarDays, Clock3, Package, School, User, X } from "lucide-react"
+import { DialogClose } from "@/components/ui/dialog"
 import { RowAction } from "@/components/ui/row-action"
+import { fetchWebsiteRequests, type WebsiteRequestRow } from "@/lib/workspace/client"
 
-import "./booking-detail.css"
-
-const icon = { size: 18, strokeWidth: 1.8, "aria-hidden": true as const }
+import { bookingFacts, detailFacts, personFacts, ViewCard, withTableFact, type ViewFact } from "./view-card"
 
 export type BookingCardSource = {
   id: string
@@ -16,6 +16,7 @@ export type BookingCardSource = {
   type: string
   dateLabel: string
   status?: string
+  packageName?: string
   childrenCount?: number
   adultCount?: number
   tables?: string[]
@@ -38,6 +39,12 @@ export function bookingStatusLabel(status: string | undefined): string {
   }
 }
 
+function bookingStatusTone(status: string | undefined): string {
+  if (status === "requested") return "amber"
+  if (status === "no_show" || status === "cancelled") return "orange"
+  return "green"
+}
+
 function counted(detail: string, pattern: RegExp, given: number | undefined): number {
   if (typeof given === "number") return given
   const match = pattern.exec(detail)
@@ -54,6 +61,24 @@ function tableLabel(booking: BookingCardSource): string {
   return head || "ohne Tisch"
 }
 
+function reservationFacts(booking: BookingCardSource): ViewFact[] {
+  const birthday = booking.type === "Geburtstag"
+  const kita = /kita|schule/i.test(booking.packageName ?? "")
+  const children = counted(booking.detail, /(\d+)\s+Kinder/, booking.childrenCount)
+  const adults = counted(booking.detail, /(\d+)\s+Erwachsene/, booking.adultCount)
+  const time = booking.time.includes("Uhr") ? booking.time : `${booking.time} Uhr`
+  const facts: ViewFact[] = [
+    { label: "Art", value: birthday ? "Geburtstag" : kita ? "Kita" : booking.type || "Gruppe", icon: birthday ? Cake : School },
+    { label: "Datum", value: booking.dateLabel, icon: CalendarDays },
+    { label: "Uhrzeit", value: time, icon: Clock3 },
+    { label: "Kinder", value: peopleLabel(children, "Kind", "Kinder"), icon: Baby },
+    { label: "Erwachsene", value: peopleLabel(adults, "Erwachsener", "Erwachsene"), icon: User },
+  ]
+  if (booking.packageName) facts.push({ label: "Paket", value: booking.packageName, icon: Package })
+  facts.push({ label: "Tisch", value: tableLabel(booking), icon: Armchair })
+  return facts
+}
+
 export function BookingDetail({
   booking,
   checkedIn,
@@ -67,42 +92,51 @@ export function BookingDetail({
   onCheckIn: () => void
   onRemove: () => void
 }) {
+  const [linked, setLinked] = useState<WebsiteRequestRow | null>(null)
   const birthday = booking.type === "Geburtstag"
-  const Kind = birthday ? Cake : School
   const children = counted(booking.detail, /(\d+)\s+Kinder/, booking.childrenCount)
   const adults = counted(booking.detail, /(\d+)\s+Erwachsene/, booking.adultCount)
   const status = bookingStatusLabel(booking.status)
-  const StatusIcon = status === "Anfrage" ? CircleDashed : CircleCheck
   const childText = peopleLabel(children, "Kind", "Kinder")
   const adultText = peopleLabel(adults, "Erwachsener", "Erwachsene")
+  const table = tableLabel(booking)
+
+  useEffect(() => {
+    let cancelled = false
+    setLinked(null)
+    void fetchWebsiteRequests("all").then((rows) => {
+      if (cancelled) return
+      setLinked(rows?.find((row) => row.reservationId === booking.id) ?? null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [booking.id])
+
+  const facts = linked ? withTableFact(bookingFacts(linked), table) : reservationFacts(booking)
+  const people = linked ? personFacts(linked) : []
+  const details = linked ? detailFacts(linked) : []
+
   return (
-    <>
-      <header className="booking-card-head">
-        <DialogTitle>
-          <span className={"icon-tile small " + (birthday ? "violet" : "green")}>
-            <Kind size={18} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <span className="booking-card-name">{booking.name}</span>
-        </DialogTitle>
-        <div className="booking-card-actions">
+    <ViewCard
+      name={booking.name}
+      birthday={birthday || linked?.kind === "geburtstag"}
+      kind="Buchung"
+      status={status}
+      tone={bookingStatusTone(booking.status)}
+      description={`${birthday ? "Geburtstag" : "Besuch"}. ${childText}, ${adultText}. ${status}.`}
+      facts={facts}
+      people={people}
+      details={details}
+      actions={
+        <>
           <RowAction action="checkIn" rowName={booking.name} pressed={checkedIn} onClick={onCheckIn} />
           {canRemove ? <RowAction action="remove" rowName={booking.name} onClick={onRemove} /> : null}
           <DialogClose className="icon-button" aria-label="Schließen">
             <X size={16} strokeWidth={1.8} aria-hidden="true" />
           </DialogClose>
-        </div>
-      </header>
-      <DialogDescription className="sr-only">
-        {birthday ? "Geburtstag" : "Kita-Besuch"}. {childText}, {adultText}. {status}.
-      </DialogDescription>
-      <div className="booking-card-grid">
-        <p><CalendarDays {...icon} />{booking.dateLabel}</p>
-        <p><Clock3 {...icon} />{booking.time} Uhr</p>
-        <p><Baby {...icon} />{childText}</p>
-        <p><User {...icon} />{adultText}</p>
-        <p><Armchair {...icon} />{tableLabel(booking)}</p>
-        <p><StatusIcon {...icon} />{status}</p>
-      </div>
-    </>
+        </>
+      }
+    />
   )
 }

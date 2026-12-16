@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
@@ -22,6 +22,7 @@ import { ItMails } from "@/components/it/it-mails";
 import { ItRecordsView } from "@/components/it/it-records";
 import { ItUsers } from "@/components/it/it-users";
 import { Block } from "@/components/ui/block";
+import "./it-people.css";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { ActionButton, RowAction } from "@/components/ui/row-action";
@@ -99,6 +100,25 @@ function dateLabel(value: string): string {
   return `${day}.${month}.${year}`;
 }
 
+function keepRows() {}
+
+type DayCount = ItReport["countsByDay"][number];
+type UpcomingRow = ItReport["upcoming"][number];
+
+const dayColumns: DataColumn<DayCount>[] = [
+  { id: "day", label: "Tag", kind: "text", raw: (row) => row.localDate, text: (row) => dateLabel(row.localDate) },
+  { id: "count", label: "Anzahl", kind: "number", raw: (row) => row.count, text: (row) => String(row.count) },
+];
+
+const upcomingColumns: DataColumn<UpcomingRow>[] = [
+  { id: "date", label: "Datum", kind: "text", raw: (row) => row.localDate, text: (row) => dateLabel(row.localDate) },
+  { id: "time", label: "Zeit", kind: "text", raw: (row) => row.localTime, text: (row) => row.localTime },
+  { id: "name", label: "Name", kind: "text", raw: (row) => row.organizerName, text: (row) => row.organizerName, render: (row) => <strong>{row.organizerName}</strong> },
+  { id: "package", label: "Paket", kind: "text", raw: (row) => row.packageName, text: (row) => row.packageName },
+  { id: "status", label: "Status", kind: "text", raw: (row) => statusLabel[row.status] ?? row.status, text: (row) => statusLabel[row.status] ?? row.status },
+  { id: "reference", label: "Referenz", kind: "text", raw: (row) => row.reference, text: (row) => row.reference },
+];
+
 export function ItWorkspace() {
   const [tab, setTab] = useState<ItArea>("users");
   const [areaSlot, setAreaSlot] = useState<HTMLElement | null>(null);
@@ -114,12 +134,17 @@ export function ItWorkspace() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteQuery, setInviteQuery] = useState("");
   const [memberQuery, setMemberQuery] = useState("");
+  const [upcomingQuery, setUpcomingQuery] = useState("");
+  const [rangeError, setRangeError] = useState("");
+  const [reportFailed, setReportFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const appliedRange = useRef({ from: "", to: "" });
 
   async function loadDirectory() {
     const result = await fetchItDirectory();
     if (!result.ok) {
       fail(result);
+      setReportFailed(true);
       return;
     }
     setDirectory(result.data);
@@ -130,14 +155,30 @@ export function ItWorkspace() {
 
   async function loadReport(nextLocation = locationId, from = fromDate, to = toDate) {
     if (!nextLocation) return;
+    if (from && to && to < from) {
+      setRangeError("Bis liegt vor Von. Die letzte Auswertung bleibt stehen.");
+      return;
+    }
+    setRangeError("");
     const result = await fetchItReport(nextLocation, from, to);
     if (!result.ok) {
       fail(result);
+      setReportFailed(true);
       return;
     }
+    setReportFailed(false);
+    setUpcomingQuery("");
+    appliedRange.current = { from: result.data.fromDate, to: result.data.toDate };
     setReport(result.data);
     setFromDate(result.data.fromDate);
     setToDate(result.data.toDate);
+  }
+
+  function changeRange(nextFrom: string, nextTo: string) {
+    setFromDate(nextFrom);
+    setToDate(nextTo);
+    if (!locationId || !nextFrom || !nextTo) return;
+    void loadReport(locationId, nextFrom, nextTo);
   }
 
   useLayoutEffect(() => {
@@ -150,7 +191,7 @@ export function ItWorkspace() {
 
   useEffect(() => {
     if (!locationId) return;
-    void loadReport(locationId);
+    void loadReport(locationId, appliedRange.current.from, appliedRange.current.to);
   }, [locationId]);
 
   async function invite(event?: FormEvent) {
@@ -263,90 +304,108 @@ export function ItWorkspace() {
       ) : null}
 
       {tab === "reports" ? (
-        <section className="surface">
-          <div className="section-head"><h2>Auswertungen</h2></div>
-          <form
-            className="it-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void loadReport(locationId, fromDate, toDate);
-            }}
-          >
-            <label className="field-label">Standort
-              <select aria-label="Auswertung Standort" value={locationId} onChange={(event) => setLocationId(event.target.value)}>
-                {(directory?.locations ?? []).map((location) => (
-                  <option key={location.id} value={location.id}>{location.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">Von
-              <input type="date" required value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
-            </label>
-            <label className="field-label">Bis
-              <input type="date" required value={toDate} onChange={(event) => setToDate(event.target.value)} />
-            </label>
-            <button className="button dark" type="submit">Anzeigen</button>
-          </form>
+        <div className="it-reports">
+          {directory && locationId ? (
+            <div className="it-report-filters">
+              <GlideSelect
+                options={directory.locations.map((location) => ({ value: location.id, label: location.name }))}
+                value={locationId}
+                onChange={setLocationId}
+                showTags={false}
+                variant="button"
+                size="md"
+                ariaLabel="Standort"
+              />
+              <label className="it-report-date" data-invalid={rangeError ? "true" : undefined}>
+                Von
+                <input
+                  type="date"
+                  aria-label="Von"
+                  aria-invalid={rangeError ? true : undefined}
+                  aria-describedby={rangeError ? "it-report-range" : undefined}
+                  value={fromDate}
+                  onChange={(event) => changeRange(event.target.value, toDate)}
+                />
+              </label>
+              <label className="it-report-date" data-invalid={rangeError ? "true" : undefined}>
+                Bis
+                <input
+                  type="date"
+                  aria-label="Bis"
+                  aria-invalid={rangeError ? true : undefined}
+                  aria-describedby={rangeError ? "it-report-range" : undefined}
+                  value={toDate}
+                  onChange={(event) => changeRange(fromDate, event.target.value)}
+                />
+              </label>
+              {rangeError ? <p className="it-report-range" id="it-report-range" role="alert">{rangeError}</p> : null}
+            </div>
+          ) : null}
           {report ? (
             <>
-              <div className="stats-row">
-                <div className="stat">
-                  <div className="stat-label">Gebuchter Wert</div>
-                  <div className="stat-value">{report.bookedValue ? euro(report.bookedValue.bookedValueMinor, report.bookedValue.currency) : "—"}</div>
-                  <div className="stat-note">
-                    {report.bookedValue
-                      ? "Zugesagter Betrag: Kinderzahl mal Paketpreis plus Erwachsenenpauschale. Keine Zahlung."
-                      : "Für diese Rolle nicht freigegeben."}
-                  </div>
-                </div>
-              </div>
-              {report.bookedValue?.collectedPayments.connected ? (
-                <p>Erfasste Zahlungen: {euro(report.bookedValue.collectedPayments.amountMinor ?? 0, report.bookedValue.collectedPayments.currency ?? report.bookedValue.currency)}</p>
-              ) : report.bookedValue ? (
-                <div className="callout blue"><div><strong>Kein Zahlungsanschluss</strong><p>Es wird kein Zahlungsbetrag angezeigt. Der gebuchte Wert ist keine eingegangene Zahlung.</p></div></div>
-              ) : null}
-              <h3>Anzahl je Tag</h3>
-              {report.activityDenied ? <p>Die Reservierungsliste ist für diese Rolle nicht freigegeben.</p> : null}
-              {report.countsByDay.length === 0 && !report.activityDenied ? <p>Keine Reservierung in diesem Zeitraum.</p> : null}
-              {report.countsByDay.length > 0 ? (
-                <table className="it-table">
-                  <thead><tr><th>Tag</th><th>Anzahl</th></tr></thead>
-                  <tbody>
-                    {report.countsByDay.map((day) => (
-                      <tr key={day.localDate}><td>{dateLabel(day.localDate)}</td><td>{day.count}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
-              <h3>Bevorstehende Reservierungen</h3>
-              <p className="fine-print">Ab heute am Standort, innerhalb des gewählten Zeitraums. Stornierte Besuche zählen hier nicht.</p>
-              {report.upcoming.length === 0 && !report.activityDenied ? <p>Keine bevorstehende Reservierung.</p> : null}
-              {report.upcoming.length > 0 ? (
-                <table className="it-table">
-                  <thead><tr><th>Datum</th><th>Zeit</th><th>Name</th><th>Paket</th><th>Status</th><th>Referenz</th></tr></thead>
-                  <tbody>
-                    {report.upcoming.map((row) => (
-                      <tr key={row.id}>
-                        <td>{dateLabel(row.localDate)}</td>
-                        <td>{row.localTime}</td>
-                        <td>{row.organizerName}</td>
-                        <td>{row.packageName}</td>
-                        <td>{statusLabel[row.status] ?? row.status}</td>
-                        <td>{row.reference}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
+              <Block title="Gebuchter Wert">
+                {report.bookedValue ? (
+                  <>
+                    <p className="it-report-figure">{euro(report.bookedValue.bookedValueMinor, report.bookedValue.currency)}</p>
+                    <p className="it-report-caption">Kinderzahl mal Paketpreis plus Erwachsenenpauschale. Nur bestätigte und abgeschlossene Besuche. Keine eingegangene Zahlung.</p>
+                    {report.bookedValue.collectedPayments.connected ? (
+                      <p className="it-report-caption">Erfasste Zahlungen: {euro(report.bookedValue.collectedPayments.amountMinor ?? 0, report.bookedValue.collectedPayments.currency ?? report.bookedValue.currency)}</p>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="empty-state"><h3>Für diese Rolle nicht freigegeben.</h3></div>
+                )}
+              </Block>
+              <Block
+                title="Anzahl je Tag"
+                note={report.activityDenied ? undefined : "Bestätigte, angefragte und abgeschlossene Besuche."}
+              >
+                {report.activityDenied ? (
+                  <div className="empty-state"><h3>Die Reservierungsliste ist für diese Rolle nicht freigegeben.</h3></div>
+                ) : (
+                  <DataTable
+                    rows={report.countsByDay}
+                    columns={dayColumns}
+                    rowKey={(row) => row.localDate}
+                    query=""
+                    onQueryChange={keepRows}
+                    initialSort={{ id: "day", direction: "asc" }}
+                    empty={<div className="empty-state"><h3>Keine Reservierung in diesem Zeitraum.</h3></div>}
+                  />
+                )}
+              </Block>
+              <Block
+                title="Bevorstehende Reservierungen"
+                count={report.activityDenied ? undefined : report.upcoming.length}
+                note={report.activityDenied ? undefined : "Ab heute im gewählten Zeitraum. Bestätigt oder angefragt."}
+                actions={!report.activityDenied && report.upcoming.length > 0 ? <ListSearch query={upcomingQuery} onChange={setUpcomingQuery} /> : undefined}
+              >
+                {report.activityDenied ? (
+                  <div className="empty-state"><h3>Die Reservierungsliste ist für diese Rolle nicht freigegeben.</h3></div>
+                ) : (
+                  <DataTable
+                    rows={report.upcoming}
+                    columns={upcomingColumns}
+                    rowKey={(row) => row.id}
+                    query={upcomingQuery}
+                    onQueryChange={setUpcomingQuery}
+                    initialSort={{ id: "date", direction: "asc" }}
+                    empty={<div className="empty-state"><h3>Keine bevorstehende Reservierung.</h3></div>}
+                  />
+                )}
+              </Block>
             </>
-          ) : <p>Die Auswertung wird geladen.</p>}
-        </section>
+          ) : reportFailed ? (
+            <div className="empty-state"><h3>Die Auswertung ist nicht erreichbar.</h3></div>
+          ) : (
+            <div className="empty-state" aria-live="polite"><h3>Die Auswertung wird geladen.</h3></div>
+          )}
+        </div>
       ) : null}
 
       {tab === "records" ? (
         <ItRecordsView
           locationId={locationId}
-          locations={directory?.locations ?? []}
           onLocationChange={setLocationId}
         />
       ) : null}

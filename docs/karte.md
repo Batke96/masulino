@@ -23,7 +23,7 @@ flowchart LR
 | Tagesmappe | `components/tagesmappe/tagesmappe-app.tsx` | Dialog über den Buchungen, kein eigener Schreibpfad | — | die geladenen Buchungen |
 | Personal | `components/personal/personal-workspace.tsx` | `GET /api/sections/team` nur für die Zahl in der Übersicht | `packages/modules/workforce` | Dienstplan, Stempel und Regeln sind Zustand im Browser (`lib/personal`) |
 | Auswertungen | `components/reports/pos-dashboard.tsx` | `GET /api/sections/reports`, `GET /api/pos/report`, `POST /api/pos/sync`, `GET /api/reservations/span` | `packages/modules/pos`, `packages/modules/reservations` | Postgres |
-| Verwaltung | `components/it/it-workspace.tsx`, `it-users.tsx`, `it-mails.tsx` | `/api/it/*`, `/api/staff/users`, `POST /api/invitations` | `packages/core` | Postgres. Mailvorlagen liegen zusätzlich im Browser |
+| Verwaltung | `components/it/it-workspace.tsx`, `it-users.tsx`, `it-mails.tsx` | `/api/it/*`, `/api/staff/users`, `POST /api/invitations` | `packages/core`, `packages/modules/reservations` | Postgres. Mailregeln liegen im Betrieb |
 | Kunden | `app/page.tsx` | `GET /api/sections/families` | — | Postgres, sonst die Fixture-Familien |
 | Kampagnen | `app/page.tsx` | `GET /api/sections/campaigns` | — | Vorschau. Freigabe schreibt keinen Versand |
 | Kasse | `app/page.tsx`, Ansicht `tickets` | — | — | Fixture. Die Beschriftung ist Demo-Kasse |

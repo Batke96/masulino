@@ -11,6 +11,7 @@ const owner: StaffCapabilities = {
   portal: false,
   agents: false,
   it: true,
+  accounts: true,
   operations: false,
 };
 
@@ -44,6 +45,15 @@ describe("app visibility", () => {
     expect(appVisible("bistro", exampleAdmin)).toBe(true);
     expect(appVisible("families", exampleAdmin)).toBe(true);
     expect(appVisible("campaigns", exampleAdmin)).toBe(true);
+  });
+
+  it("shows Benutzer only when accounts are separate from Verwaltung", () => {
+    expect(appVisible("accounts", null)).toBe(false);
+    expect(appVisible("accounts", owner)).toBe(false);
+    expect(appVisible("it", owner)).toBe(true);
+    expect(appVisible("accounts", { ...owner, it: false, accounts: true })).toBe(true);
+    expect(appVisible("it", { ...owner, it: false, accounts: true })).toBe(false);
+    expect(appVisible("accounts", { ...owner, it: false, accounts: false })).toBe(false);
   });
 
   it("opens Kunden und Betrieb only with the matching permission", () => {

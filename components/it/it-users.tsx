@@ -11,6 +11,7 @@ import {
   createStaffAccount,
   fetchStaffDirectory,
   removeStaffAccount,
+  resetStaffPassword,
   staffAccountMessage,
   type IssuedAccess,
   type StaffDirectory,
@@ -34,7 +35,6 @@ export function ItUsers() {
   const [email, setEmail] = useState("");
   const [roleKey, setRoleKey] = useState("");
   const [locationId, setLocationId] = useState("");
-  const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [issued, setIssued] = useState<IssuedAccess | null>(null);
@@ -70,7 +70,6 @@ export function ItUsers() {
       email,
       roleKey: selectedRole.roleKey,
       locationId: needsLocation ? locationId || null : null,
-      password,
     });
     setPending(false);
     if (!result.ok) {
@@ -80,8 +79,20 @@ export function ItUsers() {
     setIssued(result.access);
     setName("");
     setEmail("");
-    setPassword("");
     await reload();
+  }
+
+  async function onReset(person: StaffPerson) {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    const result = await resetStaffPassword(person.membershipId);
+    setPending(false);
+    if (!result.ok) {
+      setError(staffAccountMessage(result.details));
+      return;
+    }
+    setIssued({ ...result.access, name: person.name, email: person.email, roleLabel: person.roleLabel });
   }
 
   async function onRemove(person: StaffPerson) {
@@ -108,7 +119,7 @@ export function ItUsers() {
             <ListSearch query={query} onChange={setQuery} />
           </>
         ) : undefined}
-        note="Entfernen nimmt den Zugang. Buchungen, Schließungen, Pakete und das Protokoll bleiben. Ein geschütztes Konto bleibt ohne Aktion."
+        note="Entfernen nimmt den Zugang. Zurücksetzen setzt ein neues temporäres Passwort und beendet die Sitzungen. Buchungen, Schließungen, Pakete und das Protokoll bleiben."
       >
         {directory === undefined ? <div className="empty-state"><h3>Benutzer werden geladen.</h3></div> : null}
         {directory === null ? <div className="empty-state"><h3>Die Benutzerliste ist nicht erreichbar.</h3><p>Prüfe die Anmeldung und versuche es erneut.</p></div> : null}
@@ -123,7 +134,10 @@ export function ItUsers() {
             initialSort={{ id: "name", direction: "asc" }}
             empty={<div className="empty-state"><h3>Noch niemand mit einem aktiven Zugang.</h3></div>}
             actions={(person) => person.removable ? (
-              <RowAction action="remove" rowName={person.name} disabled={pending} onClick={() => void onRemove(person)} />
+              <>
+                <RowAction action="reset" rowName={person.name} disabled={pending} onClick={() => void onReset(person)} />
+                <RowAction action="remove" rowName={person.name} disabled={pending} onClick={() => void onRemove(person)} />
+              </>
             ) : (
               <span className="fine-print">Geschützt</span>
             )}
@@ -134,7 +148,7 @@ export function ItUsers() {
         <DialogContent className="it-form-dialog" showCloseButton={false}>
           <DialogTitle>Konto anlegen</DialogTitle>
           <DialogDescription>
-            Name, E-Mail, Rolle und Passwort. Das Konto wird in diesem Betrieb gespeichert. Die Person meldet sich danach mit diesen Angaben an. Es wird keine E-Mail gesendet.
+            Name, E-Mail und Rolle. Das Passwort wird einmal erzeugt und hier gezeigt. Die Person ersetzt es bei der ersten Anmeldung. Es geht nicht per E-Mail.
             {directory?.roles.some((role) => role.roleKey === "tenant_owner") && directory.roles.some((role) => role.roleKey === "it")
               ? " Als Inhaber legst du hier auch den ersten IT-Zugang an. IT verwaltet danach die weiteren Konten und kann keinen Inhaber anlegen."
               : ""}
@@ -142,7 +156,7 @@ export function ItUsers() {
           {issued ? (
             <div className="it-credential" role="status">
               <strong>Zugang angelegt</strong>
-              <p>Diese Angaben werden nur jetzt angezeigt. Gib sie der Person persönlich. Es wird keine E-Mail gesendet.</p>
+              <p>Dieses Passwort wird nur jetzt angezeigt. Gib es der Person persönlich. Es geht nicht per E-Mail und nicht ins Protokoll.</p>
               <dl>
                 <div><dt>E-Mail</dt><dd className="staff-gate-secret">{issued.email}</dd></div>
                 <div><dt>Passwort</dt><dd className="staff-gate-secret">{issued.password}</dd></div>
@@ -182,16 +196,34 @@ export function ItUsers() {
                   />
                 </label>
               ) : null}
-              <label className="field-label">Passwort
-                <input required type="password" minLength={12} maxLength={200} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
-              </label>
-              <p className="fine-print">Mindestens 12 Zeichen. Das Passwort wird einmal angezeigt und nicht per E-Mail gesendet.</p>
+              <p className="fine-print">Mindestens 16 Zeichen, nur dieses eine Mal sichtbar.</p>
               <div className="it-dialog-actions">
                 <ActionButton action="cancel" variant="soft" onClick={closeCreate} />
                 <ActionButton action="add" variant="dark" label="Konto anlegen" disabled={!canCreate} busy={pending} onClick={() => void onCreate()} />
               </div>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={issued !== null && !creating} onOpenChange={(open) => { if (!open) setIssued(null); }}>
+        <DialogContent className="it-form-dialog" showCloseButton={false}>
+          <DialogTitle>Temporäres Passwort</DialogTitle>
+          <DialogDescription>
+            Die bisherigen Sitzungen sind beendet. Die Person ersetzt dieses Passwort bei der nächsten Anmeldung.
+          </DialogDescription>
+          {issued ? (
+            <div className="it-credential" role="status">
+              <strong>Nur jetzt sichtbar</strong>
+              <p>Gib es der Person persönlich. Es geht nicht per E-Mail und nicht ins Protokoll.</p>
+              <dl>
+                <div><dt>E-Mail</dt><dd className="staff-gate-secret">{issued.email}</dd></div>
+                <div><dt>Passwort</dt><dd className="staff-gate-secret">{issued.password}</dd></div>
+              </dl>
+              <div className="it-dialog-actions">
+                <ActionButton action="close" variant="soft" onClick={() => setIssued(null)} />
+              </div>
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </>

@@ -4,9 +4,13 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import type { StaffCapabilities } from "@/lib/workspace/capabilities";
 import { enableWorkspace } from "@/lib/workspace/client";
 import {
+  changeOwnPassword,
+  completePasswordReset,
   enableStaffTotp,
   fetchStaffSession,
   formatStaffDate,
+  passwordChangeMessage,
+  requestPasswordReset,
   signInStaff,
   signOutStaff,
   verifyStaffBackupCode,
@@ -47,6 +51,7 @@ const noCapabilities: StaffCapabilities = {
   portal: false,
   agents: false,
   it: false,
+  accounts: false,
   operations: false,
 };
 
@@ -68,7 +73,12 @@ function toIdentity(session: Extract<StaffSession, { access: "active" }>, signOu
   };
 }
 
-type Gate = "checking" | "login" | "denied" | "mfa_enroll" | "mfa_challenge" | "app";
+type Gate = "checking" | "login" | "denied" | "mfa_enroll" | "mfa_challenge" | "password_change" | "forgot" | "reset" | "app";
+
+function passwordToken(): string {
+  if (typeof window === "undefined") return "";
+  return new URLSearchParams(window.location.search).get("passwort") ?? "";
+}
 
 function totpSecret(uri: string): string {
   try {
@@ -85,6 +95,8 @@ export function StaffAccess({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState(false);
   const [totpUri, setTotpUri] = useState("");
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
+  const [formError, setFormError] = useState("");
 
   function signOut() {
     void signOutStaff().then(() => {
@@ -96,11 +108,16 @@ export function StaffAccess({ children }: { children: ReactNode }) {
   async function applySession(session: StaffSession) {
     if (!session.authenticated || session.source === "dev") {
       setIdentity(null);
-      setAccess("login");
+      setAccess(passwordToken() ? "reset" : "login");
       return;
     }
     if (session.access === "none") {
       setAccess("denied");
+      return;
+    }
+    if (session.access === "password_change") {
+      setIdentity(null);
+      setAccess("password_change");
       return;
     }
     if (session.access === "mfa_enroll") {
@@ -179,12 +196,77 @@ export function StaffAccess({ children }: { children: ReactNode }) {
                 {pending ? "Wird geprüft …" : "Anmelden"}
               </button>
             </form>
+            {notice ? <p role="status">{notice}</p> : null}
+            <button className="text-button" type="button" onClick={() => { setError("none"); setAccess("forgot"); }}>
+              Passwort vergessen
+            </button>
             <details className="staff-gate-hint">
               <summary>Lokaler Entwicklerzugang</summary>
               <p>user@example.test · password</p>
               <p>Dieses Konto sieht jeden Bereich.</p>
             </details>
           </>
+        ) : null}
+        {access === "password_change" ? (
+          <PasswordGateForm
+            title="Neues Passwort"
+            lead="Lege ein eigenes Passwort fest, bevor der Arbeitsplatz aufgeht."
+            pending={pending}
+            error={formError}
+            onSubmit={async (currentPassword, newPassword) => {
+              setPending(true);
+              setFormError("");
+              const result = await changeOwnPassword(currentPassword, newPassword);
+              setPending(false);
+              if (!result.ok) {
+                setFormError(passwordChangeMessage(result.details));
+                return;
+              }
+              await applySession(await fetchStaffSession());
+            }}
+            onCancel={signOut}
+          />
+        ) : null}
+        {access === "forgot" ? (
+          <ForgotPasswordForm
+            pending={pending}
+            error={formError}
+            onSubmit={async (email) => {
+              setPending(true);
+              setFormError("");
+              const result = await requestPasswordReset(email);
+              setPending(false);
+              if (!result.ok) {
+                setFormError(passwordChangeMessage("offline"));
+                return;
+              }
+              setNotice("Wenn ein Konto mit dieser Adresse besteht, geht ein Link hinaus. Er gilt 30 Minuten.");
+              setAccess("login");
+            }}
+            onCancel={() => setAccess("login")}
+          />
+        ) : null}
+        {access === "reset" ? (
+          <ResetPasswordForm
+            pending={pending}
+            error={formError}
+            onSubmit={async (password) => {
+              setPending(true);
+              setFormError("");
+              const result = await completePasswordReset(passwordToken(), password);
+              setPending(false);
+              if (!result.ok) {
+                setFormError(passwordChangeMessage(result.details));
+                return;
+              }
+              const url = new URL(window.location.href);
+              url.searchParams.delete("passwort");
+              window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+              setNotice("Das Passwort ist geändert. Du kannst dich anmelden.");
+              setAccess("login");
+            }}
+            onCancel={() => setAccess("login")}
+          />
         ) : null}
         {access === "mfa_challenge" ? (
           <MfaCodeForm
@@ -362,6 +444,113 @@ function MfaEnroll({
         </form>
       )}
       <button className="button soft" type="button" onClick={onCancel}>Abmelden</button>
+    </>
+  );
+}
+
+function PasswordGateForm({
+  title,
+  lead,
+  pending,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  title: string;
+  lead: string;
+  pending: boolean;
+  error: string;
+  onSubmit: (currentPassword: string, newPassword: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      <h1>{title}</h1>
+      <p>{lead}</p>
+      {error ? <p className="staff-gate-error" role="alert">{error}</p> : null}
+      <form
+        className="staff-gate-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          await onSubmit(String(data.get("current") ?? ""), String(data.get("next") ?? ""));
+        }}
+      >
+        <label className="field-label">Bisheriges Passwort<input name="current" type="password" autoComplete="current-password" required /></label>
+        <label className="field-label">Neues Passwort<input name="next" type="password" minLength={12} maxLength={200} autoComplete="new-password" required /></label>
+        <button className="button dark full-width" type="submit" disabled={pending}>
+          {pending ? "Wird gespeichert …" : "Passwort festlegen"}
+        </button>
+      </form>
+      <button className="button soft" type="button" onClick={onCancel}>Abmelden</button>
+    </>
+  );
+}
+
+function ForgotPasswordForm({
+  pending,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  pending: boolean;
+  error: string;
+  onSubmit: (email: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      <h1>Passwort vergessen</h1>
+      <p>Gib die E-Mail des Kontos ein.</p>
+      {error ? <p className="staff-gate-error" role="alert">{error}</p> : null}
+      <form
+        className="staff-gate-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          await onSubmit(String(data.get("email") ?? ""));
+        }}
+      >
+        <label className="field-label">E-Mail<input name="email" type="email" autoComplete="username" required /></label>
+        <button className="button dark full-width" type="submit" disabled={pending}>
+          {pending ? "Wird geprüft …" : "Link anfordern"}
+        </button>
+      </form>
+      <button className="button soft" type="button" onClick={onCancel}>Zur Anmeldung</button>
+    </>
+  );
+}
+
+function ResetPasswordForm({
+  pending,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  pending: boolean;
+  error: string;
+  onSubmit: (password: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      <h1>Neues Passwort</h1>
+      <p>Der Link gilt einmal. Danach meldest du dich mit dem neuen Passwort an.</p>
+      {error ? <p className="staff-gate-error" role="alert">{error}</p> : null}
+      <form
+        className="staff-gate-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          await onSubmit(String(data.get("password") ?? ""));
+        }}
+      >
+        <label className="field-label">Neues Passwort<input name="password" type="password" minLength={12} maxLength={200} autoComplete="new-password" required /></label>
+        <button className="button dark full-width" type="submit" disabled={pending}>
+          {pending ? "Wird gespeichert …" : "Passwort setzen"}
+        </button>
+      </form>
+      <button className="button soft" type="button" onClick={onCancel}>Zur Anmeldung</button>
     </>
   );
 }

@@ -186,7 +186,7 @@ function HeatmapChart({
                 <div
                   key={`note-${c}`}
                   data-selected={selectedColumn === c}
-                  className="text-muted-foreground data-[selected=true]:text-foreground min-w-0 pb-0.5 text-center text-[10px] leading-tight font-medium tabular-nums"
+                  className="text-muted-foreground data-[selected=true]:text-foreground min-w-0 pb-0.5 text-center text-[length:var(--text-meta)] leading-tight font-medium tabular-nums"
                 >
                   {columnNotes[c] ?? ""}
                 </div>
@@ -282,7 +282,7 @@ function HeatmapChart({
           {swatches.map((fill, index) => (
             <span
               key={index}
-              className="inset-ring-foreground/6 size-3 rounded-[3px] inset-ring"
+              className="inset-ring-foreground/6 size-3 rounded-[var(--radius-pill)] inset-ring"
               style={{ backgroundColor: fill }}
             />
           ))}

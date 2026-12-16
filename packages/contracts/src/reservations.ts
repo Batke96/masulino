@@ -218,6 +218,19 @@ export const createStaffAccountSchema = z.object({
   email: z.email(),
   roleKey: z.enum(roleKeys),
   locationId: z.uuid().nullable(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(12).max(200),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.email(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(20).max(200),
   password: z.string().min(12).max(200),
 });
 

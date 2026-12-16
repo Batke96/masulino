@@ -3,6 +3,8 @@
 :root {
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
+  --mark: 2px;
+  --mark-strong: 3px;
   --focus-ring-color: var(--ring);
   --invalid-ring-color: color-mix(in srgb, var(--destructive) 24%, transparent);
   --disabled-opacity: 0.5;

@@ -23,8 +23,11 @@ export {
   guestBookingSchema,
   guestPatchSchema,
   guestStaffRequestSchema,
+  changePasswordSchema,
   createStaffAccountSchema,
+  forgotPasswordSchema,
   inviteStaffSchema,
+  resetPasswordSchema,
   removeStaffAccountSchema,
   noticeActionSchema,
   noticeDraftSchema,
@@ -167,6 +170,17 @@ export {
   staffOpeningHoursEnvelope,
   venueCancellationPolicy,
 } from "./venue-policy";
-export { bookingMailExample, bookingMailTemplates, fillMailTemplate, formatGermanDate, formatReservationMail } from "./mail";
-export type { MailDraft, ReservationMailPayload } from "./mail";
+export {
+  bookingMailExample,
+  bookingMailTemplates,
+  defaultMailRule,
+  defaultMailRules,
+  fillMailTemplate,
+  formatGermanDate,
+  formatReservationMail,
+  mailRuleCatalog,
+  mailRuleKeys,
+  mailRuleUpdateSchema,
+} from "./mail";
+export type { MailDraft, MailRule, MailRuleEvent, MailRuleKey, MailRuleUpdate, ReservationMailPayload } from "./mail";
 export type { PlanFloor, SeatCorner, SeatModule, SeatParty, SeatPlan, SeatPlanInput } from "./seating";

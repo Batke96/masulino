@@ -4,86 +4,144 @@ import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
 import {
   bookingMailExample,
-  bookingMailTemplates,
+  defaultMailRule,
+  defaultMailRules,
   fillMailTemplate,
-  type MailDraft,
-  type ReservationMailPayload,
+  type MailRule,
+  type MailRuleKey,
 } from "@masulino/contracts";
 import { Block } from "@/components/ui/block";
 import { ActionButton } from "@/components/ui/row-action";
+import { Switch } from "@/components/ui/switch";
+import { describeItFailure, fetchItMails, saveItMail } from "@/lib/workspace/it-client";
 
 import "./it-mails.css";
 
-const storageKey = "masulino.booking-mail-templates";
+const eventCopy: Record<MailRuleKey, string> = {
+  confirmation: "Beim Annehmen einer Anfrage und beim Bestätigen einer Buchung.",
+  reminder: "Vor dem Termin, zur gespeicherten Uhrzeit.",
+  rejection: "Beim Ablehnen einer Anfrage. Ein erfasster Grund steht in der Mail.",
+  cancellation: "Beim Entfernen einer bestätigten Buchung.",
+};
 
-const templates: Array<{ kind: ReservationMailPayload["kind"]; label: string; when: string }> = [
-  {
-    kind: "confirmation",
-    label: "Annahme",
-    when: "Beim Annehmen einer Anfrage und beim Bestätigen einer Buchung.",
-  },
-  {
-    kind: "reminder",
-    label: "Erinnerung",
-    when: "Am Vortag um 09:00 Uhr.",
-  },
-  {
-    kind: "rejection",
-    label: "Ablehnung",
-    when: "Beim Ablehnen einer Anfrage. Ein erfasster Grund steht in der Mail.",
-  },
-  {
-    kind: "cancellation",
-    label: "Stornierung",
-    when: "Beim Entfernen einer bestätigten Buchung.",
-  },
-];
-
-function isDraft(value: unknown): value is MailDraft {
-  if (!value || typeof value !== "object") return false;
-  const draft = value as Partial<MailDraft>;
-  return typeof draft.subject === "string" && typeof draft.text === "string";
+function clock(minuteOfDay: number): string {
+  const hour = Math.floor(minuteOfDay / 60);
+  const minute = minuteOfDay % 60;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-function readDrafts(): Record<ReservationMailPayload["kind"], MailDraft> {
-  const drafts = { ...bookingMailTemplates };
-  if (typeof window === "undefined") return drafts;
-  try {
-    const parsed = JSON.parse(localStorage.getItem(storageKey) ?? "null") as Partial<Record<ReservationMailPayload["kind"], unknown>> | null;
-    if (!parsed) return drafts;
-    for (const template of templates) {
-      const stored = parsed[template.kind];
-      if (isDraft(stored)) drafts[template.kind] = { subject: stored.subject, text: stored.text };
-    }
-  } catch {
-    return drafts;
-  }
-  return drafts;
+function minuteOfClock(value: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+function whenLine(rule: MailRule): string {
+  const event = eventCopy[rule.key];
+  if (!rule.enabled) return `Aus. ${event}`;
+  if (rule.key !== "reminder") return event;
+  const days = rule.scheduleDaysBefore ?? 1;
+  const time = clock(rule.scheduleMinuteOfDay ?? 9 * 60);
+  if (days === 0) return `Am Tag des Termins um ${time} Uhr.`;
+  if (days === 1) return `Am Vortag um ${time} Uhr.`;
+  return `${days} Tage vorher um ${time} Uhr.`;
+}
+
+function sameRule(left: MailRule, right: MailRule): boolean {
+  return (
+    left.enabled === right.enabled &&
+    left.subject === right.subject &&
+    left.text === right.text &&
+    left.scheduleDaysBefore === right.scheduleDaysBefore &&
+    left.scheduleMinuteOfDay === right.scheduleMinuteOfDay
+  );
 }
 
 export function ItMails() {
-  const [selected, setSelected] = useState<ReservationMailPayload["kind"]>("confirmation");
-  const [drafts, setDrafts] = useState(bookingMailTemplates);
-  const current = drafts[selected];
-  const builtin = bookingMailTemplates[selected];
-  const changed = current.subject !== builtin.subject || current.text !== builtin.text;
-  const preview = fillMailTemplate(current, { ...bookingMailExample, kind: selected });
+  const [rules, setRules] = useState<MailRule[]>(defaultMailRules());
+  const [selected, setSelected] = useState<MailRuleKey>("confirmation");
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("Die Regeln werden geladen.");
+  const [editing, setEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState<MailRule | null>(null);
+  const current = rules.find((rule) => rule.key === selected) ?? defaultMailRule(selected);
+  const shown = editing && editDraft ? editDraft : current;
+  const builtin = defaultMailRule(selected);
+  const changed = !sameRule(current, builtin);
+  const preview = fillMailTemplate(
+    { subject: shown.subject, text: shown.text },
+    { ...bookingMailExample, kind: selected },
+  );
 
   useEffect(() => {
-    setDrafts(readDrafts());
+    let active = true;
+    void fetchItMails().then((result) => {
+      if (!active) return;
+      if (!result.ok) {
+        setNotice(describeItFailure(result.error, result.details));
+        return;
+      }
+      setRules(result.data.rules);
+      setLoaded(true);
+      setNotice("");
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  function write(next: Record<ReservationMailPayload["kind"], MailDraft>) {
-    setDrafts(next);
-    localStorage.setItem(storageKey, JSON.stringify(next));
+  function choose(key: MailRuleKey) {
+    if (key === selected) return;
+    setSelected(key);
+    setEditing(false);
+    setEditDraft(null);
   }
 
-  function update(patch: Partial<MailDraft>) {
-    write({ ...drafts, [selected]: { ...current, ...patch } });
+  function beginEdit() {
+    setEditDraft({ ...current });
+    setEditing(true);
   }
 
-  function reset() {
-    write({ ...drafts, [selected]: { ...builtin } });
+  function update(patch: Partial<MailRule>) {
+    setEditDraft((draft) => (draft ? { ...draft, ...patch } : draft));
+  }
+
+  function cancelEdit() {
+    setEditing(false);
+    setEditDraft(null);
+  }
+
+  async function persist(next: MailRule) {
+    if (!loaded || busy) return;
+    const subject = next.subject.trim();
+    const text = next.text.trim();
+    if (!subject || !text) {
+      setNotice("Betreff und Text brauchen einen Inhalt.");
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    const result = await saveItMail({
+      key: next.key,
+      enabled: next.enabled,
+      subject,
+      text,
+      scheduleDaysBefore: next.key === "reminder" ? next.scheduleDaysBefore : null,
+      scheduleMinuteOfDay: next.key === "reminder" ? next.scheduleMinuteOfDay : null,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setNotice(describeItFailure(result.error, result.details));
+      return;
+    }
+    setRules((items) => items.map((item) => (item.key === result.data.rule.key ? result.data.rule : item)));
+    setEditing(false);
+    setEditDraft(null);
+    setNotice("Gespeichert. Der Versand nutzt diese Vorlage.");
   }
 
   return (
@@ -91,57 +149,139 @@ export function ItMails() {
       <Block
         className="mail-bookings"
         title="Buchungen"
-        count={templates.length}
-        columns={2}
-        actions={changed ? <ActionButton action="reset" onClick={reset} /> : null}
-        note="Platzhalter {Name}, {Buchung}, {Paket}, {Termin}, {Datum}, {Grund} und {Hinweis}. Die Vorschau setzt Anna Beispiel, Deluxe, 09.12.2026, 14:30 Uhr ein. Änderungen bleiben in diesem Browser. Der Versand nutzt die eingebaute Vorlage."
+        count={rules.length}
+        actions={
+          editing ? (
+            <>
+              <ActionButton action="cancel" onClick={cancelEdit} disabled={busy} />
+              <ActionButton action="save" variant="dark" onClick={() => editDraft && void persist(editDraft)} disabled={busy} />
+            </>
+          ) : (
+            <>
+              {changed ? (
+                <ActionButton action="reset" onClick={() => void persist(builtin)} disabled={!loaded || busy} />
+              ) : null}
+              <ActionButton action="edit" onClick={beginEdit} disabled={!loaded || busy} />
+            </>
+          )
+        }
+        note={
+          loaded
+            ? "Platzhalter {Name}, {Buchung}, {Paket}, {Termin}, {Datum} und {Grund}. Die Vorschau setzt Anna Beispiel, Deluxe, 09.12.2026, 14:30 Uhr ein. Der Versand nutzt die gespeicherte Vorlage."
+            : notice || "Die Regeln werden geladen."
+        }
       >
-        <ul
-          className="mail-list"
-          role="listbox"
-          aria-label="Buchungsmails"
-          aria-activedescendant={`mail-${selected}`}
-          onKeyDown={(event) => {
-            const index = templates.findIndex((template) => template.kind === selected);
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            event.preventDefault();
-            const next = templates[index + (event.key === "ArrowDown" ? 1 : -1)];
-            if (next) setSelected(next.kind);
-          }}
-        >
-          {templates.map((template) => {
-            const active = selected === template.kind;
-            return (
-              <li key={template.kind}>
-                <button
-                  id={`mail-${template.kind}`}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  onClick={() => setSelected(template.kind)}
-                >
-                  <strong>{template.label}</strong>
-                  <span>{template.when}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <form className="mail-editor" onSubmit={(event) => event.preventDefault()}>
-          <label className="field-label">
-            Betreff
-            <input value={current.subject} onChange={(event) => update({ subject: event.target.value })} />
-          </label>
-          <label className="field-label">
-            Text
-            <textarea rows={12} value={current.text} onChange={(event) => update({ text: event.target.value })} />
-          </label>
-          <div className="mail-preview">
-            <p className="fine-print">Vorschau</p>
-            <p className="mail-template-subject">{preview.subject}</p>
-            <p className="mail-template-body">{preview.text}</p>
-          </div>
-        </form>
+        <div className="mail-columns">
+          <section className="mail-column" aria-labelledby="mail-versand">
+            <h3 id="mail-versand" className="mail-column-title">Versand</h3>
+            <label className="mail-enabled">
+              Aktiv
+              <Switch
+                checked={shown.enabled}
+                disabled={!loaded || busy || (editing && !editDraft)}
+                onCheckedChange={(enabled) => {
+                  if (editing && editDraft) update({ enabled });
+                  else void persist({ ...current, enabled });
+                }}
+                aria-label="Versand"
+              />
+            </label>
+            <ul
+              className="mail-list"
+              role="listbox"
+              aria-label="Buchungsmails"
+              aria-activedescendant={`mail-${selected}`}
+              onKeyDown={(event) => {
+                const index = rules.findIndex((rule) => rule.key === selected);
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                event.preventDefault();
+                const next = rules[index + (event.key === "ArrowDown" ? 1 : -1)];
+                if (next) choose(next.key);
+              }}
+            >
+              {rules.map((rule) => {
+                const active = selected === rule.key;
+                return (
+                  <li key={rule.key}>
+                    <button
+                      id={`mail-${rule.key}`}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => choose(rule.key)}
+                    >
+                      <strong>{rule.label}</strong>
+                      <span>{whenLine(rule)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          <section className="mail-column" aria-labelledby="mail-vorlage">
+            <h3 id="mail-vorlage" className="mail-column-title">Vorlage</h3>
+            {editing && editDraft ? (
+              <form
+                className="mail-editor"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void persist(editDraft);
+                }}
+              >
+                {editDraft.key === "reminder" ? (
+                  <div className="mail-schedule">
+                    <label className="field-label">
+                      Tage vorher
+                      <input
+                        type="number"
+                        min={0}
+                        max={14}
+                        value={editDraft.scheduleDaysBefore ?? 1}
+                        onChange={(event) => update({ scheduleDaysBefore: Number(event.target.value) })}
+                      />
+                    </label>
+                    <label className="field-label">
+                      Uhrzeit
+                      <input
+                        type="time"
+                        value={clock(editDraft.scheduleMinuteOfDay ?? 9 * 60)}
+                        onChange={(event) => {
+                          const minute = minuteOfClock(event.target.value);
+                          if (minute !== null) update({ scheduleMinuteOfDay: minute });
+                        }}
+                      />
+                    </label>
+                  </div>
+                ) : null}
+                <label className="field-label">
+                  Betreff
+                  <input autoFocus value={editDraft.subject} onChange={(event) => update({ subject: event.target.value })} />
+                </label>
+                <label className="field-label">
+                  Text
+                  <textarea rows={12} value={editDraft.text} onChange={(event) => update({ text: event.target.value })} />
+                </label>
+                {notice ? <p className="fine-print">{notice}</p> : null}
+              </form>
+            ) : (
+              <div className="mail-source">
+                {shown.key === "reminder" ? <p className="fine-print">{whenLine(shown)}</p> : null}
+                <p className="fine-print">Betreff</p>
+                <p className="mail-template-subject">{shown.subject}</p>
+                <p className="fine-print">Text</p>
+                <p className="mail-template-body">{shown.text}</p>
+                {notice ? <p className="fine-print">{notice}</p> : null}
+              </div>
+            )}
+          </section>
+          <section className="mail-column" aria-labelledby="mail-vorschau">
+            <h3 id="mail-vorschau" className="mail-column-title">Vorschau</h3>
+            <div className="mail-preview">
+              <p className="mail-template-subject">{preview.subject}</p>
+              <p className="mail-template-body">{preview.text}</p>
+            </div>
+          </section>
+        </div>
       </Block>
       <Block title="Werbemails" note="Es wird nichts versendet.">
         <div className="empty-state">

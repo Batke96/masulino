@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, type CSSProperties, type ReactElement } from "react";
-import { LayoutGrid, Sparkles, BookOpen, CalendarDays, Users, Ticket, Cake, ChartLine, Coffee, Globe, CloudRain, Sun, CloudSun, Cloud, Bell, Search, ChevronDown, Plus, Settings2, Clock3, Check, CheckCheck, CircleHelp, X, Send, ShieldCheck, CircleCheck, History, Pause, Play, RotateCcw, MapPin, ExternalLink, ScanLine, CreditCard, Heart, Menu, SlidersHorizontal, CalendarCheck, Info, Mail, Smartphone, Target, TrendingUp, Pencil, Command as CommandIcon, PanelLeftClose, PanelLeftOpen, LogOut, FolderOpen, ClipboardList, Package, Settings, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Sparkles, BookOpen, CalendarDays, Users, Ticket, Cake, ChartLine, Coffee, Globe, CloudRain, Sun, CloudSun, Cloud, Bell, Search, ChevronDown, Plus, Settings2, Clock3, Check, CheckCheck, CircleHelp, X, Send, ShieldCheck, CircleCheck, History, Pause, Play, RotateCcw, MapPin, ExternalLink, ScanLine, CreditCard, Heart, Menu, SlidersHorizontal, CalendarCheck, Info, Mail, Smartphone, Target, TrendingUp, Pencil, Command as CommandIcon, PanelLeftClose, PanelLeftOpen, LogOut, FolderOpen, ClipboardList, Package, Settings, UserRound, KeyRound, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
 import { Block } from "@/components/ui/block";
 import { JellyButton } from "@/components/ui/jelly-button";
@@ -43,6 +43,8 @@ import { TableFloor } from "@/components/booking/table-floor";
 import { OccupancyPanel } from "@/components/booking/occupancy-panel";
 import { NewBookingDialog } from "@/components/booking/new-booking-dialog";
 import { ItWorkspace } from "@/components/it/it-workspace";
+import { ItUsers } from "@/components/it/it-users";
+import { PasswordChangeDialog } from "@/components/account/password-change-dialog";
 import { PersonalWorkspace } from "@/components/personal/personal-workspace";
 import "./nav-sections.css";
 import { TagesmappeApp } from "@/components/tagesmappe/tagesmappe-app";
@@ -51,6 +53,7 @@ import { FeedbackWidget } from "@/components/feedback/feedback-widget";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { BookingSchedule, type ScheduleRow } from "@/components/booking/booking-lists";
 import { BookingDetail } from "@/components/booking/booking-detail";
+import { focusViewCardTitle } from "@/components/booking/view-card";
 import { BookingRequests } from "@/components/booking/booking-requests";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { visitSortKey } from "@/lib/tables/sort";
@@ -62,7 +65,7 @@ type Scenario = "rain" | "sun" | "full";
 type Suggestion = "weather" | "return" | "team";
 type AgentState = "pending" | "planned" | "snoozed";
 type AppPhase = "MVP" | "Phase 2" | "Phase 3" | "Optional";
-type AppId = "bookings" | "mappe" | "tickets" | "families" | "team" | "reports" | "campaigns" | "bistro" | "portal" | "it" | "customers" | "betrieb";
+type AppId = "bookings" | "mappe" | "tickets" | "families" | "team" | "reports" | "campaigns" | "bistro" | "portal" | "it" | "accounts" | "customers" | "betrieb";
 type View = "today" | "agents" | "knowledge" | "concept" | AppId;
 type ChatMessage = { role: "user" | "assistant"; text: string; kind?: string };
 type AppTile = { id: AppId; name: string; description: string; icon: LucideIcon; color: string; meta: string; phase?: AppPhase };
@@ -73,6 +76,7 @@ const apps: AppTile[] = [
   { id:"customers", name:"Kunden & Marketing", description:"Kundenhistorie, Erinnerungen, Aktionen", icon:Heart, color:"pink", meta:"Familien & Aktionen", phase:"Phase 3" },
   { id:"betrieb", name:"Betrieb", description:"Checklisten, Aufgaben & Instandhaltung", icon:ClipboardList, color:"blue", meta:"Checklisten", phase:"Phase 3" },
   { id:"bistro", name:"Gastro & Lager", description:"Bestände, Bedarfsplanung & Einkauf", icon:Package, color:"orange", meta:"Beispielbestand", phase:"Optional" },
+  { id:"accounts", name:"Benutzer", description:"Konten am Standort", icon:UserRound, color:"blue", meta:"Konten" },
   { id:"it", name:"Verwaltung & Einstellungen", description:"Standort, Raumplan, Preise, Regeln & Rechte", icon:Settings, color:"blue", meta:"Standort & Rechte" },
 ];
 const liveTileIds = new Set<AppId>(["bookings", "mappe", "team", "reports"]);
@@ -207,6 +211,7 @@ function Navigation({view,onNavigate,staff}:{view:View;onNavigate:(view:View)=>v
   const menuApps=apps.filter((app)=>app.id!=="it"&&appVisible(app.id, capabilities));
   const adminApp=apps.find((app)=>app.id==="it");
   const showAdmin=Boolean(adminApp&&appVisible("it", capabilities));
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const profileName=staff?.name??"Peed";
   const profileRole=staff?staff.roleLabel:"Betriebsleitung · Demo";
   const locationName=staff?staff.locationName:"Dein Spielraum";
@@ -217,14 +222,14 @@ function Navigation({view,onNavigate,staff}:{view:View;onNavigate:(view:View)=>v
     const label=item.phase?`${item.name}, ${item.description}, ${item.phase}`:`${item.name}, ${item.description}`;
     return <SidebarTip key={item.id} label={item.name} enabled={iconMode}><button type="button" className={"nav-item nav-entry"+(active?" active":"")} aria-label={label} aria-current={active?"page":undefined} onClick={()=>openSection(item.id)}><Icon size={18} strokeWidth={1.8} aria-hidden="true"/><span className="nav-copy"><span className="nav-title">{item.name}</span><span className="nav-desc">{item.description}</span></span>{item.phase&&<span className={"nav-phase"+(item.phase==="MVP"?" mvp":"")}>{item.phase}</span>}</button></SidebarTip>;
   }
-  return <Sidebar className="side-navigation"><SidebarHeader className="brand-area"><button className="brand" onClick={()=>go("today")} aria-label="Masulino Startseite"><span className="brand-mark">m</span><span className="brand-word">masulino<span className="brand-dot">.</span></span></button>{!isMobile&&<Tooltip><TooltipTrigger asChild><button type="button" className="icon-button sidebar-toggle" aria-expanded={!iconMode} aria-label={iconMode?"Leiste ausklappen":"Leiste reduzieren"} onClick={toggleSidebar}>{iconMode?<PanelLeftOpen size={19} strokeWidth={1.8}/>:<PanelLeftClose size={19} strokeWidth={1.8}/>}</button></TooltipTrigger><TooltipContent side="right" sideOffset={8}>{iconMode?"Leiste ausklappen":"Leiste reduzieren"}</TooltipContent></Tooltip>}</SidebarHeader>
+  return <><Sidebar className="side-navigation"><SidebarHeader className="brand-area"><button className="brand" onClick={()=>go("today")} aria-label="Masulino Startseite"><span className="brand-mark">m</span><span className="brand-word">masulino<span className="brand-dot">.</span></span></button>{!isMobile&&<Tooltip><TooltipTrigger asChild><button type="button" className="icon-button sidebar-toggle" aria-expanded={!iconMode} aria-label={iconMode?"Leiste ausklappen":"Leiste reduzieren"} onClick={toggleSidebar}>{iconMode?<PanelLeftOpen size={19} strokeWidth={1.8}/>:<PanelLeftClose size={19} strokeWidth={1.8}/>}</button></TooltipTrigger><TooltipContent side="right" sideOffset={8}>{iconMode?"Leiste ausklappen":"Leiste reduzieren"}</TooltipContent></Tooltip>}</SidebarHeader>
     <SidebarContent>
       {viewVisible("today", capabilities)&&<><div className="nav-label">ARBEITSRAUM</div><nav aria-label="Hauptnavigation">{entry(workspace)}</nav></>}
       {menuApps.length>0&&<><div className="nav-label second">MEINE APPS</div><nav id="meine-apps" aria-label="Meine Apps">{menuApps.map((app)=>entry(app))}</nav></>}
       {showAdmin&&adminApp&&<nav className="nav-admin" aria-label="Verwaltung">{entry(adminApp)}</nav>}
     </SidebarContent>
-    <SidebarFooter className="side-footer"><SidebarTip label={`${profileName}. ${profileRole}`} enabled={iconMode}><div className="profile"><span className="avatar">{profileName.trim().charAt(0).toUpperCase()||"P"}</span><div><strong>{profileName}</strong><small>{profileRole}</small></div></div></SidebarTip><SidebarTip label={`${locationName}, ${tenantName}`} enabled={iconMode}><div className="workspace-name"><span className="workspace-icon"><MapPin size={17} strokeWidth={1.8}/></span><div>{locationName}<small>{tenantName}</small></div></div></SidebarTip>{staff&&<SidebarTip label="Abmelden" enabled={iconMode}><button className="nav-item" type="button" aria-label="Abmelden" onClick={staff.signOut}><LogOut className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Abmelden</span></button></SidebarTip>}</SidebarFooter>
-  </Sidebar>
+    <SidebarFooter className="side-footer"><SidebarTip label={`${profileName}. ${profileRole}`} enabled={iconMode}><div className="profile"><span className="avatar">{profileName.trim().charAt(0).toUpperCase()||"P"}</span><div><strong>{profileName}</strong><small>{profileRole}</small></div></div></SidebarTip><SidebarTip label={`${locationName}, ${tenantName}`} enabled={iconMode}><div className="workspace-name"><span className="workspace-icon"><MapPin size={17} strokeWidth={1.8}/></span><div>{locationName}<small>{tenantName}</small></div></div></SidebarTip>{staff&&<SidebarTip label="Passwort ändern" enabled={iconMode}><button className="nav-item" type="button" aria-label="Passwort ändern" onClick={()=>setPasswordOpen(true)}><KeyRound className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Passwort ändern</span></button></SidebarTip>}{staff&&<SidebarTip label="Abmelden" enabled={iconMode}><button className="nav-item" type="button" aria-label="Abmelden" onClick={staff.signOut}><LogOut className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Abmelden</span></button></SidebarTip>}</SidebarFooter>
+  </Sidebar>{staff?<PasswordChangeDialog open={passwordOpen} onOpenChange={setPasswordOpen}/>:null}</>
 }
 
 function Workspace(){
@@ -280,7 +285,7 @@ function Workspace(){
  const [familiesFailed,setFamiliesFailed]=useState(false);
  const [workspaceFailed,setWorkspaceFailed]=useState(false);
  const pinKey=staff?.email??"demo";
- const capabilityKey=staff?[staff.capabilities.bookings,staff.capabilities.families,staff.capabilities.team,staff.capabilities.reports,staff.capabilities.campaigns,staff.capabilities.portal,staff.capabilities.it,staff.capabilities.operations].join(","):"demo";
+ const capabilityKey=staff?[staff.capabilities.bookings,staff.capabilities.families,staff.capabilities.team,staff.capabilities.reports,staff.capabilities.campaigns,staff.capabilities.portal,staff.capabilities.it,staff.capabilities.accounts,staff.capabilities.operations].join(","):"demo";
  const [pinnedIds,setPinnedIds]=useState<AppId[]>(()=>defaultPinnedIds(null));
  const [pinDraft,setPinDraft]=useState<AppId[]>([]);
  const [editingPins,setEditingPins]=useState(false);
@@ -335,7 +340,7 @@ function Workspace(){
   if(!detailBooking) return null;
   const row=rangeBookings?.find((item)=>item.id===detailBooking)??allBookings.find((item)=>item.id===detailBooking);
   if(!row) return null;
-  const extra=row as {status?: unknown; childrenCount?: unknown; adultCount?: unknown; tables?: unknown; date?: unknown};
+  const extra=row as {status?: unknown; childrenCount?: unknown; adultCount?: unknown; tables?: unknown; date?: unknown; packageName?: unknown};
   const tables=Array.isArray(extra.tables)?extra.tables.filter((item): item is string => typeof item==="string"):undefined;
   return {
     id:row.id,
@@ -347,6 +352,7 @@ function Workspace(){
     status:typeof extra.status==="string"?extra.status:undefined,
     childrenCount:typeof extra.childrenCount==="number"?extra.childrenCount:undefined,
     adultCount:typeof extra.adultCount==="number"?extra.adultCount:undefined,
+    packageName:typeof extra.packageName==="string"?extra.packageName:undefined,
     tables,
   };
  }
@@ -600,6 +606,7 @@ function Workspace(){
   if(view==="team")return <PersonalWorkspace/>;
   if(view==="reports") return <PosDashboard/>;
   if(view==="it") return <ItWorkspace/>;
+  if(view==="accounts") return <ItUsers/>;
   if(view==="betrieb") return <section className="surface"><div className="empty-state"><ClipboardList size={26} strokeWidth={1.8}/><h3>Noch keine Checklisten</h3><p>Aufgaben und Instandhaltung sind in diesem Arbeitsplatz nicht angebunden. Es wird nichts angelegt oder abgeschlossen.</p></div></section>;
   if(view==="campaigns")return <><div className="two-cards"><AgentCard kind="weather"/><AgentCard kind="return"/></div><section className="surface"><div className="section-head"><h2>Aktivität</h2><History size={18}/></div>{logs.length?logs.map((l,i)=><div className="log-row" key={i}><CircleCheck size={19}/><div><strong>{l.title}</strong><p>{l.detail}</p></div></div>):<div className="empty-state"><Mail size={30}/><h3>Noch keine Kampagne eingeplant</h3><p>Öffne einen Vorschlag und prüfe Zielgruppe, Nachricht und Versandzeit.</p></div>}</section></>;
   if(view==="tickets")return <div className="pos-grid"><section className="surface"><div className="section-head"><h2>Eintritt</h2><Pill>Demo-Kasse</Pill></div><div className="ticket-card"><IconTile icon={Ticket}/><div><h3>Kinderticket</h3><p>Tageseintritt · Demo-Preis</p></div><strong>12,00 €</strong><button className="button soft" onClick={()=>setCart(c=>c+1)} aria-label="Kinderticket hinzufügen"><Plus size={18}/></button></div><BookingTable short/></section><section className="surface cart"><h2>Warenkorb</h2><p>{cart} × Kinderticket</p><strong className="cart-total">{(cart*12).toFixed(2).replace(".",",")} €</strong><button className="button dark" disabled={cart===0} onClick={()=>{setSale(s=>s+cart*12);setCart(0);toast("Demo-Zahlung abgeschlossen",{description:"Es wurde kein Geld abgebucht."})}}><CreditCard size={18}/>Demo-Zahlung</button><button className="text-button" onClick={()=>setCart(0)}>Leeren</button>{sale>0&&<Pill tone="green">Heute simuliert: {sale} €</Pill>}</section></div>;
@@ -608,7 +615,7 @@ function Workspace(){
  }
  function Stat({icon:Icon,label,value,note,warning=false}:{icon:LucideIcon;label:string;value:string;note:string;warning?:boolean}){return <div className="stat"><div className="stat-label"><Icon size={16}/>{label}</div><div className="stat-value">{value}</div><div className={"stat-note "+(warning?"warning":"")}>{note}</div></div>}
 
- return <SidebarProvider style={{"--sidebar-width":"440px","--sidebar-width-icon":"72px"} as CSSProperties}><Navigation view={view} onNavigate={navigate} staff={staff}/><div className="main-shell"><header className={view==="team"||view==="reports"||view==="it"||customerAreaSelect?"topbar has-area-nav"+(customerAreaSelect?" has-customer-nav":""):"topbar"}><div className="breadcrumb"><SidebarTrigger className="mobile-nav-trigger"/><h1 className="topbar-title">{title}<span className="orange-text">.</span></h1></div><div className="header-actions">{view==="team"?<div id="personal-area-slot" className="personal-area-slot"/>:null}{view==="reports"?<div id="report-area-slot" className="report-area-slot"/>:null}{view==="it"?<div id="it-area-slot" className="it-area-slot"/>:null}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<PeriodToggle value={bookingPeriod} onChange={setBookingPeriod} label="Zeitraum" align="right" />}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<ActionButton action="folder" variant="soft" onClick={()=>navigate("mappe")} />}{customerAreaSelect}{iconButton(Search,"Suchen",()=>setSearchOpen(true))}</div></header>
+ return <SidebarProvider style={{"--sidebar-width":"var(--sidebar-panel)","--sidebar-width-icon":"var(--sidebar-icon)"} as CSSProperties}><Navigation view={view} onNavigate={navigate} staff={staff}/><div className="main-shell"><header className={view==="team"||view==="reports"||view==="it"||customerAreaSelect?"topbar has-area-nav"+(customerAreaSelect?" has-customer-nav":""):"topbar"}><div className="breadcrumb"><SidebarTrigger className="mobile-nav-trigger"/><h1 className="topbar-title">{title}<span className="orange-text">.</span></h1></div><div className="header-actions">{view==="team"?<div id="personal-area-slot" className="personal-area-slot"/>:null}{view==="reports"?<div id="report-area-slot" className="report-area-slot"/>:null}{view==="it"?<div id="it-area-slot" className="it-area-slot"/>:null}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<PeriodToggle value={bookingPeriod} onChange={setBookingPeriod} label="Zeitraum" align="right" />}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<ActionButton action="folder" variant="soft" onClick={()=>navigate("mappe")} />}{customerAreaSelect}{iconButton(Search,"Suchen",()=>setSearchOpen(true))}</div></header>
  <div className="main-scroll" id="main-scroll"><main className="main-content" id="main-content">
  {view==="today"?<>
   <div className="dashboard-header">
@@ -645,7 +652,7 @@ function Workspace(){
 
  <Dialog open={rulesOpen} onOpenChange={setRulesOpen}><DialogContent className="rules-dialog" showCloseButton={false}><CloseDialog/><DialogTitle>Deine Agenten. Deine Regeln.</DialogTitle><DialogDescription>Für diese Demo gilt: Vorschläge vorbereiten, Freigabe abwarten.</DialogDescription>{(Object.keys(enabled) as Suggestion[]).map(k=><div className="rule-row" key={k}><div><strong>{k==="weather"?"Wetter-Agent":k==="return"?"Familien-Agent":"Betriebs-Agent"}</strong><p>{k==="weather"?"Ab 60 % Regenchance oder unter 40 % Auslastung":k==="return"?"Nach 60 Tagen ohne Besuch":"Bei einer Lücke im Schichtbedarf"}</p></div><Switch aria-label={(k==="weather"?"Wetter":k==="return"?"Familien":"Betrieb")+"-Hinweise"} checked={enabled[k]} onCheckedChange={v=>setEnabled(x=>({...x,[k]:v}))}/></div>)}<div className="rule-principles"><p><ShieldCheck size={17}/>Freigabe vor jeder externen Aktion</p><p><Clock3 size={17}/>Mindestens 14 Tage zwischen Kampagnen</p><p><Users size={17}/>Keine Einladungen ab 85 % erwarteter Auslastung</p><p><Mail size={17}/>Nur Kontakte mit passender Freigabe</p></div><button className="button dark" onClick={()=>setRulesOpen(false)}>Fertig</button></DialogContent></Dialog>
  <Dialog open={selectedArticle!==null} onOpenChange={v=>{if(!v)setSelectedArticle(null)}}><DialogContent className="article-dialog" showCloseButton={false}><CloseDialog/><Pill>DEMO-WISSEN</Pill><DialogTitle>{selectedArticle!==null?knowledge[selectedArticle].title:""}</DialogTitle><DialogDescription>Wissenskarte · Stand 29. September 2026</DialogDescription><p>{selectedArticle!==null?knowledge[selectedArticle].text:""}</p><div className="callout blue"><Info size={20}/><p>Diese Regeln illustrieren die Benutzeroberfläche. Sie sind noch keine bestätigten Masulino-Betriebsregeln.</p></div><button className="button dark" onClick={()=>{const t=knowledge[selectedArticle!].title;setSelectedArticle(null);ask(t)}}><Sparkles size={17}/>Masu dazu fragen</button></DialogContent></Dialog>
- <Dialog open={detailBooking!==null} onOpenChange={v=>{if(!v)setDetailBooking(null)}}><DialogContent showCloseButton={false} className="article-dialog booking-card">{(()=>{const b=openBookingCard();if(!b)return <CloseDialog/>;return <BookingDetail booking={b} checkedIn={checkedIn.includes(b.id)} canRemove={canRemoveBooking} onCheckIn={()=>markCheckIn(b.id)} onRemove={()=>{void removeReservation(b.id, reservationVersion(b)).then((ok)=>{if(ok)setDetailBooking(null)})}} />})()}</DialogContent></Dialog>
+ <Dialog open={detailBooking!==null} onOpenChange={v=>{if(!v)setDetailBooking(null)}}><DialogContent showCloseButton={false} className="view-card sm:max-w-none" onOpenAutoFocus={focusViewCardTitle}>{(()=>{const b=openBookingCard();if(!b)return <CloseDialog/>;return <BookingDetail booking={b} checkedIn={checkedIn.includes(b.id)} canRemove={canRemoveBooking} onCheckIn={()=>markCheckIn(b.id)} onRemove={()=>{void removeReservation(b.id, reservationVersion(b)).then((ok)=>{if(ok)setDetailBooking(null)})}} />})()}</DialogContent></Dialog>
  <NewBookingDialog open={newBooking} onOpenChange={setNewBooking} workspaceReady={workspaceReady} anchorDate={anchorDate} packages={livePackages} onBooked={()=>{void fetchSectionBookings("bookings").then((refreshed)=>{if(refreshed) setLiveBookings(refreshed);});setBookingRevision((value)=>value+1);}} onDemoBooking={(booking)=>setExtraBookings((rows)=>[...rows,{id:"M-DEMO-"+(rows.length+1),time:booking.time,name:booking.name,detail:booking.detail,type:"Familie",color:"blue"}])} />
  <FeedbackWidget appId={view} appName={title} />
  <Toaster position="bottom-center" richColors/>

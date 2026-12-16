@@ -1,5 +1,5 @@
 import type { Action } from "@masulino/contracts";
-import { allowedActions, type ActorContext } from "@masulino/core";
+import { allowedActions, holdsInvite, type ActorContext } from "@masulino/core";
 
 export type StaffCapabilities = {
   bookings: boolean;
@@ -11,6 +11,7 @@ export type StaffCapabilities = {
   portal: boolean;
   agents: boolean;
   it: boolean;
+  accounts: boolean;
   operations: boolean;
 };
 
@@ -31,7 +32,8 @@ export function staffCapabilities(actor: ActorContext, locationId: string | null
     portal: has("content.notice.read"),
     // The agent inbox is still a fixture. Keep it out of a signed-in workplace.
     agents: false,
-    it: has("core.users.invite") || has("core.records.manage"),
+    it: has("core.records.manage"),
+    accounts: holdsInvite(actor),
     operations: has("operations.checklist.read"),
   };
 }

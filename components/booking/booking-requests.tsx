@@ -1,17 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Baby, Banknote, Cake, CalendarDays, ChevronDown, Clock3, Info, Mail, MapPin, Package, Phone, School, User, Users, X, type LucideIcon } from "lucide-react";
+import { Cake, Info, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { ListSearch } from "@/components/booking/booking-lists";
 import { Block } from "@/components/ui/block";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { JellyButton } from "@/components/ui/jelly-button";
 import { ActionButton, RowAction } from "@/components/ui/row-action";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { actionIcon } from "@/lib/ui/actions";
-import "./booking-requests.css";
+import { bookingFacts, dayLabel, detailFacts, euro, focusViewCardTitle, personFacts, ViewCard } from "./view-card";
 import { formatDayLabel, periodCovers, type BookingPeriod } from "@/lib/booking/period";
 import {
   decideWebsiteRequest,
@@ -33,18 +34,6 @@ function statusTone(status: WebsiteRequestStatus): string {
   if (status === "bearbeitet") return "blue";
   if (status === "angenommen") return "green";
   return "orange";
-}
-
-function euro(cents: number): string {
-  const whole = Math.trunc(cents / 100).toLocaleString("de-DE");
-  const fraction = String(Math.abs(cents % 100)).padStart(2, "0");
-  return `${whole},${fraction} €`;
-}
-
-function dayLabel(iso: string): string {
-  const [year, month, day] = iso.split("-");
-  if (!year || !month || !day) return iso;
-  return `${day}.${month}.${year}`;
 }
 
 function requestDate(row: WebsiteRequestRow): string {
@@ -130,19 +119,6 @@ const requestColumns: DataColumn<WebsiteRequestRow>[] = [
   },
 ];
 
-function receivedLabel(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("de-DE", {
-    timeZone: "Europe/Berlin",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
-
 function requestName(row: WebsiteRequestRow): string {
   if (!row.payload) return "Unvollständige Anfrage";
   if (row.payload.buchung === "geburtstag") return `${row.payload.vorname} ${row.payload.nachname}`;
@@ -163,121 +139,21 @@ function requestPeople(row: WebsiteRequestRow): string {
   return `${row.payload.kinder} Kinder, ${row.payload.paedagogen} Pädagogen, ${row.payload.begleitpersonen} Begleitpersonen`;
 }
 
-function textOrDash(value: string): string {
-  return value.trim() ? value : "—";
-}
-
-type Fact = { label: string; value: string; icon: LucideIcon; wide?: boolean };
-
-const factIcon = { size: 18, strokeWidth: 1.8, "aria-hidden": true as const };
-
-function counted(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function bookingFacts(row: WebsiteRequestRow): Fact[] {
-  const payload = row.payload;
-  if (!payload) return [{ label: "Inhalt", value: "Die gespeicherten Felder lassen sich nicht anzeigen.", icon: Info }];
-  if (payload.buchung === "geburtstag") {
-    return [
-      { label: "Art", value: "Geburtstag", icon: Cake },
-      { label: "Paket", value: payload.paket === "deluxe" ? "Deluxe" : "Comfort", icon: Package },
-      { label: "Datum", value: dayLabel(payload.datum), icon: CalendarDays },
-      { label: "Zeitfenster", value: payload.zeitfenster, icon: Clock3 },
-      { label: "Kinder", value: counted(payload.kinder, "Kind", "Kinder"), icon: Baby },
-      { label: "Kleinkinder", value: counted(payload.kleinkinder, "Kleinkind", "Kleinkinder"), icon: Baby },
-      { label: "Erwachsene", value: counted(payload.erwachsene, "Erwachsener", "Erwachsene"), icon: User },
-      { label: "Preis", value: euro(payload.summeVorschau), icon: Banknote },
-    ];
-  }
-  return [
-    { label: "Art", value: "Kita", icon: School },
-    { label: "Datum", value: dayLabel(payload.wunschtermin), icon: CalendarDays },
-    { label: "Zeitfenster", value: payload.zeitfenster, icon: Clock3 },
-    { label: "Kinder", value: counted(payload.kinder, "Kind", "Kinder"), icon: Baby },
-    { label: "Pädagogen", value: counted(payload.paedagogen, "Pädagoge", "Pädagogen"), icon: Users },
-    { label: "Begleitpersonen", value: counted(payload.begleitpersonen, "Begleitperson", "Begleitpersonen"), icon: User },
-    { label: "Preis", value: euro(payload.summeVorschau), icon: Banknote },
-  ];
-}
-
-function personFacts(row: WebsiteRequestRow): Fact[] {
-  const payload = row.payload;
-  if (!payload) return [];
-  const contact = [
-    { label: "Anrede", value: payload.anrede, icon: User },
-    { label: "Adresse", value: payload.adresse, icon: MapPin, wide: true },
-    { label: "PLZ", value: payload.plz, icon: MapPin },
-    { label: "E-Mail", value: payload.email, icon: Mail, wide: true },
-    { label: "Telefon", value: payload.telefon, icon: Phone },
-  ];
-  if (payload.buchung === "geburtstag") {
-    return [
-      { label: "Geburtstagskind", value: payload.kind_name, icon: Cake },
-      { label: "Alter", value: payload.kind_alter, icon: Cake },
-      { label: "Vorname", value: payload.vorname, icon: User },
-      { label: "Nachname", value: payload.nachname, icon: User },
-      ...contact,
-    ];
-  }
-  return [
-    { label: "Einrichtung", value: payload.einrichtung, icon: School },
-    { label: "Einrichtungsart", value: payload.art, icon: School },
-    { label: "Ansprechpartner", value: payload.ansprechpartner, icon: User },
-    ...contact,
-  ];
-}
-
-function detailFacts(row: WebsiteRequestRow): Fact[] {
-  const payload = row.payload;
-  const facts: Fact[] = [{ label: "Eingang", value: receivedLabel(row.receivedAt), icon: Clock3 }];
-  if (row.reference) facts.push({ label: "Buchung", value: row.reference, icon: Package });
-  if (row.rejectionReason.trim()) facts.push({ label: "Grund", value: row.rejectionReason, icon: Info, wide: true });
-  if (!payload) return facts;
-  if (payload.buchung === "geburtstag") {
-    facts.push({ label: "Erwachsenenzusatz", value: payload.erwachsenenZusatz ? "Ja" : "Nein", icon: User });
-  }
-  facts.push(
-    { label: "Nachricht", value: textOrDash(payload.nachricht), icon: Info, wide: true },
-    { label: "Quelle", value: textOrDash(payload.quelle), icon: Info },
-  );
-  return facts;
-}
-
-function FactGrid({ facts }: { facts: Fact[] }) {
+function RejectReveal({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  const Icon = actionIcon("reject");
   return (
-    <div className="request-facts">
-      {facts.map((fact) => {
-        const Icon = fact.icon;
-        return (
-          <p key={fact.label} className={fact.wide ? "is-wide" : undefined}>
-            <Icon {...factIcon} />
-            <span>
-              <span className="request-fact-label">{fact.label}</span>
-              <strong>{fact.value}</strong>
-            </span>
-          </p>
-        );
-      })}
-    </div>
+    <TooltipProvider delayDuration={400}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <JellyButton type="button" variant="icon" tone="danger" disabled={disabled} aria-label="Ablehnen" onClick={onClick}>
+            <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+          </JellyButton>
+        </TooltipTrigger>
+        <TooltipContent side="top" align="end" sideOffset={8}>Ablehnen</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
-
-function FactFold({ title, facts }: { title: string; facts: Fact[] }) {
-  if (facts.length === 0) return null;
-  return (
-    <details className="request-fold">
-      <summary>
-        <ChevronDown className="request-fold-chevron" size={16} strokeWidth={1.8} aria-hidden="true" />
-        {title}
-      </summary>
-      <FactGrid facts={facts} />
-    </details>
-  );
-}
-
-const AcceptIcon = actionIcon("accept");
-const RejectIcon = actionIcon("reject");
 
 const requestScopes = [
   { value: "open", label: "Offen" },
@@ -313,7 +189,6 @@ export function BookingRequests({
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [armed, setArmed] = useState<{ id: string; action: "annehmen" | "ablehnen"; token: number } | null>(null);
   const pendingReason = useRef<Record<string, string>>({});
 
   const fromDate = period === "all" ? anchorDate ?? "" : "";
@@ -391,7 +266,6 @@ export function BookingRequests({
       toast("Als bearbeitet markiert");
     }
     delete pendingReason.current[row.id];
-    setArmed((current) => (current?.id === row.id && current.action === action ? null : current));
     await load();
   }
 
@@ -406,12 +280,6 @@ export function BookingRequests({
     setRejecting(false);
     setActionError("");
     setReason(row.rejectionReason);
-  }
-
-  function armRequest(row: WebsiteRequestRow, action: "annehmen" | "ablehnen") {
-    if (action === "ablehnen") pendingReason.current[row.id] = reason.trim();
-    setArmed({ id: row.id, action, token: Date.now() });
-    closeRequest();
   }
 
   async function removeRequest(row: WebsiteRequestRow) {
@@ -519,7 +387,6 @@ export function BookingRequests({
                       action="accept"
                       rowName={name}
                       disabled={busy}
-                      armToken={armed?.id === row.id && armed.action === "annehmen" ? armed.token : undefined}
                       onClick={() => { void run("annehmen", row); }}
                     />
                   ) : null}
@@ -528,7 +395,6 @@ export function BookingRequests({
                       action="reject"
                       rowName={name}
                       disabled={busy}
-                      armToken={armed?.id === row.id && armed.action === "ablehnen" ? armed.token : undefined}
                       onClick={() => { void run("ablehnen", row); }}
                     />
                   ) : null}
@@ -541,55 +407,56 @@ export function BookingRequests({
           />
         )}
       <Dialog open={selected !== null} onOpenChange={(openDialog) => { if (!openDialog) closeRequest(); }}>
-        <DialogContent showCloseButton={false} className="request-dialog sm:max-w-none">
+        <DialogContent showCloseButton={false} className="view-card sm:max-w-none" onOpenAutoFocus={focusViewCardTitle}>
           {selected ? (
-            <>
-              <div className="request-dialog-head">
-                <div className="request-dialog-title">
-                  <DialogTitle>Anfrage: {requestName(selected)}</DialogTitle>
-                  <span className={"pill " + statusTone(selected.status)}>{statusLabel[selected.status]}</span>
-                </div>
-                <div className="request-dialog-actions">
+            <ViewCard
+              name={requestName(selected)}
+              birthday={selected.kind === "geburtstag"}
+              kind="Anfrage"
+              status={statusLabel[selected.status]}
+              tone={statusTone(selected.status)}
+              description={requestWhen(selected)}
+              facts={bookingFacts(selected)}
+              people={personFacts(selected)}
+              details={detailFacts(selected)}
+              notice={
+                <>
+                  {rejecting && decidable ? (
+                    <label className="field-label view-card-reason">
+                      Grund beim Ablehnen
+                      <input autoFocus value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} />
+                    </label>
+                  ) : null}
+                  {actionError ? <div className="callout amber"><Info size={20} strokeWidth={1.8} /><p>{actionError}</p></div> : null}
+                </>
+              }
+              actions={
+                <>
                   {decidable && canDecide ? (
-                    <JellyButton type="button" variant="soft" tone="danger" disabled={busy} onClick={() => {
-                      if (!rejecting) {
-                        setRejecting(true);
-                        return;
-                      }
-                      armRequest(selected, "ablehnen");
-                    }}>
-                      <RejectIcon size={18} strokeWidth={1.8} aria-hidden="true" />
-                      <span>Ablehnen</span>
-                    </JellyButton>
+                    rejecting ? (
+                      <RowAction
+                        action="reject"
+                        rowName={requestName(selected)}
+                        disabled={busy}
+                        onClick={() => {
+                          pendingReason.current[selected.id] = reason.trim();
+                          void run("ablehnen", selected);
+                        }}
+                      />
+                    ) : (
+                      <RejectReveal disabled={busy} onClick={() => setRejecting(true)} />
+                    )
                   ) : null}
                   {acceptable && canAccept ? (
-                    <JellyButton type="button" variant="soft" tone="present" disabled={busy} onClick={() => armRequest(selected, "annehmen")}>
-                      <AcceptIcon size={18} strokeWidth={1.8} aria-hidden="true" />
-                      <span>Annehmen</span>
-                    </JellyButton>
+                    <RowAction action="accept" rowName={requestName(selected)} disabled={busy} onClick={() => { void run("annehmen", selected); }} />
                   ) : null}
                   {selected.status === "abgelehnt" && canDecide ? (
-                    <ActionButton action="remove" variant="icon" disabled={busy} onClick={() => { void removeRequest(selected); }} />
+                    <RowAction action="remove" rowName={requestName(selected)} disabled={busy} onClick={() => { void removeRequest(selected); }} />
                   ) : null}
-                  <DialogClose className="icon-button request-dialog-close" aria-label="Schließen"><X size={18} strokeWidth={1.8} /></DialogClose>
-                </div>
-              </div>
-              <DialogDescription className="sr-only">{requestWhen(selected)}</DialogDescription>
-              {rejecting && decidable ? (
-                <label className="field-label request-reason">
-                  Grund beim Ablehnen
-                  <input autoFocus value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} />
-                </label>
-              ) : null}
-              {actionError ? <div className="callout amber"><Info size={20} strokeWidth={1.8} /><p>{actionError}</p></div> : null}
-              <section className="request-section" aria-label="Buchungsinformationen">
-                <h3>Buchungsinformationen</h3>
-                <FactGrid facts={bookingFacts(selected)} />
-              </section>
-              {acceptable ? <p className="request-fine">Annehmen legt die Buchung an. Es geht keine Nachricht raus.</p> : null}
-              <FactFold title="Personendaten" facts={personFacts(selected)} />
-              <FactFold title="Buchungsdetails" facts={detailFacts(selected)} />
-            </>
+                  <DialogClose className="icon-button" aria-label="Schließen"><X size={16} strokeWidth={1.8} aria-hidden="true" /></DialogClose>
+                </>
+              }
+            />
           ) : null}
         </DialogContent>
       </Dialog>

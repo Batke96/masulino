@@ -3,17 +3,17 @@
   --gs-surface: var(--background);
   --gs-highlight: var(--muted);
   --gs-text: var(--text);
-  --gs-radius: 14px;
-  --gs-inner-radius: 10px;
-  --gs-chip: 36px;
-  --gs-row: 32px;
-  --gs-font: 13px;
+  --gs-radius: var(--radius-surface);
+  --gs-inner-radius: var(--radius-control);
+  --gs-chip: var(--space-9);
+  --gs-row: var(--space-8);
+  --gs-font: var(--text-label);
   --gs-menu-w: 100%;
-  --gs-pop: 180ms;
-  --gs-pop-out: 120ms;
-  --gs-glide: 220ms;
+  --gs-pop: var(--motion-duration-standard);
+  --gs-pop-out: var(--motion-duration-fast);
+  --gs-glide: var(--motion-duration-standard);
   --gs-origin: top left;
-  --gs-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --gs-ease-out: var(--motion-easing-standard);
 
   position: relative;
   display: inline-block;
@@ -32,10 +32,10 @@
   width: 100%;
   box-sizing: border-box;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: var(--gs-chip);
   margin: 0;
-  padding: 0 8px 0 10px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--gs-inner-radius);
   background: var(--gs-highlight);
@@ -52,8 +52,8 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   transition:
-    background-color 100ms ease,
-    transform 160ms var(--gs-ease-out);
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    transform var(--motion-duration-fast) var(--gs-ease-out);
 }
 
 .glide-select__trigger:disabled {
@@ -72,7 +72,7 @@
 
 .glide-select[data-variant="button"] .glide-select__trigger {
   padding: 0 var(--space-4);
-  border-radius: 18px;
+  border-radius: var(--radius-surface);
   background: var(--ink);
   color: var(--primary-foreground);
   font-family: inherit;
@@ -99,7 +99,7 @@
 .glide-select[data-variant="button"] .glide-select__menu,
 .glide-select[data-variant="button"] .glide-select__option,
 .glide-select[data-variant="button"] .glide-select__pill {
-  border-radius: 18px;
+  border-radius: var(--radius-surface);
 }
 
 .glide-select[data-variant="button"] .glide-select__option,
@@ -127,13 +127,13 @@
 }
 
 .glide-select[data-swap] .glide-select__label {
-  animation: gs-swap 160ms ease;
+  animation: gs-swap var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 @keyframes gs-swap {
   from {
     opacity: 0.6;
-    filter: blur(2px);
+    filter: blur(var(--mark));
   }
 }
 
@@ -141,7 +141,7 @@
   display: inline-flex;
   flex-shrink: 0;
   color: color-mix(in srgb, var(--gs-text) 55%, transparent);
-  transition: transform 200ms var(--gs-ease-out);
+  transition: transform var(--motion-duration-standard) var(--gs-ease-out);
 }
 
 .glide-select__trigger[aria-expanded="true"] .glide-select__chevron {
@@ -154,7 +154,7 @@
   width: 100%;
   min-width: 100%;
   box-sizing: border-box;
-  padding: 4px;
+  padding: var(--space-1);
   border: 0;
   border-radius: var(--gs-radius);
   background: var(--gs-surface);
@@ -178,11 +178,11 @@
 }
 
 .glide-select__menu[data-side="bottom"] {
-  top: calc(100% + 6px);
+  top: calc(100% + var(--space-2));
 }
 
 .glide-select__menu[data-side="top"] {
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + var(--space-2));
 }
 
 .glide-select__menu[data-align="left"] {
@@ -224,7 +224,7 @@
   pointer-events: none;
   transition:
     transform var(--gs-glide) var(--gs-ease-out),
-    opacity 150ms ease;
+    opacity var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 .glide-select__option {
@@ -232,9 +232,9 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: var(--gs-row);
-  padding: 0 8px 0 10px;
+  padding: 0 var(--space-2);
   border-radius: var(--gs-inner-radius);
   color: var(--gs-text);
   font-size: var(--gs-font);
@@ -242,7 +242,7 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 150ms ease;
+  transition: background-color var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 .glide-select__option[aria-selected="true"] {
@@ -265,7 +265,7 @@
 .glide-select__tag {
   flex-shrink: 0;
   color: color-mix(in srgb, var(--gs-text) 55%, transparent);
-  font-size: calc(var(--gs-font) - 2px);
+  font-size: var(--text-meta);
 }
 
 .glide-select__check {
@@ -290,7 +290,7 @@
   }
 
   .glide-select__pill {
-    transition: opacity 150ms ease;
+    transition: opacity var(--motion-duration-fast) var(--motion-easing-standard);
   }
 
   .glide-select__chevron {
@@ -298,7 +298,7 @@
   }
 
   .glide-select__trigger {
-    transition: background-color 100ms ease;
+    transition: background-color var(--motion-duration-fast) var(--motion-easing-standard);
   }
 
   .glide-select__trigger:not(:disabled):active {
