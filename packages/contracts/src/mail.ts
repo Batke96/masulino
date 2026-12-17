@@ -87,11 +87,11 @@ export const mailRuleCatalog: Record<
 /** Built-in wording. `{Name}` and the other tokens are filled per booking. */
 export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
   confirmation: {
-    subject: "Bestätigung Ihrer Buchung {Buchung}",
+    subject: "Bestätigung Ihrer Buchung",
     text: [
       "Hallo {Name},",
       "",
-      "wir bestätigen Ihre Buchung {Buchung}.",
+      "wir bestätigen Ihre Buchung.",
       "Paket: {Paket}",
       "Termin: {Termin}",
       "",
@@ -102,11 +102,11 @@ export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
     ].join("\n"),
   },
   reminder: {
-    subject: "Erinnerung: Buchung {Buchung} morgen",
+    subject: "Erinnerung an Ihre Buchung",
     text: [
       "Hallo {Name},",
       "",
-      "kurze Erinnerung an Ihre Buchung {Buchung} ({Paket}) am {Termin}.",
+      "kurze Erinnerung an Ihre Buchung ({Paket}) am {Termin}.",
       "",
       venueCancellationPolicy,
       "",
@@ -130,11 +130,11 @@ export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
     ].join("\n"),
   },
   cancellation: {
-    subject: "Stornierung Ihrer Buchung {Buchung}",
+    subject: "Stornierung Ihrer Buchung",
     text: [
       "Hallo {Name},",
       "",
-      "Ihre Buchung {Buchung} ({Paket}) am {Termin} wurde storniert.",
+      "Ihre Buchung ({Paket}) am {Termin} wurde storniert.",
       "",
       venueCancellationPolicy,
       "",
@@ -147,14 +147,16 @@ export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
 const placeholder = /\{(Name|Buchung|Paket|Termin|Datum|Grund)\}/g;
 
 export function fillMailTemplate(template: MailDraft, payload: ReservationMailPayload): { subject: string; text: string } {
-  const when = `${formatGermanDate(payload.localDate)} um ${payload.localTime} Uhr`;
+  const date = formatGermanDate(payload.localDate);
+  const clock = /^\d{2}:\d{2}$/.test(payload.localTime) ? payload.localTime : "";
+  const when = clock ? `${date} um ${clock} Uhr` : date;
   const reason = payload.reason?.trim() ?? "";
   const values: Record<string, string> = {
     Name: payload.organizerName,
     Buchung: payload.reference,
     Paket: payload.packageName,
     Termin: when,
-    Datum: formatGermanDate(payload.localDate),
+    Datum: date,
     Grund: reason,
   };
   const fill = (value: string) => value.replace(placeholder, (token, key: string) => values[key] ?? token);

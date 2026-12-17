@@ -180,7 +180,7 @@ export function ItMails() {
         }
         note={
           loaded
-            ? "Platzhalter {Name}, {Buchung}, {Paket}, {Termin}, {Datum} und {Grund}. Die Vorschau setzt Anna Beispiel, Deluxe, 09.12.2026, 14:30 Uhr ein. Der Versand nutzt die gespeicherte Vorlage."
+            ? "Platzhalter {Name}, {Paket}, {Termin}, {Datum} und {Grund}. Die Vorschau setzt Anna Beispiel, Deluxe, 09.12.2026, 14:30 Uhr ein. Der Versand nutzt die gespeicherte Vorlage."
             : notice || "Die Regeln werden geladen."
         }
       >

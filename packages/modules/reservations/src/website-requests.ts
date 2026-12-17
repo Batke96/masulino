@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   AppError,
+  birthdayPackages,
   createBookingSchema,
   isAppError,
   isCalendarDate,
@@ -322,7 +323,7 @@ function rejectionMail(booking: WebsiteBooking, reason: string): ReservationMail
     reference: "",
     localDate: booking.datum,
     localTime: windowStart(booking.zeitfenster),
-    packageName: booking.paket === "deluxe" ? "Deluxe" : "Comfort",
+    packageName: birthdayPackages.find((item) => item.code === booking.paket)?.name ?? booking.paket,
     cancellationPolicy: "",
     reservationId: "",
     version: 1,

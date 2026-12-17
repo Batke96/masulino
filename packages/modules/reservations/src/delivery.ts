@@ -17,6 +17,13 @@ import { ensureMailRules, mailJobType, payloadWithRule, readMailRule, reminderSc
 import { readSmtpConfig, sendSmtpMail } from "./smtp";
 import { reminderAt } from "./time";
 
+/** Clock in the venue zone. Accepts the Date from node-pg and the string some query paths return. */
+export function reservationLocalTime(startsAt: Date | string, timezone: string): string {
+  const instant = new Date(startsAt);
+  const clock = DateTime.fromJSDate(instant).setZone(timezone);
+  return clock.isValid ? clock.toFormat("HH:mm") : "";
+}
+
 type DeliveryInput = {
   tenantId: string;
   locationId: string;
@@ -54,7 +61,7 @@ async function loadMailContext(tx: Tx, input: DeliveryInput): Promise<Reservatio
   if (!row?.organizer_email) return null;
   const timezone = input.timezone || row.timezone || "Europe/Berlin";
   const localDate = input.localDate || row.local_date;
-  const localTime = DateTime.fromJSDate(row.starts_at, { zone: "utc" }).setZone(timezone).toFormat("HH:mm");
+  const localTime = reservationLocalTime(row.starts_at, timezone);
   return {
     kind: "confirmation",
     to: row.organizer_email,

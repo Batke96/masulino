@@ -3,6 +3,7 @@ import {
   formatGermanDate,
   formatReservationMail,
   handleOutboxJob,
+  reservationLocalTime,
   type ReservationMailPayload,
 } from "./delivery";
 import { readSmtpConfig } from "./smtp";
@@ -28,12 +29,25 @@ describe("reservation mail", () => {
 
   it("formats a German confirmation", () => {
     const mail = formatReservationMail(sample);
-    expect(mail.subject).toContain("MS-TEST1");
+    expect(mail.subject).toBe("Bestätigung Ihrer Buchung");
     expect(mail.text).toContain("Anna Beispiel");
     expect(mail.text).toContain("05.12.2026 um 14:30 Uhr");
     expect(mail.text).toContain("Paket: Deluxe");
+    expect(mail.text).toContain("wir bestätigen Ihre Buchung.");
+    expect(mail.text).not.toContain("MS-TEST1");
     expect(mail.text).toContain("Bis 7 Tage vor dem Termin ist eine kostenfreie Stornierung möglich.");
     expect(mail.text).not.toContain("{Hinweis}");
+  });
+
+  it("reads the venue clock from a timestamp string", () => {
+    expect(reservationLocalTime("2026-12-22T13:30:00.000Z", "Europe/Berlin")).toBe("14:30");
+    expect(reservationLocalTime(new Date("2026-12-22T13:30:00.000Z"), "Europe/Berlin")).toBe("14:30");
+  });
+
+  it("drops a clock the sender could not read", () => {
+    const mail = formatReservationMail({ ...sample, localTime: "Invalid DateTime" });
+    expect(mail.text).toContain("Termin: 05.12.2026");
+    expect(mail.text).not.toContain("Invalid DateTime");
   });
 
   it("formats reminder and cancellation subjects", () => {
@@ -75,8 +89,9 @@ describe("reservation mail", () => {
 
   it("keeps the built-in wording when the stored template is blank", () => {
     const mail = formatReservationMail({ ...sample, templateSubject: "  ", templateText: "" });
-    expect(mail.subject).toContain("MS-TEST1");
+    expect(mail.subject).toBe("Bestätigung Ihrer Buchung");
     expect(mail.text).toContain("wir bestätigen Ihre Buchung");
+    expect(mail.text).not.toContain("MS-TEST1");
   });
 
   it("ignores unrelated outbox job types", async () => {
