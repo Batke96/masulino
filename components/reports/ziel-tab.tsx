@@ -1,6 +1,7 @@
 "use client"
 
 import { KpiSlots } from "@/components/reports/kpi-slots"
+import { Block } from "@/components/ui/block"
 import { ReportLead } from "@/components/reports/report-lead"
 import { PeriodCompare } from "@/components/reports/period-compare"
 import { monthTitle } from "@/lib/reports/dates"
@@ -25,13 +26,13 @@ export function ZielTab({
   onChoice: (index: number, choice: SlotChoice) => void
 }) {
   if (state === "failed") {
-    return <section className="surface"><p role="alert">Das Ziel ist gerade nicht erreichbar.</p></section>
+    return <Block><p role="alert">Das Ziel ist gerade nicht erreichbar.</p></Block>
   }
   if (state === "loading" || !report) {
-    return <section className="surface"><p aria-live="polite">Das Ziel wird geladen.</p></section>
+    return <Block><p aria-live="polite">Das Ziel wird geladen.</p></Block>
   }
   if (report.empty || state === "empty") {
-    return <section className="surface"><p>Für diesen Standort liegen noch keine Kassenpositionen vor.</p></section>
+    return <Block><p>Für diesen Standort liegen noch keine Kassenpositionen vor.</p></Block>
   }
 
   const view = targetView(report)
@@ -45,8 +46,7 @@ export function ZielTab({
         <ReportLead note={`Das Tagesziel ist der mittlere Umsatz desselben Wochentags${report.targetLabel ? ` aus ${report.targetLabel}` : ""}. Gezählt sind die Tage mit einem Ziel bis zum letzten erfassten Tag.`} />
         <KpiSlots facts={facts} choices={choices} onChange={onChoice} />
         {view.splits.length > 0 ? (
-          <section className="surface">
-            <div className="section-head"><h2>Wochentage und Wochenende</h2></div>
+          <Block title="Wochentage und Wochenende">
             <div className="grid gap-4 sm:grid-cols-2">
               {view.splits.map((split) => (
                 <div key={split.label}>
@@ -56,7 +56,7 @@ export function ZielTab({
                 </div>
               ))}
             </div>
-          </section>
+          </Block>
         ) : (
           <p>Für diesen Monat liegt kein Tagesziel vor.</p>
         )}

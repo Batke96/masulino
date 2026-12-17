@@ -57,13 +57,13 @@ export function KasseTab({
   }, [report?.month, report?.year, view])
 
   if (state === "failed") {
-    return <section className="surface"><p role="alert">Die Kassenauswertung ist gerade nicht erreichbar. Es wurde nichts neu berechnet.</p></section>
+    return <Block><p role="alert">Die Kassenauswertung ist gerade nicht erreichbar. Es wurde nichts neu berechnet.</p></Block>
   }
   if (state === "loading" || !report) {
-    return <section className="surface"><p aria-live="polite">Die Kassenauswertung wird geladen.</p></section>
+    return <Block><p aria-live="polite">Die Kassenauswertung wird geladen.</p></Block>
   }
   if (report.empty || state === "empty") {
-    return <section className="surface"><p>Für diesen Standort liegen noch keine Kassenpositionen vor.</p></section>
+    return <Block><p>Für diesen Standort liegen noch keine Kassenpositionen vor.</p></Block>
   }
 
   const facts = factsInCatalog("kasse", kasseFacts(report, localDate))
@@ -125,13 +125,10 @@ export function KasseTab({
         <KpiSlots facts={facts} choices={choices} onChange={onChoice} />
       </Block>
 
-      <Block title="Umsatzverteilung" windowClassName="report-open">
+      <div className="report-block">
         <div className="grid gap-4 lg:grid-cols-2">
-          <section className="surface">
-            <div className="section-head flex-wrap">
-              <h2>Verteilung</h2>
-              <p className="fine-print" aria-live="polite">{activeGroup ? `${activeGroup.label} filtert die Kategorien` : "Ein Segment filtert die Kategorien"}</p>
-            </div>
+          <Block title="Verteilung">
+            <p className="fine-print" aria-live="polite">{activeGroup ? `${activeGroup.label} filtert die Kategorien` : "Ein Segment filtert die Kategorien"}</p>
             <div className="relative">
               <ChartContainer config={{}} className="mx-auto aspect-square max-h-72">
                 <PieChart>
@@ -184,16 +181,18 @@ export function KasseTab({
               {report.gastroPerChild !== null ? `Gastro je Kind ${euro(report.gastroPerChild)}. ` : ""}
               {report.chipsPerChild !== null ? `Chips je Kind ${count(report.chipsPerChild)}.` : ""}
             </p>
-          </section>
-          <section className="surface" id="kategorien-liste">
-            <div className="section-head flex-wrap">
-              <h2 id="kategorien-titel">{category ?? "Kategorien"}</h2>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <p className="fine-print" aria-live="polite">{activeGroup ? `Nur ${activeGroup.label} · ` : ""}Nach Umsatz</p>
+          </Block>
+          <Block
+            title={category ?? "Kategorien"}
+            actions={category || activeGroup ? (
+              <>
                 {category ? <JellyButton variant="soft" onClick={() => setCategory(null)}>Alle Kategorien</JellyButton> : null}
                 {activeGroup ? <JellyButton variant="soft" onClick={() => { setGroup(null); setCategory(null) }}>Alle Gruppen</JellyButton> : null}
-              </div>
-            </div>
+              </>
+            ) : undefined}
+          >
+            <p className="fine-print" id="kategorien-titel" aria-live="polite">{activeGroup ? `Nur ${activeGroup.label} · ` : ""}Nach Umsatz</p>
+            <div id="kategorien-liste">
             <BarList
               label={category ? "Produkte" : "Kategorien"}
               selected={category}
@@ -213,9 +212,10 @@ export function KasseTab({
                 }
               })}
             />
-          </section>
+            </div>
+          </Block>
         </div>
-      </Block>
+      </div>
 
       {view === "month" ? (
         <Block title="Monatsübersicht">
@@ -262,10 +262,8 @@ export function KasseTab({
       ) : null}
 
       <section className="report-block">
-        <div className="section-head"><h2>Vergleich</h2></div>
         {view === "month" ? (
-          <section className="surface">
-            <div className="section-head"><h2>Vormonat</h2></div>
+          <Block title="Vormonat">
             {previousState === "loading" ? <p aria-live="polite">Der Vormonat wird geladen.</p> : null}
             {previousState === "failed" ? <p role="alert">Der Vormonat ist gerade nicht erreichbar.</p> : null}
             {previousState === "missing" ? <p>Für den Vormonat liegen keine Kassenpositionen vor.</p> : null}
@@ -283,12 +281,10 @@ export function KasseTab({
                 </div>
               </div>
             ) : null}
-          </section>
+          </Block>
         ) : null}
-        <section className="surface">
-          <div className="section-head flex-wrap">
-            <h2>Verlauf</h2>
-            <JellyRadio
+        <Block title="Verlauf">
+          <JellyRadio
               items={[
                 { value: "gross", label: "Umsatz" },
                 { value: "quantity", label: "Stück" },
@@ -313,7 +309,6 @@ export function KasseTab({
               stiffness={780}
               ariaLabel="Kennzahl im Verlauf"
             />
-          </div>
           <p className="fine-print mb-3">
             {measure === "gross" ? "Umsatz in Euro." : "Stück."} Gesamter Standort, ohne Filter aus der Verteilung. {report.year} gegen {report.year ? report.year - 1 : "das Vorjahr"}.{compareFrom}{partialNote}
           </p>
@@ -330,7 +325,7 @@ export function KasseTab({
               <ChartLegend content={<ChartLegendContent />} />
             </ComposedChart>
           </ChartContainer>
-        </section>
+        </Block>
       </section>
     </div>
   )

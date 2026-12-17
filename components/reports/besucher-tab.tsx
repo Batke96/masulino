@@ -1,6 +1,7 @@
 "use client"
 
 import { KpiSlots } from "@/components/reports/kpi-slots"
+import { Block } from "@/components/ui/block"
 import { PeriodCompare } from "@/components/reports/period-compare"
 import { ReportLead } from "@/components/reports/report-lead"
 import { bookingWindow, type SpanBooking } from "@/lib/reports/booking-window"
@@ -29,13 +30,13 @@ export function BesucherTab({
   onChoice: (index: number, choice: SlotChoice) => void
 }) {
   if (reportState === "failed" && rowsState === "failed") {
-    return <section className="surface"><p role="alert">Die Besucherauswertung ist gerade nicht erreichbar.</p></section>
+    return <Block><p role="alert">Die Besucherauswertung ist gerade nicht erreichbar.</p></Block>
   }
   if (clock === "loading" || (reportState === "loading" && !report) || (rowsState === "loading" && !rows)) {
-    return <section className="surface"><p aria-live="polite">Die Besucherauswertung wird geladen.</p></section>
+    return <Block><p aria-live="polite">Die Besucherauswertung wird geladen.</p></Block>
   }
   if (clock === "failed" && !report) {
-    return <section className="surface"><p role="alert">Der heutige Tag ist nicht bekannt. Die Besucher können nicht eingeordnet werden.</p></section>
+    return <Block><p role="alert">Der heutige Tag ist nicht bekannt. Die Besucher können nicht eingeordnet werden.</p></Block>
   }
 
   const anchor = report?.month ? `${report.month}-01` : localDate

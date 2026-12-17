@@ -1,6 +1,7 @@
 "use client"
 
 import { OccupancyPanel } from "@/components/booking/occupancy-panel"
+import { Block } from "@/components/ui/block"
 import { KpiSlots } from "@/components/reports/kpi-slots"
 import { ReportLead } from "@/components/reports/report-lead"
 import { PeriodCompare } from "@/components/reports/period-compare"
@@ -25,16 +26,16 @@ export function BuchungenTab({
   onChoice: (index: number, choice: SlotChoice) => void
 }) {
   if (clock === "failed") {
-    return <section className="surface"><p role="alert">Der heutige Tag ist nicht bekannt. Die Buchungen können nicht eingeordnet werden.</p></section>
+    return <Block><p role="alert">Der heutige Tag ist nicht bekannt. Die Buchungen können nicht eingeordnet werden.</p></Block>
   }
   if (clock === "loading" || !localDate) {
-    return <section className="surface"><p aria-live="polite">Der heutige Tag wird geladen.</p></section>
+    return <Block><p aria-live="polite">Der heutige Tag wird geladen.</p></Block>
   }
   if (state === "failed") {
-    return <section className="surface"><p role="alert">Die Buchungen sind gerade nicht erreichbar. Es wurde nichts neu berechnet.</p></section>
+    return <Block><p role="alert">Die Buchungen sind gerade nicht erreichbar. Es wurde nichts neu berechnet.</p></Block>
   }
   if (state === "loading" || !rows) {
-    return <section className="surface"><p aria-live="polite">Die Buchungen werden geladen.</p></section>
+    return <Block><p aria-live="polite">Die Buchungen werden geladen.</p></Block>
   }
 
   const window = bookingWindow(rows, localDate)

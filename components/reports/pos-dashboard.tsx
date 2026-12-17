@@ -7,6 +7,7 @@ import { GeburtstageTab } from "@/components/reports/geburtstage-tab"
 import { KasseTab } from "@/components/reports/kasse-tab"
 import { ReportPeriodTools, ReportTabNav } from "@/components/reports/report-nav"
 import { ZielTab } from "@/components/reports/ziel-tab"
+import { Block } from "@/components/ui/block"
 import type { SpanBooking } from "@/lib/reports/booking-window"
 import { monthBounds, reportSpan, shiftMonth } from "@/lib/reports/dates"
 import { initialSlots, tabLabel, type SlotChoice, type TabId } from "@/lib/reports/measures"
@@ -205,10 +206,9 @@ export function PosDashboard() {
 
   if (!isWorkspaceMode()) {
     return (
-      <section className="surface">
-        <div className="section-head"><h2>Auswertungen</h2></div>
+      <Block title="Auswertungen">
         <p>Der Kassenumsatz erscheint hier nach der Anmeldung und dem Import der Kassenpositionen.</p>
-      </section>
+      </Block>
     )
   }
 

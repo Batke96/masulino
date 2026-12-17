@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { JellyButton } from "@/components/ui/jelly-button";
 import type { StaffCapabilities } from "@/lib/workspace/capabilities";
 import { enableWorkspace } from "@/lib/workspace/client";
 import {
@@ -158,7 +159,7 @@ export function StaffAccess({ children }: { children: ReactNode }) {
           <>
             <h1>Kein Zugriff</h1>
             <p>Für dieses Konto ist kein aktiver Betrieb freigeschaltet.</p>
-            <button className="button soft" type="button" onClick={signOut}>Abmelden</button>
+            <JellyButton variant="soft" type="button" onClick={signOut}>Abmelden</JellyButton>
           </>
         ) : null}
         {access === "login" ? (
@@ -192,14 +193,14 @@ export function StaffAccess({ children }: { children: ReactNode }) {
             >
               <label className="field-label">E-Mail<input name="email" type="email" autoComplete="username" required /></label>
               <label className="field-label">Passwort<input name="password" type="password" autoComplete="current-password" required /></label>
-              <button className="button dark full-width" type="submit" disabled={pending}>
+              <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>
                 {pending ? "Wird geprüft …" : "Anmelden"}
-              </button>
+              </JellyButton>
             </form>
             {notice ? <p role="status">{notice}</p> : null}
-            <button className="text-button" type="button" onClick={() => { setError("none"); setAccess("forgot"); }}>
+            <JellyButton variant="soft" type="button" onClick={() => { setError("none"); setAccess("forgot"); }}>
               Passwort vergessen
-            </button>
+            </JellyButton>
             <details className="staff-gate-hint">
               <summary>Lokaler Entwicklerzugang</summary>
               <p>user@example.test · password</p>
@@ -376,14 +377,14 @@ function MfaCodeForm({
           {backup ? "Wiederherstellungscode" : "Code"}
           <input name="code" inputMode={backup ? "text" : "numeric"} autoComplete="one-time-code" required />
         </label>
-        <button className="button dark full-width" type="submit" disabled={pending}>
+        <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>
           {pending ? "Wird geprüft …" : "Bestätigen"}
-        </button>
+        </JellyButton>
       </form>
-      <button className="text-button" type="button" onClick={() => setBackup((value) => !value)}>
+      <JellyButton variant="soft" type="button" onClick={() => setBackup((value) => !value)}>
         {backup ? "Authenticator-Code verwenden" : "Wiederherstellungscode verwenden"}
-      </button>
-      <button className="button soft" type="button" onClick={onCancel}>Abmelden</button>
+      </JellyButton>
+      <JellyButton variant="soft" type="button" onClick={onCancel}>Abmelden</JellyButton>
     </>
   );
 }
@@ -427,7 +428,7 @@ function MfaEnroll({
             }}
           >
             <label className="field-label">Code aus der App<input name="code" inputMode="numeric" autoComplete="one-time-code" required /></label>
-            <button className="button dark full-width" type="submit" disabled={pending}>Bestätigen</button>
+            <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>Bestätigen</JellyButton>
           </form>
         </>
       ) : (
@@ -440,10 +441,10 @@ function MfaEnroll({
           }}
         >
           <label className="field-label">Passwort zur Bestätigung<input name="password" type="password" autoComplete="current-password" required /></label>
-          <button className="button dark full-width" type="submit" disabled={pending}>Geheimnis erzeugen</button>
+          <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>Geheimnis erzeugen</JellyButton>
         </form>
       )}
-      <button className="button soft" type="button" onClick={onCancel}>Abmelden</button>
+      <JellyButton variant="soft" type="button" onClick={onCancel}>Abmelden</JellyButton>
     </>
   );
 }
@@ -478,11 +479,11 @@ function PasswordGateForm({
       >
         <label className="field-label">Bisheriges Passwort<input name="current" type="password" autoComplete="current-password" required /></label>
         <label className="field-label">Neues Passwort<input name="next" type="password" minLength={12} maxLength={200} autoComplete="new-password" required /></label>
-        <button className="button dark full-width" type="submit" disabled={pending}>
+        <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>
           {pending ? "Wird gespeichert …" : "Passwort festlegen"}
-        </button>
+        </JellyButton>
       </form>
-      <button className="button soft" type="button" onClick={onCancel}>Abmelden</button>
+      <JellyButton variant="soft" type="button" onClick={onCancel}>Abmelden</JellyButton>
     </>
   );
 }
@@ -512,11 +513,11 @@ function ForgotPasswordForm({
         }}
       >
         <label className="field-label">E-Mail<input name="email" type="email" autoComplete="username" required /></label>
-        <button className="button dark full-width" type="submit" disabled={pending}>
+        <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>
           {pending ? "Wird geprüft …" : "Link anfordern"}
-        </button>
+        </JellyButton>
       </form>
-      <button className="button soft" type="button" onClick={onCancel}>Zur Anmeldung</button>
+      <JellyButton variant="soft" type="button" onClick={onCancel}>Zur Anmeldung</JellyButton>
     </>
   );
 }
@@ -546,11 +547,11 @@ function ResetPasswordForm({
         }}
       >
         <label className="field-label">Neues Passwort<input name="password" type="password" minLength={12} maxLength={200} autoComplete="new-password" required /></label>
-        <button className="button dark full-width" type="submit" disabled={pending}>
+        <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>
           {pending ? "Wird gespeichert …" : "Passwort setzen"}
-        </button>
+        </JellyButton>
       </form>
-      <button className="button soft" type="button" onClick={onCancel}>Zur Anmeldung</button>
+      <JellyButton variant="soft" type="button" onClick={onCancel}>Zur Anmeldung</JellyButton>
     </>
   );
 }

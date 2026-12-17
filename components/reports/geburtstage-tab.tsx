@@ -1,6 +1,7 @@
 "use client"
 
 import { KpiSlots } from "@/components/reports/kpi-slots"
+import { Block } from "@/components/ui/block"
 import { ReportLead } from "@/components/reports/report-lead"
 import { PeriodCompare } from "@/components/reports/period-compare"
 import { bookingWindow, type SpanBooking } from "@/lib/reports/booking-window"
@@ -25,16 +26,16 @@ export function GeburtstageTab({
   onChoice: (index: number, choice: SlotChoice) => void
 }) {
   if (clock === "failed") {
-    return <section className="surface"><p role="alert">Der heutige Tag ist nicht bekannt. Die Feiern können nicht eingeordnet werden.</p></section>
+    return <Block><p role="alert">Der heutige Tag ist nicht bekannt. Die Feiern können nicht eingeordnet werden.</p></Block>
   }
   if (clock === "loading" || !localDate) {
-    return <section className="surface"><p aria-live="polite">Der heutige Tag wird geladen.</p></section>
+    return <Block><p aria-live="polite">Der heutige Tag wird geladen.</p></Block>
   }
   if (state === "failed") {
-    return <section className="surface"><p role="alert">Die Feiern sind gerade nicht erreichbar.</p></section>
+    return <Block><p role="alert">Die Feiern sind gerade nicht erreichbar.</p></Block>
   }
   if (state === "loading" || !rows) {
-    return <section className="surface"><p aria-live="polite">Die Feiern werden geladen.</p></section>
+    return <Block><p aria-live="polite">Die Feiern werden geladen.</p></Block>
   }
 
   const window = bookingWindow(rows, localDate)
@@ -46,8 +47,7 @@ export function GeburtstageTab({
       <section className="report-block">
         <ReportLead note={`Heute im Haus, ${longDate(localDate)}. Gezählt werden Reservierungen, deren Paket ein Geburtstag ist.`} />
         <KpiSlots facts={facts} choices={choices} onChange={onChoice} />
-        <section className="surface">
-          <div className="section-head"><h2>Heute</h2></div>
+        <Block title="Heute">
           <div className="mb-4 grid gap-4 sm:grid-cols-3">
             <div>
               <p className="text-sm text-muted-foreground">Geburtstage</p>
@@ -86,7 +86,7 @@ export function GeburtstageTab({
               </tbody>
             </table>
           )}
-        </section>
+        </Block>
       </section>
       <PeriodCompare
         title="Vergleich"

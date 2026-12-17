@@ -6,8 +6,8 @@ import { PanelLeftIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { useIsMobile } from "@/hooks/use-mobile"
+import { JellyButton } from "@/components/ui/jelly-button"
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -259,25 +259,24 @@ function SidebarTrigger({
   className,
   onClick,
   ...props
-}: React.ComponentProps<typeof Button>) {
+}: React.ComponentProps<typeof JellyButton>) {
   const { toggleSidebar } = useSidebar()
 
   return (
-    <Button
+    <JellyButton
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
-      variant="ghost"
-      size="icon"
-      className={cn("size-7", className)}
+      variant="icon"
+      className={className}
       onClick={(event) => {
         onClick?.(event)
         toggleSidebar()
       }}
       {...props}
     >
-      <PanelLeftIcon />
+      <PanelLeftIcon size={16} strokeWidth={1.8} aria-hidden="true" />
       <span className="sr-only">Toggle Sidebar</span>
-    </Button>
+    </JellyButton>
   )
 }
 
