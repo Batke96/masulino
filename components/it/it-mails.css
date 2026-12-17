@@ -33,10 +33,17 @@
   list-style: none;
 }
 
+.mail-switch-cell,
+.mail-list button {
+  box-sizing: border-box;
+  height: calc(var(--space-12) + var(--space-9));
+  min-height: calc(var(--space-12) + var(--space-9));
+  max-height: calc(var(--space-12) + var(--space-9));
+}
+
 .mail-switch-cell {
   display: flex;
   align-items: center;
-  min-height: var(--space-12);
 }
 
 .mail-list button {
@@ -46,9 +53,9 @@
   justify-content: center;
   gap: var(--space-1);
   width: 100%;
-  min-height: var(--space-12);
   margin: 0;
   padding: var(--space-3) var(--space-2);
+  overflow: hidden;
   border: 0;
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--ink) 8%, var(--background));
@@ -113,36 +120,10 @@
 @media (min-width: 1100px) {
   .mail-board {
     grid-template-columns: auto minmax(calc(var(--space-1) * 52), calc(var(--space-1) * 72)) minmax(0, 1fr);
-    grid-template-rows: auto repeat(4, auto);
-    column-gap: var(--space-4);
-    row-gap: var(--space-2);
     align-items: stretch;
-  }
-
-  .mail-column {
-    display: grid;
-    grid-template-rows: subgrid;
-    grid-row: 1 / -1;
-    gap: 0;
-  }
-
-  .mail-switches,
-  .mail-list {
-    display: grid;
-    grid-template-rows: subgrid;
-    grid-row: 2 / -1;
-    gap: 0;
-  }
-
-  .mail-list li,
-  .mail-switch-cell,
-  .mail-list button {
-    min-height: 0;
-    height: 100%;
   }
 
   .mail-stage {
     display: flex;
-    grid-row: 1 / -1;
   }
 }
