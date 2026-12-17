@@ -40,9 +40,7 @@ function minuteOfClock(value: string): number | null {
 }
 
 function whenLine(rule: MailRule): string {
-  const event = eventCopy[rule.key];
-  if (!rule.enabled) return `Aus. ${event}`;
-  if (rule.key !== "reminder") return event;
+  if (rule.key !== "reminder") return eventCopy[rule.key];
   const days = rule.scheduleDaysBefore ?? 1;
   const time = clock(rule.scheduleMinuteOfDay ?? 9 * 60);
   if (days === 0) return `Am Tag des Termins um ${time} Uhr.`;
@@ -115,7 +113,20 @@ export function ItMails() {
     setEditDraft(null);
   }
 
-  async function persist(next: MailRule) {
+  function enabledOf(rule: MailRule): boolean {
+    if (editing && editDraft?.key === rule.key) return editDraft.enabled;
+    return rule.enabled;
+  }
+
+  function toggle(rule: MailRule, enabled: boolean) {
+    if (editing && editDraft?.key === rule.key) {
+      update({ enabled });
+      return;
+    }
+    void persist({ ...rule, enabled }, true);
+  }
+
+  async function persist(next: MailRule, keepEditing = false) {
     if (!loaded || busy) return;
     const subject = next.subject.trim();
     const text = next.text.trim();
@@ -139,8 +150,10 @@ export function ItMails() {
       return;
     }
     setRules((items) => items.map((item) => (item.key === result.data.rule.key ? result.data.rule : item)));
-    setEditing(false);
-    setEditDraft(null);
+    if (!keepEditing) {
+      setEditing(false);
+      setEditDraft(null);
+    }
     setNotice("Gespeichert. Der Versand nutzt diese Vorlage.");
   }
 
@@ -171,21 +184,24 @@ export function ItMails() {
             : notice || "Die Regeln werden geladen."
         }
       >
-        <div className="mail-columns">
+        <div className="mail-board">
           <section className="mail-column" aria-labelledby="mail-versand">
             <h3 id="mail-versand" className="mail-column-title">Versand</h3>
-            <label className="mail-enabled">
-              Aktiv
-              <Switch
-                checked={shown.enabled}
-                disabled={!loaded || busy || (editing && !editDraft)}
-                onCheckedChange={(enabled) => {
-                  if (editing && editDraft) update({ enabled });
-                  else void persist({ ...current, enabled });
-                }}
-                aria-label="Versand"
-              />
-            </label>
+            <ul className="mail-switches">
+              {rules.map((rule) => (
+                <li key={rule.key} className="mail-switch-cell">
+                  <Switch
+                    checked={enabledOf(rule)}
+                    disabled={!loaded || busy}
+                    onCheckedChange={(enabled) => toggle(rule, enabled)}
+                    aria-label={`${rule.label} versenden`}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="mail-column" aria-labelledby="mail-vorlage">
+            <h3 id="mail-vorlage" className="mail-column-title">Vorlage</h3>
             <ul
               className="mail-list"
               role="listbox"
@@ -218,8 +234,9 @@ export function ItMails() {
               })}
             </ul>
           </section>
-          <section className="mail-column" aria-labelledby="mail-vorlage">
-            <h3 id="mail-vorlage" className="mail-column-title">Vorlage</h3>
+          <section className="mail-stage" aria-labelledby="mail-vorschau">
+            <h3 id="mail-vorschau" className="mail-column-title">{editing ? "Bearbeitung" : "Vorschau"}</h3>
+            <div className="mail-stage-body">
             {editing && editDraft ? (
               <form
                 className="mail-editor"
@@ -264,21 +281,12 @@ export function ItMails() {
                 {notice ? <p className="fine-print">{notice}</p> : null}
               </form>
             ) : (
-              <div className="mail-source">
-                {shown.key === "reminder" ? <p className="fine-print">{whenLine(shown)}</p> : null}
-                <p className="fine-print">Betreff</p>
-                <p className="mail-template-subject">{shown.subject}</p>
-                <p className="fine-print">Text</p>
-                <p className="mail-template-body">{shown.text}</p>
+              <div className="mail-view">
+                <p className="mail-template-subject">{preview.subject}</p>
+                <p className="mail-template-body">{preview.text}</p>
                 {notice ? <p className="fine-print">{notice}</p> : null}
               </div>
             )}
-          </section>
-          <section className="mail-column" aria-labelledby="mail-vorschau">
-            <h3 id="mail-vorschau" className="mail-column-title">Vorschau</h3>
-            <div className="mail-preview">
-              <p className="mail-template-subject">{preview.subject}</p>
-              <p className="mail-template-body">{preview.text}</p>
             </div>
           </section>
         </div>
