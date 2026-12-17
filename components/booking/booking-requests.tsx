@@ -257,11 +257,11 @@ export function BookingRequests({
     }
     if (action === "annehmen" && result.reference && result.localDate && result.localTime) {
       toast(`Buchung ${result.reference} angenommen`, {
-        description: `${dayLabel(result.localDate)} um ${result.localTime}${result.durationMinutes ? `, ${result.durationMinutes} Minuten` : ""}. Keine Nachricht an die Website.`,
+        description: `${requestName(row)}, ${dayLabel(result.localDate)} um ${result.localTime}${result.durationMinutes ? `, ${result.durationMinutes} Minuten` : ""}.`,
       });
       onChanged();
     } else if (action === "ablehnen") {
-      toast("Anfrage abgelehnt", { description: "Es wurde keine Nachricht verschickt." });
+      toast("Anfrage abgelehnt", { description: `${requestName(row)}, ${requestWhen(row)}.` });
     } else {
       toast("Als bearbeitet markiert");
     }

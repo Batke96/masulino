@@ -314,11 +314,12 @@ function Workspace(){
   :occupancyFallback(dashboardBookings, anchorDate??"");
  const bookingDayLabel=liveMode?"Heute":"Dienstag, 29. September";
  const canRemoveBooking=!staff||staff.capabilities.createBooking;
- async function removeReservation(id: string, version?: number){
+ async function removeReservation(id: string, version?: number, name?: string, time?: string){
   if(workspaceReady&&typeof version==="number"){
     const result=await cancelBooking({reservationId:id, expectedVersion:version});
     if(!result.ok){toast(result.reason);return false;}
-    toast("Buchung entfernt",{description:"Der Tisch ist frei. Es wurde keine Nachricht verschickt."});
+    const who=name&&time?name+", "+time+". ":"";
+    toast("Buchung storniert",{description:who+"Der Tisch ist frei."});
     setHiddenBookings((ids)=>ids.includes(id)?ids:[...ids,id]);
     setBookingRevision((value)=>value+1);
     return true;
@@ -571,7 +572,7 @@ function Workspace(){
     const loadingRange=liveMode&&rangeBookings===null;
     const canRemove=canRemoveBooking;
     async function removeBooking(row: ScheduleRow){
-      return removeReservation(row.id, row.version);
+      return removeReservation(row.id, row.version, row.name, row.time);
     }
     function toggleCheckIn(id: string){
       markCheckIn(id);
@@ -652,7 +653,7 @@ function Workspace(){
 
  <Dialog open={rulesOpen} onOpenChange={setRulesOpen}><DialogContent className="rules-dialog" showCloseButton={false}><CloseDialog/><DialogTitle>Deine Agenten. Deine Regeln.</DialogTitle><DialogDescription>Für diese Demo gilt: Vorschläge vorbereiten, Freigabe abwarten.</DialogDescription>{(Object.keys(enabled) as Suggestion[]).map(k=><div className="rule-row" key={k}><div><strong>{k==="weather"?"Wetter-Agent":k==="return"?"Familien-Agent":"Betriebs-Agent"}</strong><p>{k==="weather"?"Ab 60 % Regenchance oder unter 40 % Auslastung":k==="return"?"Nach 60 Tagen ohne Besuch":"Bei einer Lücke im Schichtbedarf"}</p></div><Switch aria-label={(k==="weather"?"Wetter":k==="return"?"Familien":"Betrieb")+"-Hinweise"} checked={enabled[k]} onCheckedChange={v=>setEnabled(x=>({...x,[k]:v}))}/></div>)}<div className="rule-principles"><p><ShieldCheck size={17}/>Freigabe vor jeder externen Aktion</p><p><Clock3 size={17}/>Mindestens 14 Tage zwischen Kampagnen</p><p><Users size={17}/>Keine Einladungen ab 85 % erwarteter Auslastung</p><p><Mail size={17}/>Nur Kontakte mit passender Freigabe</p></div><button className="button dark" onClick={()=>setRulesOpen(false)}>Fertig</button></DialogContent></Dialog>
  <Dialog open={selectedArticle!==null} onOpenChange={v=>{if(!v)setSelectedArticle(null)}}><DialogContent className="article-dialog" showCloseButton={false}><CloseDialog/><Pill>DEMO-WISSEN</Pill><DialogTitle>{selectedArticle!==null?knowledge[selectedArticle].title:""}</DialogTitle><DialogDescription>Wissenskarte · Stand 29. September 2026</DialogDescription><p>{selectedArticle!==null?knowledge[selectedArticle].text:""}</p><div className="callout blue"><Info size={20}/><p>Diese Regeln illustrieren die Benutzeroberfläche. Sie sind noch keine bestätigten Masulino-Betriebsregeln.</p></div><button className="button dark" onClick={()=>{const t=knowledge[selectedArticle!].title;setSelectedArticle(null);ask(t)}}><Sparkles size={17}/>Masu dazu fragen</button></DialogContent></Dialog>
- <Dialog open={detailBooking!==null} onOpenChange={v=>{if(!v)setDetailBooking(null)}}><DialogContent showCloseButton={false} className="view-card sm:max-w-none" onOpenAutoFocus={focusViewCardTitle}>{(()=>{const b=openBookingCard();if(!b)return <CloseDialog/>;return <BookingDetail booking={b} checkedIn={checkedIn.includes(b.id)} canRemove={canRemoveBooking} onCheckIn={()=>markCheckIn(b.id)} onRemove={()=>{void removeReservation(b.id, reservationVersion(b)).then((ok)=>{if(ok)setDetailBooking(null)})}} />})()}</DialogContent></Dialog>
+ <Dialog open={detailBooking!==null} onOpenChange={v=>{if(!v)setDetailBooking(null)}}><DialogContent showCloseButton={false} className="view-card sm:max-w-none" onOpenAutoFocus={focusViewCardTitle}>{(()=>{const b=openBookingCard();if(!b)return <CloseDialog/>;return <BookingDetail booking={b} checkedIn={checkedIn.includes(b.id)} canRemove={canRemoveBooking} onCheckIn={()=>markCheckIn(b.id)} onRemove={()=>{void removeReservation(b.id, reservationVersion(b), b.name, b.time).then((ok)=>{if(ok)setDetailBooking(null)})}} />})()}</DialogContent></Dialog>
  <NewBookingDialog open={newBooking} onOpenChange={setNewBooking} workspaceReady={workspaceReady} anchorDate={anchorDate} packages={livePackages} onBooked={()=>{void fetchSectionBookings("bookings").then((refreshed)=>{if(refreshed) setLiveBookings(refreshed);});setBookingRevision((value)=>value+1);}} onDemoBooking={(booking)=>setExtraBookings((rows)=>[...rows,{id:"M-DEMO-"+(rows.length+1),time:booking.time,name:booking.name,detail:booking.detail,type:"Familie",color:"blue"}])} />
  <FeedbackWidget appId={view} appName={title} />
  <Toaster position="bottom-center" richColors/>
