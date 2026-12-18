@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mail } from "lucide-react";
 import {
   bookingMailExample,
   defaultMailRule,
@@ -289,13 +288,6 @@ export function ItMails() {
             )}
             </div>
           </section>
-        </div>
-      </Block>
-      <Block title="Werbemails" note="Es wird nichts versendet.">
-        <div className="empty-state">
-          <Mail size={26} strokeWidth={1.8} />
-          <h3>Noch keine Werbemail</h3>
-          <p>Vorlagen für Aktionen stehen hier, sobald ein Versand angebunden ist.</p>
         </div>
       </Block>
     </div>

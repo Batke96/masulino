@@ -8,7 +8,7 @@ import { JellyButton } from "@/components/ui/jelly-button";
 import { JellyRadio } from "@/components/ui/jelly-radio";
 import { ActionButton, RowAction } from "@/components/ui/row-action";
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetClose } from "@/components/ui/sheet";
-import { Sidebar, SidebarProvider, SidebarContent, SidebarHeader, SidebarFooter, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { Sidebar, SidebarProvider, SidebarContent, SidebarHeader, SidebarFooter, useSidebar } from "@/components/ui/sidebar";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BookingKindFilter, type BookingKind } from "@/components/booking/booking-kind-filter";
 import { PeriodToggle } from "@/components/booking/period-toggle";
@@ -44,6 +44,7 @@ import { TableFloor } from "@/components/booking/table-floor";
 import { OccupancyPanel } from "@/components/booking/occupancy-panel";
 import { NewBookingDialog } from "@/components/booking/new-booking-dialog";
 import { ItWorkspace } from "@/components/it/it-workspace";
+import { PostApp } from "@/components/post/post-app";
 import { ItUsers } from "@/components/it/it-users";
 import { PasswordChangeDialog } from "@/components/account/password-change-dialog";
 import { PersonalWorkspace } from "@/components/personal/personal-workspace";
@@ -66,7 +67,7 @@ type Scenario = "rain" | "sun" | "full";
 type Suggestion = "weather" | "return" | "team";
 type AgentState = "pending" | "planned" | "snoozed";
 type AppPhase = "MVP" | "Phase 2" | "Phase 3" | "Optional";
-type AppId = "bookings" | "mappe" | "tickets" | "families" | "team" | "reports" | "campaigns" | "bistro" | "portal" | "it" | "accounts" | "customers" | "betrieb";
+type AppId = "bookings" | "mappe" | "tickets" | "families" | "team" | "reports" | "campaigns" | "bistro" | "portal" | "it" | "post" | "accounts" | "customers" | "betrieb";
 type View = "today" | "agents" | "knowledge" | "concept" | AppId;
 type ChatMessage = { role: "user" | "assistant"; text: string; kind?: string };
 type AppTile = { id: AppId; name: string; description: string; icon: LucideIcon; color: string; meta: string; phase?: AppPhase };
@@ -78,6 +79,7 @@ const apps: AppTile[] = [
   { id:"betrieb", name:"Betrieb", description:"Checklisten, Aufgaben & Instandhaltung", icon:ClipboardList, color:"blue", meta:"Checklisten", phase:"Phase 3" },
   { id:"bistro", name:"Gastro & Lager", description:"Bestände, Bedarfsplanung & Einkauf", icon:Package, color:"orange", meta:"Beispielbestand", phase:"Optional" },
   { id:"accounts", name:"Benutzer", description:"Konten am Standort", icon:UserRound, color:"blue", meta:"Konten" },
+  { id:"post", name:"Post", description:"Postfach, automatische Mails und Werbung", icon:Mail, color:"blue", meta:"info@masulino.de" },
   { id:"it", name:"Verwaltung & Einstellungen", description:"Standort, Raumplan, Preise, Regeln & Rechte", icon:Settings, color:"blue", meta:"Standort & Rechte" },
 ];
 const liveTileIds = new Set<AppId>(["bookings", "mappe", "team", "reports"]);
@@ -186,6 +188,11 @@ const familyColumns: DataColumn<FamilyListRow>[] = [
 function IconTile({icon:Icon,color="orange",small=false}:{icon:LucideIcon;color?:string;small?:boolean}){return <span className={"icon-tile "+color+(small?" small":"")}><Icon size={small?18:23} strokeWidth={1.8}/></span>}
 function Choice({value,onChange,items,label}:{value:string;onChange:(v:string)=>void;items:{value:string;label:string}[];label:string}){return <GlideSelect options={items} value={value} onChange={onChange} showTags={false} ariaLabel={label} align="right"/>}
 function CloseDialog(){return <DialogClose asChild><JellyButton variant="icon" className="modal-close" aria-label="Schließen"><X size={16} strokeWidth={1.8} aria-hidden="true"/></JellyButton></DialogClose>}
+function MobileNavTrigger(){
+  const {isMobile,openMobile,toggleSidebar}=useSidebar();
+  if(!isMobile) return null;
+  return <JellyButton variant="icon" className="mobile-nav-trigger" aria-expanded={openMobile} aria-label={openMobile?"Leiste schließen":"Leiste öffnen"} onClick={toggleSidebar}>{openMobile?<PanelLeftClose size={16} strokeWidth={1.8}/>:<PanelLeftOpen size={16} strokeWidth={1.8}/>}</JellyButton>;
+}
 
 function SidebarTip({label,enabled,children}:{label:string;enabled:boolean;children:ReactElement}){
   if(!enabled) return children;
@@ -361,7 +368,7 @@ function Workspace(){
  const agentTitles={weather:d.agentTitle,return:"Zeit für ein Wiedersehen.",team:scenario==="full"?"Morgen braucht Verstärkung.":"Samstag wird’s lebhaft."};
  useEffect(()=>{if(view!=="mappe")return;setFolderOpen(true);setView("bookings");},[view]);
  useEffect(()=>{const scroll=document.getElementById("main-scroll");if(!scroll)return;const apply=()=>{document.documentElement.style.setProperty("--shell-scrollbar",(scroll.offsetWidth-scroll.clientWidth)+"px")};apply();const observer=new ResizeObserver(apply);observer.observe(scroll);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--shell-scrollbar")}},[view]);
- function navigate(next:View){if(next==="mappe"){setFolderOpen(true);setSearchOpen(false);return;}const target=next==="customers"?(appVisible("families", staff?.capabilities??null)?"families":"campaigns"):next;setView(target);setSearchOpen(false);if(typeof window!=="undefined"){const url=new URL(window.location.href);if(target==="it")url.hash="it";else if(url.hash==="#it"||url.searchParams.get("app")==="it"){url.hash="";url.searchParams.delete("app");}window.history.replaceState(null,"",`${url.pathname}${url.search}${url.hash}`);}document.getElementById("main-scroll")?.scrollTo({top:0,behavior:"instant"});}
+ function navigate(next:View){if(next==="mappe"){setFolderOpen(true);setSearchOpen(false);return;}const target=next==="customers"?(appVisible("families", staff?.capabilities??null)?"families":"campaigns"):next;setView(target);setSearchOpen(false);if(typeof window!=="undefined"){const url=new URL(window.location.href);if(target==="it"||target==="post")url.hash=target;else if(url.hash==="#it"||url.hash==="#post"||url.searchParams.get("app")==="it"||url.searchParams.get("app")==="post"){url.hash="";url.searchParams.delete("app");}window.history.replaceState(null,"",`${url.pathname}${url.search}${url.hash}`);}document.getElementById("main-scroll")?.scrollTo({top:0,behavior:"instant"});}
  function changeScenario(next:Scenario){setScenario(next);setStates(s=>({...s,weather:"pending",team:"pending"}));toast("Szenario: "+scenarios[next].label,{description:"Wetter, Auslastung und Empfehlungen wurden neu simuliert."})}
  function openCampaign(kind:Suggestion){setCampaign(kind);setReview(false);setChannel("email");setOffer(kind==="return"?"points":"coffee");setSendTime("today");setSubject(kind==="return"?"Lange nicht gespielt? Wir vermissen euch!":d.campaign);setMessage(kind==="return"?"Es ist eine Weile her! Wir würden uns freuen, euch wieder bei Masulino zu sehen. Sucht euch einen ruhigen Spieltermin aus und sammelt bei eurem nächsten Besuch doppelte Club-Punkte.":scenario==="sun"?"Lust auf einen entspannten Spielnachmittag? Morgen ab 16 Uhr ist viel Platz zum Toben. Zu eurem gebuchten Kinderticket laden wir eine Begleitperson auf einen Kaffee ein.":"Morgen regnet es? Bei uns regnet’s nur Spielideen. Kommt zwischen 9 und 12 Uhr vorbei. Zu eurem gebuchten Kinderticket laden wir eine Begleitperson auf einen Kaffee ein.")}
  function snooze(kind:Suggestion){setStates(s=>({...s,[kind]:"snoozed"}));setLogs(l=>[{title:agentTitles[kind]+" · zurückgestellt",detail:"Erinnerung für morgen, 09:00 · nur in dieser Demo"},...l]);toast("Für morgen zurückgestellt",{action:{label:"Rückgängig",onClick:()=>setStates(s=>({...s,[kind]:"pending"}))}})}
@@ -608,6 +615,7 @@ function Workspace(){
   if(view==="team")return <PersonalWorkspace/>;
   if(view==="reports") return <PosDashboard/>;
   if(view==="it") return <ItWorkspace/>;
+  if(view==="post") return <PostApp/>;
   if(view==="accounts") return <ItUsers/>;
   if(view==="betrieb") return <section className="surface"><div className="empty-state"><ClipboardList size={26} strokeWidth={1.8}/><h3>Noch keine Checklisten</h3><p>Aufgaben und Instandhaltung sind in diesem Arbeitsplatz nicht angebunden. Es wird nichts angelegt oder abgeschlossen.</p></div></section>;
   if(view==="campaigns")return <><div className="two-cards"><AgentCard kind="weather"/><AgentCard kind="return"/></div><section className="surface"><div className="section-head"><h2>Aktivität</h2><History size={18}/></div>{logs.length?logs.map((l,i)=><div className="log-row" key={i}><CircleCheck size={19}/><div><strong>{l.title}</strong><p>{l.detail}</p></div></div>):<div className="empty-state"><Mail size={30}/><h3>Noch keine Kampagne eingeplant</h3><p>Öffne einen Vorschlag und prüfe Zielgruppe, Nachricht und Versandzeit.</p></div>}</section></>;
@@ -617,7 +625,7 @@ function Workspace(){
  }
  function Stat({icon:Icon,label,value,note,warning=false}:{icon:LucideIcon;label:string;value:string;note:string;warning?:boolean}){return <div className="stat"><div className="stat-label"><Icon size={16}/>{label}</div><div className="stat-value">{value}</div><div className={"stat-note "+(warning?"warning":"")}>{note}</div></div>}
 
- return <SidebarProvider style={{"--sidebar-width":"var(--sidebar-panel)","--sidebar-width-icon":"var(--sidebar-icon)"} as CSSProperties}><Navigation view={view} onNavigate={navigate} staff={staff}/><div className="main-shell"><header className={view==="team"||view==="reports"||view==="it"||customerAreaSelect?"topbar has-area-nav"+(customerAreaSelect?" has-customer-nav":""):"topbar"}><div className="breadcrumb"><SidebarTrigger className="mobile-nav-trigger"/><h1 className="topbar-title">{title}<span className="orange-text">.</span></h1></div><div className="header-actions">{view==="team"?<div id="personal-area-slot" className="personal-area-slot"/>:null}{view==="reports"?<div id="report-area-slot" className="report-area-slot"/>:null}{view==="it"?<div id="it-area-slot" className="it-area-slot"/>:null}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<PeriodToggle value={bookingPeriod} onChange={setBookingPeriod} label="Zeitraum" align="right" />}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<ActionButton action="folder" variant="soft" onClick={()=>navigate("mappe")} />}{customerAreaSelect}{iconButton(Search,"Suchen",()=>setSearchOpen(true))}</div></header>
+ return <SidebarProvider style={{"--sidebar-width":"var(--sidebar-panel)","--sidebar-width-icon":"var(--sidebar-icon)"} as CSSProperties}><Navigation view={view} onNavigate={navigate} staff={staff}/><div className="main-shell"><header className={view==="team"||view==="reports"||view==="it"||view==="post"||customerAreaSelect?"topbar has-area-nav"+(customerAreaSelect?" has-customer-nav":""):"topbar"}><div className="breadcrumb"><MobileNavTrigger/><h1 className="topbar-title">{title}<span className="orange-text">.</span></h1></div><div className="header-actions">{view==="team"?<div id="personal-area-slot" className="personal-area-slot"/>:null}{view==="reports"?<div id="report-area-slot" className="report-area-slot"/>:null}{view==="it"?<div id="it-area-slot" className="it-area-slot"/>:null}{view==="post"?<div id="post-area-slot" className="it-area-slot"/>:null}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<PeriodToggle value={bookingPeriod} onChange={setBookingPeriod} label="Zeitraum" align="right" />}{view==="bookings"&&(!staff||viewVisible(view, staff.capabilities))&&<ActionButton action="folder" variant="soft" onClick={()=>navigate("mappe")} />}{customerAreaSelect}{iconButton(Search,"Suchen",()=>setSearchOpen(true))}</div></header>
  <div className="main-scroll" id="main-scroll"><main className="main-content" id="main-content">
  {view==="today"?<>
   <div className="dashboard-header">

@@ -3,10 +3,11 @@ import { resolve } from "node:path";
 
 const root = resolve(process.cwd());
 const rules = [
-  { packageDir: "packages/core", forbidden: ["@masulino/reservations", "@masulino/indoor-play", "@masulino/notices", "@masulino/workforce", "@masulino/operations", "@masulino/contacts", "@masulino/marketing", "@masulino/loyalty", "@masulino/pos", "react", "next", "better-auth"] },
+  { packageDir: "packages/core", forbidden: ["@masulino/reservations", "@masulino/indoor-play", "@masulino/notices", "@masulino/workforce", "@masulino/operations", "@masulino/contacts", "@masulino/marketing", "@masulino/loyalty", "@masulino/pos", "@masulino/mailbox", "react", "next", "better-auth"] },
   { packageDir: "packages/contracts", forbidden: ["@masulino/database", "@masulino/core", "@masulino/pos", "react", "drizzle-orm"] },
   { packageDir: "packages/verticals/indoor-play", forbidden: ["@masulino/database", "@masulino/core", "@masulino/pos", "react", "drizzle-orm"] },
-  { packageDir: "packages/modules/reservations", forbidden: ["@masulino/indoor-play", "@masulino/notices", "@masulino/workforce", "@masulino/operations", "@masulino/contacts", "@masulino/marketing", "@masulino/loyalty", "@masulino/pos", "react", "next/", "better-auth"] },
+  { packageDir: "packages/modules/reservations", forbidden: ["@masulino/indoor-play", "@masulino/notices", "@masulino/workforce", "@masulino/operations", "@masulino/contacts", "@masulino/marketing", "@masulino/loyalty", "@masulino/pos", "@masulino/mailbox", "react", "next/", "better-auth"] },
+  { packageDir: "packages/modules/mailbox", forbidden: ["react", "next/", "better-auth"] },
   { packageDir: "packages/modules/workforce", forbidden: ["@masulino/indoor-play", "@masulino/reservations", "@masulino/operations", "@masulino/contacts", "@masulino/marketing", "@masulino/loyalty", "@masulino/pos", "react", "next/", "better-auth"] },
   { packageDir: "packages/modules/pos", forbidden: ["@masulino/indoor-play", "@masulino/reservations", "@masulino/notices", "@masulino/workforce", "@masulino/operations", "@masulino/contacts", "@masulino/marketing", "@masulino/loyalty", "react", "next/", "better-auth"] },
 ];

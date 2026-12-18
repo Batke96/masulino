@@ -18,6 +18,7 @@
     "@masulino/core": "workspace:*",
     "@masulino/database": "workspace:*",
     "@masulino/indoor-play": "workspace:*",
+    "@masulino/mailbox": "workspace:*",
     "@masulino/pos": "workspace:*",
     "@masulino/reservations": "workspace:*",
     "@masulino/workforce": "workspace:*",

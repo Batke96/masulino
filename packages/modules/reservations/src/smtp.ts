@@ -1,9 +1,12 @@
 import nodemailer from "nodemailer";
+import MailComposer from "nodemailer/lib/mail-composer/index.js";
 
 export type SmtpMessage = {
   to: string;
   subject: string;
   text: string;
+  inReplyTo?: string;
+  references?: string[];
 };
 
 export type SmtpConfig = {
@@ -39,10 +42,26 @@ export function readSmtpConfig(env: NodeJS.ProcessEnv = process.env): SmtpConfig
   };
 }
 
+export async function compileSmtpMail(
+  message: SmtpMessage,
+  config: SmtpConfig = readSmtpConfig(),
+): Promise<Buffer> {
+  const composer = new MailComposer({
+    from: { name: config.fromName, address: config.from },
+    to: message.to,
+    subject: message.subject,
+    text: message.text,
+    inReplyTo: message.inReplyTo,
+    references: message.references,
+  });
+  return composer.compile().build();
+}
+
 export async function sendSmtpMail(
   message: SmtpMessage,
   config: SmtpConfig = readSmtpConfig(),
-): Promise<void> {
+): Promise<Buffer> {
+  const raw = await compileSmtpMail(message, config);
   const transport = nodemailer.createTransport({
     host: config.host,
     port: config.port,
@@ -50,9 +69,8 @@ export async function sendSmtpMail(
     auth: { user: config.user, pass: config.pass },
   });
   await transport.sendMail({
-    from: { name: config.fromName, address: config.from },
-    to: message.to,
-    subject: message.subject,
-    text: message.text,
+    raw,
+    envelope: { from: config.from, to: message.to },
   });
+  return raw;
 }

@@ -28,6 +28,7 @@ describe("app visibility", () => {
   it("keeps the signed-out menu on the four workplace apps", () => {
     expect(["bookings", "mappe", "team", "reports"].every((id) => appVisible(id, null))).toBe(true);
     expect(appVisible("it", null)).toBe(false);
+    expect(appVisible("post", null)).toBe(false);
     expect(appVisible("families", null)).toBe(false);
     expect(appVisible("tickets", null)).toBe(false);
   });
@@ -41,6 +42,8 @@ describe("app visibility", () => {
     expect(appVisible("tickets", owner)).toBe(false);
     expect(appVisible("bistro", owner)).toBe(false);
     expect(appVisible("it", owner)).toBe(true);
+    expect(appVisible("post", owner)).toBe(true);
+    expect(appVisible("post", { ...owner, it: false })).toBe(false);
     expect(appVisible("tickets", exampleAdmin)).toBe(true);
     expect(appVisible("bistro", exampleAdmin)).toBe(true);
     expect(appVisible("families", exampleAdmin)).toBe(true);

@@ -1,0 +1,22 @@
+{
+  "name": "@masulino/mailbox",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@masulino/core": "workspace:*",
+    "@masulino/reservations": "workspace:*",
+    "imapflow": "2.12.2",
+    "mailparser": "3.7.3"
+  },
+  "devDependencies": {
+    "@types/mailparser": "3.4.6",
+    "typescript": "^5.9.2"
+  }
+}

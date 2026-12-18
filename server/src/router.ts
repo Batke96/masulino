@@ -39,6 +39,15 @@ import {
   handleWorkspaceBootstrap,
 } from "./handlers/sections";
 import { handleFeedback } from "./handlers/feedback";
+import {
+  handlePostAttachment,
+  handlePostFolders,
+  handlePostMessage,
+  handlePostMessages,
+  handlePostMove,
+  handlePostReply,
+  handlePostSend,
+} from "./handlers/post";
 import { handlePosReport, handlePosSync } from "./handlers/pos";
 import { handleDeleteWebsiteRequest, handleListWebsiteRequests, handleWebsiteDecision } from "./handlers/buchungen";
 import {
@@ -259,6 +268,36 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/it/mails" && request.method === "PUT") {
     return handleItMailSave(request);
+  }
+
+  if (pathname === "/api/post/folders" && request.method === "GET") {
+    return handlePostFolders(request);
+  }
+
+  if (pathname === "/api/post/messages" && request.method === "GET") {
+    return handlePostMessages(request);
+  }
+
+  const postMessage = pathname.match(/^\/api\/post\/messages\/(\d+)$/);
+  if (postMessage && request.method === "GET") {
+    return handlePostMessage(request, postMessage[1] ?? "");
+  }
+  if (postMessage && request.method === "POST") {
+    return handlePostMove(request, postMessage[1] ?? "");
+  }
+
+  const postReply = pathname.match(/^\/api\/post\/messages\/(\d+)\/reply$/);
+  if (postReply && request.method === "POST") {
+    return handlePostReply(request, postReply[1] ?? "");
+  }
+
+  const postAttachment = pathname.match(/^\/api\/post\/messages\/(\d+)\/attachments\/(\d+)$/);
+  if (postAttachment && request.method === "GET") {
+    return handlePostAttachment(request, postAttachment[1] ?? "", postAttachment[2] ?? "");
+  }
+
+  if (pathname === "/api/post/send" && request.method === "POST") {
+    return handlePostSend(request);
   }
 
   if (pathname === "/api/feedback" && request.method === "POST") {

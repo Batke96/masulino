@@ -12,7 +12,9 @@ import {
   Pencil,
   Ban,
   LockOpen,
+  Mail,
   Plus,
+  Reply,
   RefreshCcw,
   RefreshCw,
   RotateCcw,
@@ -53,6 +55,8 @@ export type ActionId =
   | "restore"
   | "reschedule"
   | "cancelReservation"
+  | "compose"
+  | "reply"
 
 export type ActionDefinition = {
   verb: string
@@ -89,6 +93,8 @@ export const actionCatalog: Record<ActionId, ActionDefinition> = {
   restore: { verb: "Wiederherstellen", icon: "LockOpen", label: "Wiederherstellen", tone: "present", unambiguous: true },
   reschedule: { verb: "Verschieben", icon: "CalendarClock", label: "Verschieben", tone: "neutral", unambiguous: false },
   cancelReservation: { verb: "Stornieren", icon: "CalendarOff", label: "Stornieren", tone: "danger", undo: "fuse", unambiguous: true },
+  compose: { verb: "Schreiben", icon: "Mail", label: "Schreiben", tone: "neutral", unambiguous: true },
+  reply: { verb: "Antworten", icon: "Reply", label: "Antworten", tone: "neutral", unambiguous: true },
 }
 
 const icons: Record<ActionDefinition["icon"], LucideIcon> = {
@@ -116,6 +122,8 @@ const icons: Record<ActionDefinition["icon"], LucideIcon> = {
   Search,
   Sparkles,
   UserPlus,
+  Mail,
+  Reply,
 }
 
 export function actionIcon(id: ActionId): LucideIcon {

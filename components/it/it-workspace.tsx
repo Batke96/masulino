@@ -18,7 +18,6 @@ import {
 } from "@/lib/workspace/it-client";
 import { ListSearch } from "@/components/booking/booking-lists";
 import { DataTable, type DataColumn } from "@/components/data-table";
-import { ItMails } from "@/components/it/it-mails";
 import { ItRecordsView } from "@/components/it/it-records";
 import { ItUsers } from "@/components/it/it-users";
 import { Block } from "@/components/ui/block";
@@ -85,7 +84,6 @@ const areas = [
   { value: "users", label: "Benutzer" },
   { value: "reports", label: "Auswertungen" },
   { value: "records", label: "Stammdaten" },
-  { value: "mails", label: "Mails" },
 ] as const;
 
 type ItArea = (typeof areas)[number]["value"];
@@ -248,8 +246,6 @@ export function ItWorkspace() {
         />,
         areaSlot,
       ) : null}
-
-      {tab === "mails" ? <ItMails /> : null}
 
       {tab === "users" ? (
         <div className="it-people">

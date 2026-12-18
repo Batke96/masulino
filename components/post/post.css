@@ -1,0 +1,44 @@
+.post-app {
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .postfach .work-block-split {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
+  }
+}
+
+.post-unread {
+  font-weight: var(--font-weight-heading);
+}
+
+.post-letter,
+.post-compose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.post-meta {
+  color: var(--text-secondary);
+  font-size: var(--text-meta);
+}
+
+.post-subject {
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-heading);
+}
+
+.post-body {
+  white-space: pre-wrap;
+}
+
+.post-files {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.post-compose textarea {
+  min-height: 12rem;
+}

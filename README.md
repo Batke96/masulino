@@ -23,7 +23,7 @@ Open the local URL printed by the development server, normally `http://localhost
 
 | Email | Password | What opens after login |
 | --- | --- | --- |
-| `user@example.test` | `password` | The only local account. It receives every staff role and every module, so Übersicht, Buchungen, Personal, Auswertungen, Kunden & Marketing, Betrieb, Gastro & Lager and Verwaltung are visible. Tagesmappe, Familien and Kampagnen stay inside those sections. |
+| `user@example.test` | `password` | The only local account. It receives every staff role and every module, so Übersicht, Buchungen, Personal, Auswertungen, Kunden & Marketing, Betrieb, Gastro & Lager, Post and Verwaltung are visible. Post reads the mailbox only when `SMTP_USER` and `SMTP_PASS` are set. Tagesmappe, Familien and Kampagnen stay inside those sections. |
 
 `pnpm dev:workspace` creates this account in the embedded database only and removes any older `@example.test` logins there. `pnpm db:seed` refuses to run when `NODE_ENV=production` and refuses any database that is not on `127.0.0.1` or `localhost`.
 
