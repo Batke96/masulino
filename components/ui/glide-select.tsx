@@ -40,7 +40,7 @@ const SIZES = {
 
 const PAD = 4
 const GAP = 1
-const MENU_GAP = 6
+const MENU_GAP = 8
 const DEFAULT_OPTIONS = ["One", "Two", "Three"]
 
 const norm = (option: GlideOption): NormalizedOption =>
@@ -177,17 +177,23 @@ export function GlideSelect({
 
     const place = () => {
       const rect = trigger.getBoundingClientRect()
-      const need = el.offsetHeight + MENU_GAP
-      const nextSide =
-        placement === "bottom" && rect.bottom + need > window.innerHeight
-          ? "top"
-          : placement === "top" && rect.top - need < 0
-            ? "bottom"
-            : placement
       layer.style.top = `${rect.top}px`
       layer.style.left = `${rect.left}px`
       layer.style.width = `${rect.width}px`
       layer.style.height = `${rect.height}px`
+      el.style.maxHeight = "none"
+      const content = el.scrollHeight
+      const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP
+      const spaceAbove = rect.top - MENU_GAP
+      const nextSide =
+        placement === "bottom" && spaceBelow < content && spaceAbove > spaceBelow
+          ? "top"
+          : placement === "top" && spaceAbove < content && spaceBelow > spaceAbove
+            ? "bottom"
+            : placement
+      const room = Math.max(nextSide === "bottom" ? spaceBelow : spaceAbove, S.row)
+      el.style.maxHeight = `${Math.floor(room)}px`
+      el.style.overflowY = content > room ? "auto" : "visible"
       setSide((current) => (current === nextSide ? current : nextSide))
     }
 
