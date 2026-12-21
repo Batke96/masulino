@@ -19,7 +19,10 @@ export type BookingViewModel = {
   version: number;
   packageName: string;
   childrenCount: number;
+  toddlerCount?: number;
   adultCount: number;
+  honoreeFirstName?: string;
+  adultFlatRate?: boolean;
   tables: string[];
 };
 
@@ -87,6 +90,7 @@ function forgetBookingReads(): void {
   forgetCached("/api/reservations/span");
   forgetCached("/api/sections/reports");
   forgetCached("/api/buchungen");
+  forgetCached("/api/tagesmappe");
 }
 
 async function readJson<T>(path: string, accept: (data: T) => boolean): Promise<T | null> {
@@ -143,6 +147,52 @@ export function peekBootstrap(): WorkspaceBootstrap | null {
 export async function fetchBootstrap(): Promise<WorkspaceBootstrap | null> {
   if (!isWorkspaceMode()) return null;
   return readJson<WorkspaceBootstrap>("/api/workspace", (data) => data.source === "live");
+}
+
+export type FolderFreezeView = {
+  generatedAt: string;
+  stale: boolean;
+  bookings: Array<{
+    id: string;
+    reference: string;
+    status: string;
+    localTime: string;
+    organizerName: string;
+    childrenCount: number;
+    toddlerCount: number;
+    adultCount: number;
+    honoreeFirstName: string;
+    adultFlatRate: boolean;
+    packageName: string;
+    tables: string[];
+  }>;
+};
+
+export async function fetchFolderFreeze(date: string): Promise<FolderFreezeView | null> {
+  if (!isWorkspaceMode()) return null;
+  const data = await getJson<{ source: string; freeze: FolderFreezeView | null }>(
+    `/api/tagesmappe?datum=${encodeURIComponent(date)}`,
+  );
+  if (!data || data.source !== "live") return null;
+  return data.freeze ?? null;
+}
+
+export async function refreshFolderFreeze(date: string): Promise<FolderFreezeView | null> {
+  if (!isWorkspaceMode()) return null;
+  try {
+    const response = await fetch("/api/tagesmappe", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ datum: date }),
+    });
+    const data = (await response.json()) as { source?: string; freeze?: FolderFreezeView };
+    if (!response.ok || data.source !== "live" || !data.freeze) return null;
+    forgetCached("/api/tagesmappe");
+    return data.freeze;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchSectionBookings(
@@ -559,6 +609,60 @@ export type WebsiteRequestRow = {
   rejectionReason: string;
   payload: WebsiteBirthdayPayload | WebsiteKitaPayload | null;
 };
+
+export type IntakeSettings = {
+  autoAccept: boolean;
+  acceptBirthday: boolean;
+  acceptKita: boolean;
+  keepFull: boolean;
+  acceptOpen: boolean;
+};
+
+function asIntakeSettings(data: Partial<IntakeSettings> | null): IntakeSettings | null {
+  if (!data || typeof data.autoAccept !== "boolean") return null;
+  return {
+    autoAccept: data.autoAccept,
+    acceptBirthday: data.acceptBirthday !== false,
+    acceptKita: data.acceptKita !== false,
+    keepFull: data.keepFull !== false,
+    acceptOpen: data.acceptOpen === true,
+  };
+}
+
+export async function fetchIntakeSettings(): Promise<IntakeSettings | null> {
+  if (!isWorkspaceMode()) return null;
+  const data = await getJson<{ source: string } & Partial<IntakeSettings>>("/api/buchungen/annahme");
+  if (!data || data.source !== "live") return null;
+  return asIntakeSettings(data);
+}
+
+export async function saveIntakeSettings(
+  settings: Partial<IntakeSettings> & { autoAccept: boolean },
+): Promise<{ ok: true; settings: IntakeSettings; acceptedOpen: number } | { ok: false; reason: string }> {
+  try {
+    const response = await fetch("/api/buchungen/annahme", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(settings),
+    });
+    const data = (await response.json()) as Partial<IntakeSettings> & {
+      ok?: boolean;
+      acceptedOpen?: number;
+      reason?: string;
+      error?: string;
+    };
+    const next = asIntakeSettings(data);
+    if (!response.ok || data.ok === false || !next) {
+      if (data.error === "forbidden") return { ok: false, reason: "Dafür fehlt die Berechtigung." };
+      if (data.error === "unauthenticated") return { ok: false, reason: "Die Anmeldung ist abgelaufen." };
+      return { ok: false, reason: data.reason ?? "Das hat nicht geklappt." };
+    }
+    return { ok: true, settings: next, acceptedOpen: typeof data.acceptedOpen === "number" ? data.acceptedOpen : 0 };
+  } catch {
+    return { ok: false, reason: "Die Einstellung ist gerade nicht erreichbar." };
+  }
+}
 
 export async function fetchWebsiteRequests(
   scope: "open" | "all",

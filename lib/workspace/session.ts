@@ -101,6 +101,42 @@ export async function completePasswordReset(
   }
 }
 
+export async function fetchInvitationPreview(token: string): Promise<{ email: string } | null> {
+  try {
+    const response = await fetch(`/api/invitations/preview?token=${encodeURIComponent(token)}`, {
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const body = await readJson<{ email?: string }>(response);
+    return body?.email ? { email: body.email } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function acceptStaffInvitation(
+  token: string,
+  name: string,
+  password: string,
+): Promise<{ ok: true } | { ok: false; details: string }> {
+  try {
+    const response = await fetch("/api/invitations/accept", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ token, name, password }),
+    });
+    const body = await readJson<{ details?: unknown; error?: string }>(response);
+    if (!response.ok) {
+      return { ok: false, details: typeof body?.details === "string" ? body.details : body?.error ?? "generic" };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, details: "offline" };
+  }
+}
+
 export function passwordChangeMessage(details: string): string {
   if (details === "password_rejected") return "Das bisherige Passwort stimmt nicht.";
   if (details === "password_length") return "Das neue Passwort braucht mindestens 12 Zeichen.";

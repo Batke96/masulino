@@ -4,7 +4,7 @@ import { pgCode, rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { requireGuestSession } from "./access";
 import { loadBookingContext } from "./context";
-import { replaceReminder } from "./delivery";
+import { enqueueRescheduled, replaceReminder } from "./delivery";
 import { applySeating, prepareSeating, type PlanFloor, type SeatModule } from "./floor-seat";
 import { classifyGuestPatch } from "./guest-policy";
 import { parseVenueLocal } from "./time";
@@ -31,6 +31,7 @@ export async function rescheduleReservation(args: {
         reference: string;
         package_id: string;
         children_count: number;
+        toddler_count: number;
         adult_count: number;
         local_date: string;
         starts_at: Date;
@@ -38,7 +39,7 @@ export async function rescheduleReservation(args: {
       }>(
         tx,
         sql`
-          select id, location_id, status, version, reference, package_id, children_count, adult_count,
+          select id, location_id, status, version, reference, package_id, children_count, toddler_count, adult_count,
                  local_date::text as local_date, starts_at, ends_at
           from reservations
           where id = ${args.input.reservationId}
@@ -51,6 +52,7 @@ export async function rescheduleReservation(args: {
       if (current.status !== "confirmed") throw new AppError("conflict", "invalid_transition");
       if (current.version !== args.input.expectedVersion) throw new AppError("stale", "stale_version");
       const children = args.input.childrenCount ?? current.children_count;
+      const toddlers = args.input.toddlerCount ?? current.toddler_count;
       const adults = args.input.adultCount ?? current.adult_count;
       const loaded = await loadBookingContext(tx, current.location_id, current.package_id, args.input.localDate, {
         excludeReservationId: current.id,
@@ -113,7 +115,7 @@ export async function rescheduleReservation(args: {
         plan: args.planFloor,
         focus: {
           id: current.id,
-          children: children + adults,
+          children: children + toddlers + adults,
           start: instant(occupancyStart),
           end: instant(occupancyEnd),
           modules,
@@ -131,6 +133,7 @@ export async function rescheduleReservation(args: {
               ends_at = ${end.toJSDate().toISOString()}::timestamptz,
               local_date = ${args.input.localDate}::date,
               children_count = ${children},
+              toddler_count = ${toddlers},
               adult_count = ${adults},
               combination_id = null,
               version = version + 1,
@@ -149,6 +152,15 @@ export async function rescheduleReservation(args: {
         occupancy: seated.prepared.occupancy,
       });
       await replaceReminder(tx, {
+        tenantId: args.actor.tenantId,
+        locationId: current.location_id,
+        reservationId: current.id,
+        reference: current.reference,
+        version: next.version,
+        localDate: args.input.localDate,
+        timezone: loaded.rule.timezone,
+      });
+      await enqueueRescheduled(tx, {
         tenantId: args.actor.tenantId,
         locationId: current.location_id,
         reservationId: current.id,

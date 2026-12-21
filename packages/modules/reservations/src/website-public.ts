@@ -16,12 +16,20 @@ import {
   type WebsiteBirthday,
   type WebsiteKita,
 } from "@masulino/contracts";
+import type { ActorContext } from "@masulino/core";
 import { pgCode, rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { bumpRate, loadBookingContext } from "./context";
+import { enqueueApplicationReceived, enqueueWebsiteRequestReceived } from "./delivery";
 import { prepareSeating, type PlanFloor } from "./floor-seat";
+import { readIntakeRules, readIntakeSettings } from "./intake-settings";
 import { parseVenueLocal } from "./time";
-import { resolveIntakeLocation } from "./website-requests";
+import {
+  acceptWebsiteRequest,
+  intakeActor,
+  listWebsiteRequests,
+  resolveIntakeLocation,
+} from "./website-requests";
 
 const REPLAY_WINDOW_MS = 5 * 60 * 1000;
 
@@ -37,15 +45,15 @@ function payloadHash(value: unknown): string {
 }
 
 /** A unique violation aborts the transaction until the savepoint is restored. */
-async function insertOrReplay(tx: Tx, statement: ReturnType<typeof sql>): Promise<boolean> {
+async function insertReturningId(tx: Tx, statement: ReturnType<typeof sql>): Promise<string | null> {
   await tx.execute(sql`savepoint intake_insert`);
   try {
-    await tx.execute(statement);
+    const found = await rows<{ id: string }>(tx, statement);
     await tx.execute(sql`release savepoint intake_insert`);
-    return false;
+    return found[0]?.id ?? null;
   } catch (error) {
     await tx.execute(sql`rollback to savepoint intake_insert`);
-    if (pgCode(error) === "23505") return true;
+    if (pgCode(error) === "23505") return null;
     throw error;
   }
 }
@@ -126,6 +134,7 @@ async function windowHasTable(args: {
   localDate: string;
   zeitfenster: string;
   kinder: number;
+  kleinkinder: number;
   erwachsene: number;
   planFloor: PlanFloor;
 }): Promise<boolean> {
@@ -147,7 +156,7 @@ async function windowHasTable(args: {
       plan: args.planFloor,
       focus: {
         id: randomUUID(),
-        children: args.kinder + args.erwachsene,
+        children: args.kinder + args.kleinkinder + args.erwachsene,
         start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
         end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
         modules: [],
@@ -168,6 +177,8 @@ async function windowHasTable(args: {
 export async function readBirthdayWindows(args: {
   datum: string;
   kinder: number;
+  kleinkinder?: number;
+  erwachsene?: number;
   paket: "comfort" | "deluxe";
   today: string;
   planFloor: PlanFloor;
@@ -203,7 +214,8 @@ export async function readBirthdayWindows(args: {
         localDate: args.datum,
         zeitfenster,
         kinder: args.kinder,
-        erwachsene: 0,
+        kleinkinder: args.kleinkinder ?? 0,
+        erwachsene: args.erwachsene ?? 0,
         planFloor: args.planFloor,
       });
       if (free) times.push(zeitfenster);
@@ -330,10 +342,6 @@ export async function readFreeTables(args: {
   });
 }
 
-const morningEarly = { start: "10:00", end: "13:30" };
-const morningLate = { start: "11:00", end: "14:30" };
-const morningSpan = { start: "10:00", end: "14:30" };
-
 export type TableArt = "geburtstag" | "kita";
 
 export type MonthSlot = {
@@ -354,10 +362,6 @@ export type FreeTablesMonthResult = {
   tage: MonthDay[];
 };
 
-function sameWindow(left: ClockWindow, right: ClockWindow): boolean {
-  return left.start === right.start && left.end === right.end;
-}
-
 export function isTableMonth(value: string): boolean {
   const match = /^(\d{4})-(\d{2})$/.exec(value);
   if (!match) return false;
@@ -375,19 +379,14 @@ function monthLastDay(monat: string): string {
   return `${monat}-${String(last).padStart(2, "0")}`;
 }
 
-/** Birthday windows for the overview. The two overlapping Saturday mornings become one span. */
+/** Birthday windows for the overview. Weekend and holiday days already have two slots. */
 export function monthSlotWindows(datum: string, art: TableArt): ClockWindow[] {
   if (!isCalendarDate(datum)) return [];
   if (art === "kita") {
     if (!isMondayToFriday(datum)) return [];
     return [{ start: windowStart(kitaTimeWindow), end: windowEnd(kitaTimeWindow) }];
   }
-  const windows = birthdayWindows(datum);
-  const hasEarly = windows.some((window) => sameWindow(window, morningEarly));
-  const hasLate = windows.some((window) => sameWindow(window, morningLate));
-  if (!hasEarly || !hasLate) return windows;
-  const rest = windows.filter((window) => !sameWindow(window, morningEarly) && !sameWindow(window, morningLate));
-  return [morningSpan, ...rest];
+  return birthdayWindows(datum);
 }
 
 function instantMs(value: Date | string): number | null {
@@ -514,8 +513,14 @@ export async function readFreeTablesMonth(args: {
 }
 
 type StoreResult =
-  | { ok: true; status: "angefragt"; replayed: boolean }
+  | { ok: true; status: "angefragt" | "angenommen"; replayed: boolean; reference?: string }
   | { ok: false; error: "conflict"; times: string[] };
+
+type RequestReplay = {
+  id: string;
+  status: string;
+  reservation_id: string | null;
+};
 
 async function findReplay(
   tx: Tx,
@@ -524,20 +529,17 @@ async function findReplay(
   idempotencyKey: string | null,
   hash: string,
 ): Promise<boolean> {
+  if (table === "website_booking_requests") {
+    return (await findRequestReplay(tx, locationId, idempotencyKey, hash)) !== null;
+  }
   if (idempotencyKey) {
     const byKey = await rows<{ payload_hash: string | null }>(
       tx,
-      table === "website_booking_requests"
-        ? sql`
-            select payload_hash from website_booking_requests
-            where location_id = ${locationId} and idempotency_key = ${idempotencyKey}
-            limit 1
-          `
-        : sql`
-            select payload_hash from website_applications
-            where location_id = ${locationId} and idempotency_key = ${idempotencyKey}
-            limit 1
-          `,
+      sql`
+        select payload_hash from website_applications
+        where location_id = ${locationId} and idempotency_key = ${idempotencyKey}
+        limit 1
+      `,
     );
     if (byKey[0]) {
       if (byKey[0].payload_hash && byKey[0].payload_hash !== hash) {
@@ -549,65 +551,153 @@ async function findReplay(
   const since = new Date(Date.now() - REPLAY_WINDOW_MS).toISOString();
   const byHash = await rows<{ id: string }>(
     tx,
-    table === "website_booking_requests"
-      ? sql`
-          select id from website_booking_requests
-          where location_id = ${locationId}
-            and payload_hash = ${hash}
-            and received_at >= ${since}::timestamptz
-          limit 1
-        `
-      : sql`
-          select id from website_applications
-          where location_id = ${locationId}
-            and payload_hash = ${hash}
-            and received_at >= ${since}::timestamptz
-          limit 1
-        `,
+    sql`
+      select id from website_applications
+      where location_id = ${locationId}
+        and payload_hash = ${hash}
+        and received_at >= ${since}::timestamptz
+      limit 1
+    `,
   );
   return byHash.length > 0;
+}
+
+async function findRequestReplay(
+  tx: Tx,
+  locationId: string,
+  idempotencyKey: string | null,
+  hash: string,
+): Promise<RequestReplay | null> {
+  if (idempotencyKey) {
+    const byKey = await rows<RequestReplay & { payload_hash: string | null }>(
+      tx,
+      sql`
+        select id::text as id, status, reservation_id::text as reservation_id, payload_hash
+        from website_booking_requests
+        where location_id = ${locationId} and idempotency_key = ${idempotencyKey}
+        limit 1
+      `,
+    );
+    if (byKey[0]) {
+      if (byKey[0].payload_hash && byKey[0].payload_hash !== hash) {
+        throw new AppError("idempotency_mismatch", "idempotency_mismatch");
+      }
+      return byKey[0];
+    }
+  }
+  const since = new Date(Date.now() - REPLAY_WINDOW_MS).toISOString();
+  const byHash = await rows<RequestReplay>(
+    tx,
+    sql`
+      select id::text as id, status, reservation_id::text as reservation_id
+      from website_booking_requests
+      where location_id = ${locationId}
+        and payload_hash = ${hash}
+        and received_at >= ${since}::timestamptz
+      limit 1
+    `,
+  );
+  return byHash[0] ?? null;
+}
+
+async function replayResult(tx: Tx, replay: RequestReplay): Promise<StoreResult> {
+  if (replay.status === "angenommen" && replay.reservation_id) {
+    const found = await rows<{ reference: string }>(
+      tx,
+      sql`select reference from reservations where id = ${replay.reservation_id}`,
+    );
+    return {
+      ok: true,
+      status: "angenommen",
+      replayed: true,
+      reference: found[0]?.reference,
+    };
+  }
+  return { ok: true, status: "angefragt", replayed: true };
+}
+
+async function maybeAutoAccept(args: {
+  tenantId: string;
+  locationId: string;
+  requestId: string;
+  planFloor: PlanFloor;
+  preparationTasks: string[];
+}): Promise<StoreResult | null> {
+  try {
+    const actor = await intakeActor(args.tenantId, args.locationId);
+    const accepted = await acceptWebsiteRequest({
+      actor,
+      locationId: args.locationId,
+      requestId: args.requestId,
+      planFloor: args.planFloor,
+      preparationTasks: args.preparationTasks,
+      correlationId: randomUUID(),
+    });
+    if (!accepted.ok) return null;
+    return { ok: true, status: "angenommen", replayed: false, reference: accepted.reference };
+  } catch {
+    return null;
+  }
+}
+
+async function groupPackageId(tx: Tx, locationId: string): Promise<string | null> {
+  const found = await rows<{ id: string }>(
+    tx,
+    sql`
+      select id from packages
+      where location_id = ${locationId} and status = 'active' and public_code = 'gruppenbesuch'
+      limit 1
+    `,
+  );
+  return found[0]?.id ?? null;
 }
 
 export async function storePublicBirthday(args: {
   booking: WebsiteBirthday;
   idempotencyKey: string | null;
   planFloor: PlanFloor;
+  preparationTasks?: string[];
 }): Promise<StoreResult> {
   const location = await resolveIntakeLocation();
   if (!location) throw new AppError("not_found", "location");
   const hash = payloadHash(args.booking);
 
-  return withTenant(location.tenantId, async (tx) => {
+  const stored = await withTenant(location.tenantId, async (tx) => {
     await bumpRate(tx, location.tenantId, `website-buchungen:${location.locationId}`, 60);
-    if (await findReplay(tx, "website_booking_requests", location.locationId, args.idempotencyKey, hash)) {
-      return { ok: true, status: "angefragt", replayed: true };
-    }
+    const replay = await findRequestReplay(tx, location.locationId, args.idempotencyKey, hash);
+    if (replay) return { kind: "done" as const, result: await replayResult(tx, replay) };
 
+    const rules = await readIntakeRules(tx, location.locationId);
+    const autoAccept = rules.autoAccept && rules.acceptBirthday;
     const packageId = await packageIdFor(tx, location.locationId, args.booking.paket);
+    let free = true;
     if (packageId) {
-      const free = await windowHasTable({
+      free = await windowHasTable({
         tx,
         locationId: location.locationId,
         packageId,
         localDate: args.booking.datum,
         zeitfenster: args.booking.zeitfenster,
         kinder: args.booking.kinder,
+        kleinkinder: args.booking.kleinkinder,
         erwachsene: args.booking.erwachsene,
         planFloor: args.planFloor,
       });
-      if (!free) {
+      if (!free && (!autoAccept || !rules.keepFull)) {
         const windows = await readBirthdayWindowsInTx(tx, {
           locationId: location.locationId,
           datum: args.booking.datum,
           kinder: args.booking.kinder,
+          kleinkinder: args.booking.kleinkinder,
+          erwachsene: args.booking.erwachsene,
           paket: args.booking.paket,
           planFloor: args.planFloor,
         });
-        return { ok: false, error: "conflict", times: windows.times };
+        return { kind: "done" as const, result: { ok: false as const, error: "conflict" as const, times: windows.times } };
       }
     }
 
-    const replayed = await insertOrReplay(
+    const requestId = await insertReturningId(
       tx,
       sql`
         insert into website_booking_requests (
@@ -617,10 +707,34 @@ export async function storePublicBirthday(args: {
           ${location.tenantId}, ${location.locationId}, 'geburtstag', 'angefragt',
           ${JSON.stringify(args.booking)}::jsonb, ${args.idempotencyKey}, ${hash}
         )
+        returning id::text as id
       `,
     );
-    return { ok: true, status: "angefragt", replayed };
+    if (!requestId) {
+      const again = await findRequestReplay(tx, location.locationId, args.idempotencyKey, hash);
+      if (again) return { kind: "done" as const, result: await replayResult(tx, again) };
+      return { kind: "done" as const, result: { ok: true as const, status: "angefragt" as const, replayed: true } };
+    }
+    await enqueueWebsiteRequestReceived(tx, {
+      tenantId: location.tenantId,
+      requestId,
+      booking: args.booking,
+    });
+    return { kind: "stored" as const, requestId, autoAccept, free };
   });
+
+  if (stored.kind === "done") return stored.result;
+  if (stored.autoAccept && stored.free) {
+    const accepted = await maybeAutoAccept({
+      tenantId: location.tenantId,
+      locationId: location.locationId,
+      requestId: stored.requestId,
+      planFloor: args.planFloor,
+      preparationTasks: args.preparationTasks ?? [],
+    });
+    if (accepted) return accepted;
+  }
+  return { ok: true, status: "angefragt", replayed: false };
 }
 
 async function readBirthdayWindowsInTx(
@@ -629,6 +743,8 @@ async function readBirthdayWindowsInTx(
     locationId: string;
     datum: string;
     kinder: number;
+    kleinkinder?: number;
+    erwachsene?: number;
     paket: "comfort" | "deluxe";
     planFloor: PlanFloor;
   },
@@ -646,7 +762,8 @@ async function readBirthdayWindowsInTx(
       localDate: args.datum,
       zeitfenster,
       kinder: args.kinder,
-      erwachsene: 0,
+      kleinkinder: args.kleinkinder ?? 0,
+      erwachsene: args.erwachsene ?? 0,
       planFloor: args.planFloor,
     });
     if (free) times.push(zeitfenster);
@@ -657,17 +774,42 @@ async function readBirthdayWindowsInTx(
 export async function storePublicKita(args: {
   booking: WebsiteKita;
   idempotencyKey: string | null;
+  planFloor: PlanFloor;
+  preparationTasks?: string[];
 }): Promise<StoreResult> {
   const location = await resolveIntakeLocation();
   if (!location) throw new AppError("not_found", "location");
   const hash = payloadHash(args.booking);
 
-  return withTenant(location.tenantId, async (tx) => {
+  const stored = await withTenant(location.tenantId, async (tx) => {
     await bumpRate(tx, location.tenantId, `website-buchungen:${location.locationId}`, 60);
-    if (await findReplay(tx, "website_booking_requests", location.locationId, args.idempotencyKey, hash)) {
-      return { ok: true, status: "angefragt", replayed: true };
+    const replay = await findRequestReplay(tx, location.locationId, args.idempotencyKey, hash);
+    if (replay) return { kind: "done" as const, result: await replayResult(tx, replay) };
+
+    const rules = await readIntakeRules(tx, location.locationId);
+    const autoAccept = rules.autoAccept && rules.acceptKita;
+    let free = true;
+    if (autoAccept) {
+      const packageId = await groupPackageId(tx, location.locationId);
+      if (packageId) {
+        free = await windowHasTable({
+          tx,
+          locationId: location.locationId,
+          packageId,
+          localDate: args.booking.wunschtermin,
+          zeitfenster: kitaTimeWindow,
+          kinder: args.booking.kinder,
+          kleinkinder: 0,
+          erwachsene: args.booking.paedagogen + args.booking.begleitpersonen,
+          planFloor: args.planFloor,
+        });
+      }
+      if (!free && !rules.keepFull) {
+        return { kind: "done" as const, result: { ok: false as const, error: "conflict" as const, times: [] } };
+      }
     }
-    const replayed = await insertOrReplay(
+
+    const requestId = await insertReturningId(
       tx,
       sql`
         insert into website_booking_requests (
@@ -677,10 +819,34 @@ export async function storePublicKita(args: {
           ${location.tenantId}, ${location.locationId}, 'kita', 'angefragt',
           ${JSON.stringify(args.booking)}::jsonb, ${args.idempotencyKey}, ${hash}
         )
+        returning id::text as id
       `,
     );
-    return { ok: true, status: "angefragt", replayed };
+    if (!requestId) {
+      const again = await findRequestReplay(tx, location.locationId, args.idempotencyKey, hash);
+      if (again) return { kind: "done" as const, result: await replayResult(tx, again) };
+      return { kind: "done" as const, result: { ok: true as const, status: "angefragt" as const, replayed: true } };
+    }
+    await enqueueWebsiteRequestReceived(tx, {
+      tenantId: location.tenantId,
+      requestId,
+      booking: args.booking,
+    });
+    return { kind: "stored" as const, requestId, autoAccept, free };
   });
+
+  if (stored.kind === "done") return stored.result;
+  if (stored.autoAccept && stored.free) {
+    const accepted = await maybeAutoAccept({
+      tenantId: location.tenantId,
+      locationId: location.locationId,
+      requestId: stored.requestId,
+      planFloor: args.planFloor,
+      preparationTasks: args.preparationTasks ?? [],
+    });
+    if (accepted) return accepted;
+  }
+  return { ok: true, status: "angefragt", replayed: false };
 }
 
 export async function storePublicApplication(args: {
@@ -696,7 +862,7 @@ export async function storePublicApplication(args: {
     if (await findReplay(tx, "website_applications", location.locationId, args.idempotencyKey, hash)) {
       return { ok: true, status: "eingegangen", replayed: true };
     }
-    const replayed = await insertOrReplay(
+    const applicationId = await insertReturningId(
       tx,
       sql`
         insert into website_applications (
@@ -706,8 +872,115 @@ export async function storePublicApplication(args: {
           ${location.tenantId}, ${location.locationId}, 'eingegangen',
           ${JSON.stringify(args.application)}::jsonb, ${args.idempotencyKey}, ${hash}
         )
+        returning id::text as id
       `,
     );
-    return { ok: true, status: "eingegangen", replayed };
+    if (applicationId) {
+      await enqueueApplicationReceived(tx, {
+        tenantId: location.tenantId,
+        applicationId,
+        application: args.application,
+      });
+    }
+    return { ok: true, status: "eingegangen", replayed: !applicationId };
+  });
+}
+
+export async function acceptOpenWebsiteRequests(args: {
+  actor: ActorContext;
+  locationId: string;
+  planFloor: PlanFloor;
+  preparationTasks: string[];
+}): Promise<{ accepted: number; kept: number }> {
+  const rules = await readIntakeSettings({ actor: args.actor, locationId: args.locationId });
+  if (!rules.autoAccept || !rules.acceptOpen) return { accepted: 0, kept: 0 };
+  const open = (await listWebsiteRequests({
+    actor: args.actor,
+    locationId: args.locationId,
+    scope: "open",
+  }))
+    .filter((row) => row.status === "angefragt" || row.status === "bearbeitet")
+    .slice()
+    .reverse();
+
+  let accepted = 0;
+  let kept = 0;
+  for (const row of open) {
+    if (!row.payload) {
+      kept += 1;
+      continue;
+    }
+    if (row.payload.buchung === "geburtstag" && !rules.acceptBirthday) {
+      kept += 1;
+      continue;
+    }
+    if (row.payload.buchung === "kita" && !rules.acceptKita) {
+      kept += 1;
+      continue;
+    }
+    const free = await requestHasTable({
+      actor: args.actor,
+      locationId: args.locationId,
+      payload: row.payload,
+      planFloor: args.planFloor,
+    });
+    if (!free) {
+      kept += 1;
+      continue;
+    }
+    try {
+      const result = await acceptWebsiteRequest({
+        actor: args.actor,
+        locationId: args.locationId,
+        requestId: row.id,
+        planFloor: args.planFloor,
+        preparationTasks: args.preparationTasks,
+        correlationId: randomUUID(),
+      });
+      if (result.ok) accepted += 1;
+      else kept += 1;
+    } catch (error) {
+      if (error instanceof AppError && error.code === "rate_limited") break;
+      kept += 1;
+    }
+  }
+  return { accepted, kept };
+}
+
+async function requestHasTable(args: {
+  actor: ActorContext;
+  locationId: string;
+  payload: WebsiteBirthday | WebsiteKita;
+  planFloor: PlanFloor;
+}): Promise<boolean> {
+  return withTenant(args.actor.tenantId, async (tx) => {
+    if (args.payload.buchung === "geburtstag") {
+      const packageId = await packageIdFor(tx, args.locationId, args.payload.paket);
+      if (!packageId) return true;
+      return windowHasTable({
+        tx,
+        locationId: args.locationId,
+        packageId,
+        localDate: args.payload.datum,
+        zeitfenster: args.payload.zeitfenster,
+        kinder: args.payload.kinder,
+        kleinkinder: args.payload.kleinkinder,
+        erwachsene: args.payload.erwachsene,
+        planFloor: args.planFloor,
+      });
+    }
+    const packageId = await groupPackageId(tx, args.locationId);
+    if (!packageId) return true;
+    return windowHasTable({
+      tx,
+      locationId: args.locationId,
+      packageId,
+      localDate: args.payload.wunschtermin,
+      zeitfenster: kitaTimeWindow,
+      kinder: args.payload.kinder,
+      kleinkinder: 0,
+      erwachsene: args.payload.paedagogen + args.payload.begleitpersonen,
+      planFloor: args.planFloor,
+    });
   });
 }

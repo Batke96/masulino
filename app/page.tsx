@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, type CSSProperties, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 import { LayoutGrid, Sparkles, BookOpen, CalendarDays, Users, Ticket, Cake, ChartLine, Coffee, Globe, CloudRain, Sun, CloudSun, Cloud, Bell, Search, ChevronDown, Plus, Settings2, Clock3, Check, CheckCheck, CircleHelp, X, Send, ShieldCheck, CircleCheck, History, Pause, Play, RotateCcw, MapPin, ExternalLink, ScanLine, CreditCard, Heart, Menu, SlidersHorizontal, CalendarCheck, Info, Mail, Smartphone, Target, TrendingUp, Pencil, Command as CommandIcon, PanelLeftClose, PanelLeftOpen, LogOut, FolderOpen, ClipboardList, Package, Settings, UserRound, KeyRound, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
 import { Block } from "@/components/ui/block";
@@ -39,6 +40,7 @@ import {
 import { PosDashboard } from "@/components/reports/pos-dashboard";
 import { StaffAccess, useStaffIdentity, type StaffIdentity } from "@/app/staff-access";
 import { appVisible, viewVisible } from "@/lib/workspace/capabilities";
+import { mergeAppOrder, moveAppByOffset, moveAppToIndex, readAppOrder, writeAppOrder } from "@/lib/workspace/app-order";
 import { shownBookings } from "@/lib/workspace/shown-bookings";
 import { TableFloor } from "@/components/booking/table-floor";
 import { OccupancyPanel } from "@/components/booking/occupancy-panel";
@@ -55,6 +57,7 @@ import { FeedbackWidget } from "@/components/feedback/feedback-widget";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { BookingSchedule, type ScheduleRow } from "@/components/booking/booking-lists";
 import { BookingDetail } from "@/components/booking/booking-detail";
+import { GuestEditPage } from "@/components/booking/guest-edit";
 import { focusViewCardTitle } from "@/components/booking/view-card";
 import { BookingRequests } from "@/components/booking/booking-requests";
 import { DataTable, type DataColumn } from "@/components/data-table";
@@ -86,6 +89,48 @@ const liveTileIds = new Set<AppId>(["bookings", "mappe", "team", "reports"]);
 
 function isAppId(value: unknown): value is AppId {
   return apps.some((app) => app.id === value);
+}
+
+type AppDragLayout = {
+  id: AppId;
+  from: number;
+  target: number;
+  step: number;
+  grabY: number;
+  mids: number[];
+  float: HTMLElement | null;
+};
+
+function appButtons(): HTMLElement[] {
+  return [...document.querySelectorAll("#meine-apps [data-app-id]")].filter((node): node is HTMLElement => node instanceof HTMLElement);
+}
+
+function indexForPointer(layout: AppDragLayout, y: number): number {
+  let target = 0;
+  for (let index = 0; index < layout.mids.length; index += 1) {
+    if (y > (layout.mids[index] ?? 0)) target = index + 1;
+  }
+  if (target > layout.from) target -= 1;
+  return Math.max(0, Math.min(layout.mids.length - 1, target));
+}
+
+function shiftAppRows(layout: AppDragLayout) {
+  const buttons = appButtons();
+  buttons.forEach((button, index) => {
+    if (index === layout.from) {
+      button.style.transform = "";
+      return;
+    }
+    let shift = 0;
+    if (layout.from < layout.target && index > layout.from && index <= layout.target) shift = -layout.step;
+    if (layout.from > layout.target && index >= layout.target && index < layout.from) shift = layout.step;
+    button.style.transform = shift ? `translateY(${shift}px)` : "";
+  });
+}
+
+function clearAppDrag(layout: AppDragLayout | null) {
+  layout?.float?.remove();
+  for (const button of appButtons()) button.style.transform = "";
 }
 
 function orderedAppIds(capabilities: StaffIdentity["capabilities"] | null): AppId[] {
@@ -120,7 +165,7 @@ function monthLabel(localDate: string): string {
   return new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
-function scheduleFrom(row: { id: string; time: string; name: string; detail: string; type: string; date?: string; tables?: string[]; childrenCount?: number; adultCount?: number; version?: number }, checked: boolean): ScheduleRow {
+function scheduleFrom(row: { id: string; time: string; name: string; detail: string; type: string; date?: string; tables?: string[]; childrenCount?: number; toddlerCount?: number; adultCount?: number; version?: number; reference?: string; honoreeFirstName?: string; adultFlatRate?: boolean }, checked: boolean): ScheduleRow {
   const children = typeof row.childrenCount === "number" ? row.childrenCount : Number(/(\d+)\s+Kinder/.exec(row.detail)?.[1] ?? 0);
   const adults = typeof row.adultCount === "number" ? row.adultCount : Number(/(\d+)\s+Erwachsene/.exec(row.detail)?.[1] ?? 0);
   const tableLabel = row.tables && row.tables.length > 0 ? row.tables.join(", ") : (row.detail.split("·")[0]?.trim() || "—");
@@ -130,8 +175,12 @@ function scheduleFrom(row: { id: string; time: string; name: string; detail: str
     date: row.date ?? "",
     time: row.time,
     name: row.name,
+    reference: row.reference ?? "",
+    honoree: row.honoreeFirstName ?? "",
     children,
+    toddlers: typeof row.toddlerCount === "number" ? row.toddlerCount : 0,
     adults,
+    adultFlatRate: row.adultFlatRate === true,
     tableLabel,
     checkedIn: checked,
     version: row.version,
@@ -161,7 +210,7 @@ const knowledge = [
   {title:"Familien wieder einladen",text:"Demo-Segment: mindestens 60 Tage ohne Besuch, Kontaktfreigabe vorhanden, keine Nachricht in den letzten 14 Tagen und keine bevorstehende Buchung.",icon:Users},
 ];
 
-function occupancyFallback(rows: ReadonlyArray<{ id: string; time?: string; name?: string; detail?: string; type?: string; status?: string; packageName?: string; childrenCount?: number; adultCount?: number; tables?: string[] }>, date: string): SpanBooking[] {
+function occupancyFallback(rows: ReadonlyArray<{ id: string; time?: string; name?: string; detail?: string; type?: string; status?: string; packageName?: string; childrenCount?: number; toddlerCount?: number; adultCount?: number; tables?: string[] }>, date: string): SpanBooking[] {
   return rows.map((row) => ({
     id: row.id,
     localDate: date,
@@ -171,6 +220,7 @@ function occupancyFallback(rows: ReadonlyArray<{ id: string; time?: string; name
     packageName: row.packageName ?? row.type ?? "",
     party: row.type === "Geburtstag",
     childrenCount: typeof row.childrenCount === "number" ? row.childrenCount : Number(/(\d+)\s+Kinder/.exec(row.detail ?? "")?.[1] ?? 0),
+    toddlerCount: typeof row.toddlerCount === "number" ? row.toddlerCount : 0,
     adultCount: typeof row.adultCount === "number" ? row.adultCount : Number(/(\d+)\s+Erwachsene/.exec(row.detail ?? "")?.[1] ?? 0),
     tables: row.tables ?? [],
     bookedValueMinor: 0,
@@ -217,6 +267,18 @@ function Navigation({view,onNavigate,staff}:{view:View;onNavigate:(view:View)=>v
   };
   const workspace={id:"today" as const, name:"Übersicht", description:"Dein Chef-Dashboard", icon:LayoutGrid};
   const menuApps=apps.filter((app)=>app.id!=="it"&&appVisible(app.id, capabilities));
+  const visibleMenuIds=menuApps.map((app)=>app.id);
+  const orderKey=staff?.email??"demo";
+  const capabilityKey=staff?[staff.capabilities.bookings,staff.capabilities.families,staff.capabilities.team,staff.capabilities.reports,staff.capabilities.campaigns,staff.capabilities.portal,staff.capabilities.it,staff.capabilities.accounts,staff.capabilities.operations].join(","):"demo";
+  const [appOrder,setAppOrder]=useState<AppId[]>(visibleMenuIds);
+  const appOrderRef=useRef(appOrder);
+  const dragRef=useRef<{id:AppId;pointerId:number;x:number;y:number;active:boolean;hold:number|null}|null>(null);
+  if(!dragRef.current?.active) appOrderRef.current=appOrder;
+  const skipClickRef=useRef(false);
+  const dragCleanupRef=useRef<(() => void) | null>(null);
+  const dragLayoutRef=useRef<AppDragLayout | null>(null);
+  const [draggingId,setDraggingId]=useState<AppId|null>(null);
+  const [orderNote,setOrderNote]=useState("");
   const adminApp=apps.find((app)=>app.id==="it");
   const showAdmin=Boolean(adminApp&&appVisible("it", capabilities));
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -224,16 +286,155 @@ function Navigation({view,onNavigate,staff}:{view:View;onNavigate:(view:View)=>v
   const profileRole=staff?staff.roleLabel:"Betriebsleitung · Demo";
   const locationName=staff?staff.locationName:"Dein Spielraum";
   const tenantName=staff?staff.tenantName:"Masulino · Hauptstandort";
-  function entry(item:{id:AppId|"today";name:string;description:string;icon:LucideIcon;phase?:AppPhase}){
+  const orderedMenuApps=mergeAppOrder(appOrder, visibleMenuIds).map((id)=>menuApps.find((app)=>app.id===id)).filter((app):app is AppTile=>Boolean(app));
+  useEffect(()=>{
+    const visible=apps.filter((app)=>app.id!=="it"&&appVisible(app.id, staff?.capabilities??null)).map((app)=>app.id);
+    setAppOrder(readAppOrder(orderKey, visible, window.localStorage) as AppId[]);
+  },[orderKey,capabilityKey]);
+  useEffect(()=>()=>{
+    if(dragRef.current?.hold) window.clearTimeout(dragRef.current.hold);
+    dragCleanupRef.current?.();
+    clearAppDrag(dragLayoutRef.current);
+  },[]);
+  function persistOrder(next:AppId[]){
+    const merged=mergeAppOrder(next, visibleMenuIds) as AppId[];
+    setAppOrder(merged);
+    appOrderRef.current=merged;
+    writeAppOrder(orderKey, merged, window.localStorage);
+  }
+  function announceMove(id:AppId, next:readonly string[]){
+    const app=apps.find((item)=>item.id===id);
+    const position=next.indexOf(id)+1;
+    if(app&&position>0) setOrderNote(`${app.name} an Position ${position} von ${next.length}`);
+  }
+  function currentOrder(){
+    return mergeAppOrder(appOrderRef.current, visibleMenuIds) as AppId[];
+  }
+  function stopTracking(){
+    dragCleanupRef.current?.();
+    dragCleanupRef.current=null;
+  }
+  function liftTile(id:AppId){
+    const buttons=appButtons();
+    const source=buttons.find((button)=>button.dataset.appId===id);
+    if(!source) return;
+    const rect=source.getBoundingClientRect();
+    const tops=buttons.map((button)=>button.getBoundingClientRect().top);
+    const from=buttons.indexOf(source);
+    const step=from>=0&&from<tops.length-1?(tops[from+1]??rect.top)-rect.top:from>0?rect.top-(tops[from-1]??rect.top):rect.height;
+    const float=source.cloneNode(true) as HTMLElement;
+    float.classList.add("nav-drag-float");
+    float.classList.remove("dragging","sorting","drop-target");
+    float.removeAttribute("data-app-id");
+    float.setAttribute("aria-hidden","true");
+    float.tabIndex=-1;
+    float.style.left=`${rect.left}px`;
+    float.style.top=`${rect.top}px`;
+    float.style.width=`${rect.width}px`;
+    float.style.height=`${rect.height}px`;
+    source.classList.add("dragging");
+    (source.closest(".side-navigation")??document.body).appendChild(float);
+    const drag=dragRef.current;
+    dragLayoutRef.current={
+      id,
+      from:buttons.indexOf(source),
+      target:buttons.indexOf(source),
+      step:step||rect.height,
+      grabY:(drag?.y??rect.top)-rect.top,
+      mids:buttons.map((button)=>{
+        const box=button.getBoundingClientRect();
+        return box.top+box.height/2;
+      }),
+      float,
+    };
+  }
+  function placeFloat(clientX:number, clientY:number){
+    const layout=dragLayoutRef.current;
+    if(!layout?.float) return;
+    layout.float.style.top=`${clientY-layout.grabY}px`;
+    const target=indexForPointer(layout, clientY);
+    if(target===layout.target) return;
+    layout.target=target;
+    shiftAppRows(layout);
+  }
+  function activateDrag(id:AppId, pointerId:number){
+    const drag=dragRef.current;
+    if(!drag||drag.pointerId!==pointerId||drag.active) return;
+    drag.active=true;
+    skipClickRef.current=true;
+    document.getElementById("meine-apps")?.classList.add("reordering");
+    setDraggingId(id);
+    liftTile(id);
+  }
+  function trackDrag(event:PointerEvent){
+    const drag=dragRef.current;
+    if(!drag||event.pointerId!==drag.pointerId) return;
+    const distance=Math.hypot(event.clientX-drag.x, event.clientY-drag.y);
+    if(!drag.active){
+      if(event.pointerType==="touch"){
+        if(distance>8){
+          if(drag.hold) window.clearTimeout(drag.hold);
+          stopTracking();
+          dragRef.current=null;
+        }
+        return;
+      }
+      if(distance<8) return;
+      activateDrag(drag.id, drag.pointerId);
+    }
+    placeFloat(event.clientX, event.clientY);
+  }
+  function finishDrag(){
+    const drag=dragRef.current;
+    const layout=dragLayoutRef.current;
+    if(drag?.hold) window.clearTimeout(drag.hold);
+    stopTracking();
+    const next=drag?.active&&layout?moveAppToIndex(currentOrder(), layout.from, layout.target) as AppId[]:null;
+    dragLayoutRef.current=null;
+    dragRef.current=null;
+    flushSync(()=>{
+      if(next&&drag){
+        persistOrder(next);
+        announceMove(drag.id, next);
+      }
+      setDraggingId(null);
+    });
+    clearAppDrag(layout);
+  }
+  function endDrag(event:PointerEvent){
+    const drag=dragRef.current;
+    if(!drag||event.pointerId!==drag.pointerId) return;
+    finishDrag();
+  }
+  function beginDrag(appId:AppId, event:React.PointerEvent<HTMLButtonElement>){
+    if(event.button!==0) return;
+    skipClickRef.current=false;
+    stopTracking();
+    if(dragRef.current?.hold) window.clearTimeout(dragRef.current.hold);
+    const hold=event.pointerType==="touch"?window.setTimeout(()=>activateDrag(appId, event.pointerId),220):null;
+    dragRef.current={id:appId,pointerId:event.pointerId,x:event.clientX,y:event.clientY,active:false,hold};
+    const move=(next:PointerEvent)=>trackDrag(next);
+    const end=(next:PointerEvent)=>endDrag(next);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    dragCleanupRef.current=()=>{
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }
+  function entry(item:{id:AppId|"today";name:string;description:string;icon:LucideIcon;phase?:AppPhase}, sortable=false){
     const Icon=item.icon;
     const active=sectionActive(item.id, view);
     const label=item.phase?`${item.name}, ${item.description}, ${item.phase}`:`${item.name}, ${item.description}`;
-    return <SidebarTip key={item.id} label={item.name} enabled={iconMode}><button type="button" className={"nav-item nav-entry"+(active?" active":"")} aria-label={label} aria-current={active?"page":undefined} onClick={()=>openSection(item.id)}><Icon size={18} strokeWidth={1.8} aria-hidden="true"/><span className="nav-copy"><span className="nav-title">{item.name}</span><span className="nav-desc">{item.description}</span></span>{item.phase&&<span className={"nav-phase"+(item.phase==="MVP"?" mvp":"")}>{item.phase}</span>}</button></SidebarTip>;
+    const appId=item.id;
+    return <SidebarTip key={item.id} label={item.name} enabled={iconMode}><button type="button" draggable={false} className={"nav-item nav-entry"+(active?" active":"")+(sortable?" sorting":"")+(draggingId===appId?" dragging":"")} aria-label={label} aria-current={active?"page":undefined} aria-keyshortcuts={sortable?"Alt+ArrowUp Alt+ArrowDown":undefined} data-app-id={sortable?appId:undefined} onClick={()=>{if(skipClickRef.current){skipClickRef.current=false;return;}openSection(item.id);}} onPointerDown={sortable?(event)=>{if(!isAppId(appId))return;beginDrag(appId, event);}:undefined} onDragStart={sortable?(event)=>event.preventDefault():undefined} onKeyDown={sortable?(event)=>{if(!event.altKey||!isAppId(appId)||(event.key!=="ArrowUp"&&event.key!=="ArrowDown"))return;event.preventDefault();const next=moveAppByOffset(currentOrder(), appId, event.key==="ArrowUp"?-1:1) as AppId[];persistOrder(next);announceMove(appId, next);}:undefined}><Icon size={18} strokeWidth={1.8} aria-hidden="true"/><span className="nav-copy"><span className="nav-title">{item.name}</span><span className="nav-desc">{item.description}</span></span>{item.phase&&<span className={"nav-phase"+(item.phase==="MVP"?" mvp":"")}>{item.phase}</span>}</button></SidebarTip>;
   }
   return <><Sidebar className="side-navigation"><SidebarHeader className="brand-area"><button className="brand" onClick={()=>go("today")} aria-label="Masulino Startseite"><span className="brand-mark">m</span><span className="brand-word">masulino<span className="brand-dot">.</span></span></button>{!isMobile&&<Tooltip><TooltipTrigger asChild><JellyButton variant="icon" className="sidebar-toggle" aria-expanded={!iconMode} aria-label={iconMode?"Leiste ausklappen":"Leiste reduzieren"} onClick={toggleSidebar}>{iconMode?<PanelLeftOpen size={19} strokeWidth={1.8}/>:<PanelLeftClose size={19} strokeWidth={1.8}/>}</JellyButton></TooltipTrigger><TooltipContent side="right" sideOffset={8}>{iconMode?"Leiste ausklappen":"Leiste reduzieren"}</TooltipContent></Tooltip>}</SidebarHeader>
     <SidebarContent>
       {viewVisible("today", capabilities)&&<><div className="nav-label">ARBEITSRAUM</div><nav aria-label="Hauptnavigation">{entry(workspace)}</nav></>}
-      {menuApps.length>0&&<><div className="nav-label second">MEINE APPS</div><nav id="meine-apps" aria-label="Meine Apps">{menuApps.map((app)=>entry(app))}</nav></>}
+      {menuApps.length>0&&<><div className="nav-label second">MEINE APPS</div><nav id="meine-apps" className={draggingId?"reordering":undefined} aria-label="Meine Apps">{orderedMenuApps.map((app)=>entry(app, true))}<span className="sr-only" aria-live="polite">{orderNote}</span></nav></>}
       {showAdmin&&adminApp&&<nav className="nav-admin" aria-label="Verwaltung">{entry(adminApp)}</nav>}
     </SidebarContent>
     <SidebarFooter className="side-footer"><SidebarTip label={`${profileName}. ${profileRole}`} enabled={iconMode}><div className="profile"><span className="avatar">{profileName.trim().charAt(0).toUpperCase()||"P"}</span><div><strong>{profileName}</strong><small>{profileRole}</small></div></div></SidebarTip><SidebarTip label={`${locationName}, ${tenantName}`} enabled={iconMode}><div className="workspace-name"><span className="workspace-icon"><MapPin size={17} strokeWidth={1.8}/></span><div>{locationName}<small>{tenantName}</small></div></div></SidebarTip>{staff&&<SidebarTip label="Passwort ändern" enabled={iconMode}><button className="nav-item" type="button" aria-label="Passwort ändern" onClick={()=>setPasswordOpen(true)}><KeyRound className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Passwort ändern</span></button></SidebarTip>}{staff&&<SidebarTip label="Abmelden" enabled={iconMode}><button className="nav-item" type="button" aria-label="Abmelden" onClick={staff.signOut}><LogOut className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Abmelden</span></button></SidebarTip>}</SidebarFooter>
@@ -349,7 +550,7 @@ function Workspace(){
   if(!detailBooking) return null;
   const row=rangeBookings?.find((item)=>item.id===detailBooking)??allBookings.find((item)=>item.id===detailBooking);
   if(!row) return null;
-  const extra=row as {status?: unknown; childrenCount?: unknown; adultCount?: unknown; tables?: unknown; date?: unknown; packageName?: unknown};
+  const extra=row as {status?: unknown; childrenCount?: unknown; toddlerCount?: unknown; adultCount?: unknown; tables?: unknown; date?: unknown; packageName?: unknown; honoreeFirstName?: unknown; adultFlatRate?: unknown; reference?: unknown};
   const tables=Array.isArray(extra.tables)?extra.tables.filter((item): item is string => typeof item==="string"):undefined;
   return {
     id:row.id,
@@ -360,7 +561,11 @@ function Workspace(){
     dateLabel:typeof extra.date==="string"?formatDayLabel(extra.date):liveMode?bookingDayLabel:"Dienstag, 29. September 2026",
     status:typeof extra.status==="string"?extra.status:undefined,
     childrenCount:typeof extra.childrenCount==="number"?extra.childrenCount:undefined,
+    toddlerCount:typeof extra.toddlerCount==="number"?extra.toddlerCount:undefined,
     adultCount:typeof extra.adultCount==="number"?extra.adultCount:undefined,
+    honoreeFirstName:typeof extra.honoreeFirstName==="string"?extra.honoreeFirstName:undefined,
+    adultFlatRate:extra.adultFlatRate===true,
+    reference:typeof extra.reference==="string"?extra.reference:undefined,
     packageName:typeof extra.packageName==="string"?extra.packageName:undefined,
     tables,
   };
@@ -670,6 +875,14 @@ function Workspace(){
 }
 
 export default function Home(){
+ const [token, setToken] = useState<string | null>(null);
+ useEffect(() => {
+  setToken(new URLSearchParams(window.location.search).get("buchung") ?? "");
+ }, []);
+ if (token === null) {
+  return <main className="staff-gate"><section className="surface staff-gate-card"><p className="eyebrow">MASULINO</p><h1 aria-live="polite">Anmeldung wird geprüft.</h1></section></main>;
+ }
+ if (token) return <GuestEditPage token={token} />;
  return <StaffAccess><Workspace/></StaffAccess>
 }
 

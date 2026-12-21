@@ -50,6 +50,13 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
+}
+@container (max-width: 767px) {
+  .personal-tab .kpi-row,
+  .personal-tab .personal-kpis-three {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .personal-tab > .work-block {
   border-top: var(--border-width) solid var(--border);
@@ -1003,6 +1010,9 @@ span.personal-issue-text {
 .personal-weekdays-eight {
   grid-template-columns: repeat(8, minmax(0, 1fr));
 }
+.personal-weekdays-nine {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
 .personal-weekday[data-available="false"] {
   color: var(--text-secondary);
 }
@@ -1413,7 +1423,8 @@ span.personal-issue-text {
   }
   .personal-days,
   .personal-weekdays,
-  .personal-weekdays-eight {
+  .personal-weekdays-eight,
+  .personal-weekdays-nine {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x proximity;

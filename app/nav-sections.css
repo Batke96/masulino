@@ -53,6 +53,60 @@
   font-weight: var(--font-weight-heading);
 }
 
+#meine-apps .nav-item.sorting {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+#meine-apps.reordering,
+#meine-apps.reordering .nav-item {
+  touch-action: none;
+}
+
+#meine-apps.reordering .nav-item:not(.dragging):not(.active) {
+  background: var(--sidebar);
+}
+
+#meine-apps.reordering .nav-item:not(.dragging) {
+  transition: transform var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+#meine-apps .nav-item.dragging {
+  cursor: grabbing;
+  color: transparent;
+  background: var(--sidebar-accent);
+  box-shadow: none;
+}
+
+#meine-apps .nav-item.dragging > * {
+  visibility: hidden;
+}
+
+.nav-item.nav-drag-float,
+[data-collapsible="icon"] .nav-item.nav-drag-float {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  margin: 0;
+  pointer-events: none;
+  cursor: grabbing;
+  background: var(--background);
+  box-shadow: var(--elevation-floating);
+  transform: scale(1.02);
+  transform-origin: center center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #meine-apps.reordering .nav-item:not(.dragging) {
+    transition: none;
+  }
+
+  .nav-drag-float {
+    transform: none;
+  }
+}
+
 .nav-admin {
   margin-top: var(--space-4);
   padding-top: var(--space-3);

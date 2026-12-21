@@ -8,7 +8,7 @@ describe("guest change policy", () => {
     expect(classifyGuestPatch({ expectedVersion: 1, localTime: "10:00", notes: "Fenster" })).toBe("staff");
     expect(classifyGuestPatch({ expectedVersion: 1, organizerEmail: "other@example.test" })).toBe("staff");
     expect(classifyGuestPatch({ expectedVersion: 1, childrenCount: 4 })).toBe("staff");
-    expect(guestMayMoveReservation()).toBe(false);
+    expect(guestMayMoveReservation()).toBe(true);
   });
 });
 

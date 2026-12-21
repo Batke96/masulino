@@ -6,7 +6,7 @@ import { birthdayPreviewTotal, kitaPreviewTotal } from "./website-pricing";
 const birthday = {
   buchung: "geburtstag",
   datum: "2026-11-07",
-  zeitfenster: "10:00\u201313:30 Uhr",
+  zeitfenster: "10:00\u201314:00 Uhr",
   paket: "deluxe",
   kind_name: "Lea",
   kind_alter: "7",
@@ -114,7 +114,7 @@ describe("website booking intake", () => {
         {
           ...birthday,
           datum: "2026-12-24",
-          zeitfenster: "12:00\u201317:00 Uhr",
+          zeitfenster: "10:00\u201314:00 Uhr",
           summeVorschau: birthdayPreviewTotal({
             paket: "deluxe",
             kinder: 8,

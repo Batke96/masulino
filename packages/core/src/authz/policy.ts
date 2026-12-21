@@ -116,7 +116,6 @@ const bookingDesk = {
 
 const locationLead = {
   ...bookingDesk,
-  "core.users.invite": "location",
 } satisfies Record<Action, PermissionScope>;
 
 export const permissionMatrix: Matrix = {

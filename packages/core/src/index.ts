@@ -26,6 +26,7 @@ export {
   ensurePrincipal,
   insertAudit,
   inviteStaff,
+  previewInvitation,
   listMemberships,
   listStaffDirectory,
   loadActor,

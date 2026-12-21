@@ -53,6 +53,7 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
   const found = await rows<{
     id: string;
     children_count: number;
+    toddler_count: number;
     adult_count: number;
     starts_at: Date;
     ends_at: Date;
@@ -62,7 +63,7 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
   }>(
     tx,
     sql`
-      select r.id, r.children_count, r.adult_count, r.starts_at, r.ends_at,
+      select r.id, r.children_count, r.toddler_count, r.adult_count, r.starts_at, r.ends_at,
              lower(a.occupancy) as occ_start, upper(a.occupancy) as occ_end,
              res.name
       from reservations r
@@ -79,7 +80,7 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
     const end = new Date(row.occ_end ?? row.ends_at);
     const current = byId.get(row.id) ?? {
       id: row.id,
-      children: row.children_count + row.adult_count,
+      children: row.children_count + row.toddler_count + row.adult_count,
       start: start.toISOString(),
       end: end.toISOString(),
       startMs: start.getTime(),

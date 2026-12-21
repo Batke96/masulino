@@ -19,6 +19,8 @@ export type PostAttachment = {
   index: number;
   filename: string;
   size: number;
+  contentType: string;
+  inline: boolean;
 };
 
 export type PostLetter = {
@@ -28,6 +30,8 @@ export type PostLetter = {
   subject: string;
   date: string;
   text: string;
+  html: string | null;
+  hasRemoteImages: boolean;
   messageId: string;
   references: string[];
   attachments: PostAttachment[];
@@ -68,9 +72,15 @@ export function fetchPostFolders() {
   return request<{ folders: PostFolder[] }>("/api/post/folders");
 }
 
-export function fetchPostMessages(folder: string) {
-  return request<{ messages: PostSummary[]; truncated: boolean }>(
-    `/api/post/messages?folder=${encodeURIComponent(folder)}`,
+export function createPostFolder(name: string) {
+  return post<{ folders: PostFolder[] }>("/api/post/folders", { name });
+}
+
+export function fetchPostMessages(folder: string, before?: number | null) {
+  const params = new URLSearchParams({ folder });
+  if (before) params.set("before", String(before));
+  return request<{ messages: PostSummary[]; nextBefore: number | null }>(
+    `/api/post/messages?${params.toString()}`,
   );
 }
 
@@ -94,4 +104,36 @@ export function replyPostMessage(folder: string, uid: number, text: string) {
 
 export function postAttachmentHref(folder: string, uid: number, index: number): string {
   return `/api/post/messages/${uid}/attachments/${index}?folder=${encodeURIComponent(folder)}`;
+}
+
+export type PostTemplate = {
+  id: string;
+  name: string;
+  subject: string;
+  text: string;
+};
+
+export function fetchPostCompose() {
+  return request<{ signature: string; templates: PostTemplate[] }>("/api/post/compose");
+}
+
+export function savePostSignature(signature: string) {
+  return request<{ signature: string }>("/api/post/signature", {
+    method: "PUT",
+    body: JSON.stringify({ signature }),
+  });
+}
+
+export function savePostTemplate(input: { id?: string; name: string; subject: string; text: string }) {
+  return request<{ template: PostTemplate }>("/api/post/templates", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export function removePostTemplate(id: string) {
+  return request<{ ok: true }>("/api/post/templates", {
+    method: "DELETE",
+    body: JSON.stringify({ id }),
+  });
 }

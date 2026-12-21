@@ -4,6 +4,7 @@ import {
   bookingWindows,
   checkAvailability,
   clampRule,
+  dayKeyFor,
   defaultRules,
   evaluateWeek,
   formatWeekRange,
@@ -14,6 +15,7 @@ import {
   planningWeekTag,
   planningWeeks,
   laneRoles,
+  defaultAvailability,
   newEmployeeDraft,
   preferredEmployee,
   proposeWeek,
@@ -95,6 +97,36 @@ describe("Verfügbarkeit", () => {
     expect(checkAvailability(a, [exception], "ma", "2026-11-07", 10 * 60, 12 * 60)).toEqual({ ok: true });
     expect(checkAvailability(a, [exception], "ma", "2026-11-07", 14 * 60, 19 * 60)).toMatchObject({ ok: false });
   });
+
+  it("nimmt neue Personen mit 08:00–20:00 an allen Tagen auf", () => {
+    const draft = newEmployeeDraft([]);
+    expect(draft.availability).toEqual(defaultAvailability());
+    expect(draft.availability.mo).toEqual({ available: true, from: 8 * 60, to: 20 * 60 });
+  });
+
+  it("lässt Zusatzverfügbarkeit zu und gibt der Abwesenheit Vorrang", () => {
+    const extra = {
+      id: "z",
+      employeeId: "ma",
+      startDate: "2026-11-04",
+      endDate: "2026-11-04",
+      kind: "zusatz" as const,
+      weekdays: ["mi" as const],
+      from: 10 * 60,
+      to: 14 * 60,
+    };
+    expect(checkAvailability(a, [extra], "ma", "2026-11-04", 10 * 60, 12 * 60)).toEqual({ ok: true });
+    const blocked = { id: "u", employeeId: "ma", startDate: "2026-11-04", endDate: "2026-11-04", kind: "ganztags" as const };
+    expect(checkAvailability(a, [extra, blocked], "ma", "2026-11-04", 10 * 60, 12 * 60)).toMatchObject({ ok: false });
+  });
+});
+
+describe("Ferienregel", () => {
+  it("nimmt Ferien, außer wenn Feiertag Vorrang hat", () => {
+    const rules = defaultRules();
+    expect(dayKeyFor({ date: "2026-11-03", weather: { temperature: 10, rainPercent: 0, symbol: "sonne" }, ferien: true, bookings: [] }, rules)).toBe("ferien");
+    expect(dayKeyFor({ date: "2026-11-03", weather: { temperature: 10, rainPercent: 0, symbol: "sonne" }, ferien: true, holiday: "Test", bookings: [] }, rules)).toBe("feiertag");
+  });
 });
 
 describe("Planwochen ab heute", () => {
@@ -149,10 +181,10 @@ describe("Dienstplan 02.–08. November", () => {
     expect(stats.minutes).toBe(plan.shifts.reduce((sum, shift) => sum + shift.end - shift.start, 0));
   });
 
-  it("gruppiert den Samstag in drei Zeitfenster mit den gebuchten Personen", () => {
+  it("gruppiert den Samstag in zwei Zeitfenster mit den gebuchten Personen", () => {
     const saturday = november.days[5]!;
     const windows = bookingWindows(saturday, plan.shifts, state.rules);
-    expect(windows.map((item) => [item.birthdays, item.persons])).toEqual([[2, 28], [1, 17], [3, 45]]);
+    expect(windows.map((item) => [item.birthdays, item.persons])).toEqual([[2, 28], [4, 62]]);
     expect(windows.reduce((sum, item) => sum + item.persons, 0)).toBe(90);
     expect(windows[0]).toMatchObject({ children: 18, adults: 10 });
     expect(windows.every((item) => !item.short)).toBe(true);
@@ -223,8 +255,8 @@ describe("Planvorschlag", () => {
   it("benennt verbleibende Lücken statt sie zu verstecken", () => {
     const result = proposeWeek(december, [], state, "rebuild");
     const blockers = evaluateWeek(december, result.shifts, state).filter((item) => item.severity === "blocker");
-    expect(blockers.map((item) => item.code)).toEqual(["unterbesetzt"]);
-    expect(blockers[0]!.date).toBe("2026-12-27");
+    expect(blockers.map((item) => item.code)).toEqual(["unterbesetzt", "unterbesetzt"]);
+    expect(blockers.map((item) => item.date)).toEqual(["2026-12-23", "2026-12-27"]);
   });
 
   it("behält im Modus Lücken ergänzen die vorhandenen Schichten", () => {
@@ -263,8 +295,8 @@ describe("Planvorschlag", () => {
     expect(lead && (lead.role === "leitung" || lead.role === "schichtleiter")).toBe(true);
     expect(roster.cleaning.every((bar) => state.employees.find((item) => item.id === bar.employeeId)?.role === "reinigungskraft")).toBe(true);
     expect(roster.staff.some((bar) => state.employees.find((item) => item.id === bar.employeeId)?.role === "reinigungskraft")).toBe(false);
-    const window = bookingWindows(saturday, result.shifts, state.rules).find((item) => item.start === 11 * 60);
-    expect(window).toMatchObject({ birthdays: 1, kita: 0, persons: 16 });
+    const window = bookingWindows(saturday, result.shifts, state.rules).find((item) => item.start === 15 * 60);
+    expect(window).toMatchObject({ birthdays: 4, kita: 0, persons: 60 });
     expect(window!.children + window!.adults).toBe(window!.persons);
   });
 
@@ -387,5 +419,12 @@ describe("Zeiterfassung und Zustand", () => {
     });
     expect(next.employees.at(-1)).toMatchObject({ id: draft.employee.id, name: "Nova", role: "mitarbeiter" });
     expect(next.availability[draft.employee.id]?.mo.available).toBe(true);
+  });
+
+  it("entfernt eine Person und ihre Schichten", () => {
+    const state = seeded();
+    const next = personalReducer(state, { type: "removeEmployee", id: "ma" });
+    expect(next.employees.some((item) => item.id === "ma")).toBe(false);
+    expect(Object.values(next.plans).every((plan) => plan.shifts.every((shift) => shift.employeeId !== "ma"))).toBe(true);
   });
 });

@@ -41,7 +41,10 @@ export type BookingViewModel = {
   version: number;
   packageName: string;
   childrenCount: number;
+  toddlerCount: number;
   adultCount: number;
+  honoreeFirstName: string;
+  adultFlatRate: boolean;
   tables: string[];
 };
 
@@ -70,7 +73,10 @@ function toBookingView(row: Awaited<ReturnType<typeof dailyView>>[number]): Book
     version: row.version,
     packageName: row.packageName,
     childrenCount: row.childrenCount,
+    toddlerCount: row.toddlerCount,
     adultCount: row.adultCount,
+    honoreeFirstName: row.honoreeFirstName,
+    adultFlatRate: row.adultFlatRate,
     tables: row.tables,
   };
 }

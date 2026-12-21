@@ -131,6 +131,7 @@ export type ReservationSpanRow = {
   packageName: string;
   party: boolean;
   childrenCount: number;
+  toddlerCount: number;
   adultCount: number;
   tables: string[];
   bookedValueMinor: number;
@@ -185,6 +186,7 @@ export async function readReservationSpan(args: {
       organizer_name: string;
       package_name_snapshot: string | null;
       children_count: number;
+      toddler_count: number;
       adult_count: number;
       booked_value_minor: number;
       currency_snapshot: string | null;
@@ -193,7 +195,7 @@ export async function readReservationSpan(args: {
       tx,
       sql`
         select r.id, r.local_date::text as local_date, r.starts_at, r.status, r.organizer_name,
-               r.package_name_snapshot, r.children_count, r.adult_count,
+               r.package_name_snapshot, r.children_count, r.toddler_count, r.adult_count,
                (${sql.raw(promisedMinorSql(hasAdultFlat, "r"))})::int as booked_value_minor,
                r.currency_snapshot, l.timezone
         from reservations r
@@ -226,6 +228,7 @@ export async function readReservationSpan(args: {
       packageName: row.package_name_snapshot ?? "",
       party: isBirthdayPackage(row.package_name_snapshot ?? ""),
       childrenCount: row.children_count,
+      toddlerCount: row.toddler_count,
       adultCount: row.adult_count,
       tables: groupTableNames(tables.filter((table) => table.reservation_id === row.id).map((table) => table.name)),
       bookedValueMinor: includeBookedValue ? row.booked_value_minor : 0,

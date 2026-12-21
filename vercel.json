@@ -6,6 +6,10 @@
     {
       "path": "/api/cron/outbox",
       "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/tagesmappe",
+      "schedule": "0 * * * *"
     }
   ]
 }

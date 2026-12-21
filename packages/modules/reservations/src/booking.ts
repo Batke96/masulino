@@ -102,8 +102,8 @@ export async function createGuestBooking(args: {
   });
 }
 
-function partySeats(children: number, adults: number): number {
-  return children + adults;
+function partySeats(children: number, toddlers: number, adults: number): number {
+  return children + toddlers + adults;
 }
 
 async function createReservation(args: {
@@ -168,7 +168,7 @@ async function createReservation(args: {
           plan: args.planFloor,
           focus: {
             id,
-            children: partySeats(args.input.childrenCount, args.input.adultCount),
+            children: partySeats(args.input.childrenCount, args.input.toddlerCount ?? 0, args.input.adultCount),
             start: instant(occupancyStart),
             end: instant(occupancyEnd),
             modules: [],
@@ -192,7 +192,7 @@ async function createReservation(args: {
           id, tenant_id, location_id, reference, status, organizer_name, organizer_email,
           organizer_phone, honoree_first_name, honoree_age, organizer_given_name, organizer_family_name,
           adult_flat_rate, adult_flat_unit_minor, adult_flat_total_minor, referral_source,
-          starts_at, ends_at, local_date, children_count,
+          starts_at, ends_at, local_date, children_count, toddler_count,
           adult_count, package_id, package_name_snapshot, price_minor_snapshot, currency_snapshot,
           rule_id, rule_version_snapshot, combination_id, source_channel, notes, version,
           created_by_principal_id
@@ -204,7 +204,7 @@ async function createReservation(args: {
           ${flatUnit > 0}, ${flatUnit}, ${flatTotal}, ${args.input.referralSource ?? ""},
           ${start.toJSDate().toISOString()}::timestamptz,
           ${end.toJSDate().toISOString()}::timestamptz, ${args.input.localDate}::date,
-          ${args.input.childrenCount}, ${args.input.adultCount}, ${loaded.pkg.id}, ${loaded.pkg.name},
+          ${args.input.childrenCount}, ${args.input.toddlerCount ?? 0}, ${args.input.adultCount}, ${loaded.pkg.id}, ${loaded.pkg.name},
           ${loaded.pkg.priceMinor}, ${loaded.pkg.currency}, ${loaded.rule.id}, ${loaded.rule.version},
           ${null}, ${args.input.sourceChannel}, ${args.input.notes}, 1, ${principalId}
         )
@@ -509,7 +509,10 @@ export type DailyRow = {
   organizerName: string;
   organizerPhone: string;
   childrenCount: number;
+  toddlerCount: number;
   adultCount: number;
+  honoreeFirstName: string;
+  adultFlatRate: boolean;
   packageName: string;
   priceMinor: number;
   currency: string;
@@ -533,7 +536,10 @@ export async function dailyView(args: {
       organizer_name: string;
       organizer_phone: string;
       children_count: number;
+      toddler_count: number;
       adult_count: number;
+      honoree_first_name: string | null;
+      adult_flat_rate: boolean;
       package_name_snapshot: string;
       price_minor_snapshot: number;
       currency_snapshot: string;
@@ -543,7 +549,8 @@ export async function dailyView(args: {
       tx,
       sql`
         select r.id, r.reference, r.status, r.starts_at, r.organizer_name, r.organizer_phone,
-               r.children_count, r.adult_count, r.package_name_snapshot, r.price_minor_snapshot,
+               r.children_count, r.toddler_count, r.adult_count, r.honoree_first_name, r.adult_flat_rate,
+               r.package_name_snapshot, r.price_minor_snapshot,
                r.currency_snapshot, r.version, l.timezone
         from reservations r
         join locations l on l.id = r.location_id
@@ -582,7 +589,10 @@ export async function dailyView(args: {
       organizerName: row.organizer_name,
       organizerPhone: row.organizer_phone,
       childrenCount: row.children_count,
+      toddlerCount: row.toddler_count,
       adultCount: row.adult_count,
+      honoreeFirstName: row.honoree_first_name ?? "",
+      adultFlatRate: row.adult_flat_rate,
       packageName: row.package_name_snapshot,
       priceMinor: row.price_minor_snapshot,
       currency: row.currency_snapshot.trim(),
@@ -613,7 +623,10 @@ export async function upcomingView(args: {
       organizer_name: string;
       organizer_phone: string;
       children_count: number;
+      toddler_count: number;
       adult_count: number;
+      honoree_first_name: string | null;
+      adult_flat_rate: boolean;
       package_name_snapshot: string;
       price_minor_snapshot: number;
       currency_snapshot: string;
@@ -624,7 +637,8 @@ export async function upcomingView(args: {
       tx,
       sql`
         select r.id, r.reference, r.status, r.starts_at, r.organizer_name, r.organizer_phone,
-               r.children_count, r.adult_count, r.package_name_snapshot, r.price_minor_snapshot,
+               r.children_count, r.toddler_count, r.adult_count, r.honoree_first_name, r.adult_flat_rate,
+               r.package_name_snapshot, r.price_minor_snapshot,
                r.currency_snapshot, r.version, l.timezone, r.local_date::text as local_date
         from reservations r
         join locations l on l.id = r.location_id
@@ -666,7 +680,10 @@ export async function upcomingView(args: {
       organizerName: row.organizer_name,
       organizerPhone: row.organizer_phone,
       childrenCount: row.children_count,
+      toddlerCount: row.toddler_count,
       adultCount: row.adult_count,
+      honoreeFirstName: row.honoree_first_name ?? "",
+      adultFlatRate: row.adult_flat_rate,
       packageName: row.package_name_snapshot,
       priceMinor: row.price_minor_snapshot,
       currency: row.currency_snapshot.trim(),
@@ -701,7 +718,10 @@ export async function readReservation(args: {
       organizer_name: string;
       organizer_phone: string;
       children_count: number;
+      toddler_count: number;
       adult_count: number;
+      honoree_first_name: string | null;
+      adult_flat_rate: boolean;
       package_name_snapshot: string;
       price_minor_snapshot: number;
       currency_snapshot: string;
@@ -714,7 +734,8 @@ export async function readReservation(args: {
       tx,
       sql`
         select r.id, r.reference, r.status, r.starts_at, r.organizer_name, r.organizer_phone,
-               r.children_count, r.adult_count, r.package_name_snapshot, r.price_minor_snapshot,
+               r.children_count, r.toddler_count, r.adult_count, r.honoree_first_name, r.adult_flat_rate,
+               r.package_name_snapshot, r.price_minor_snapshot,
                r.currency_snapshot, r.version, l.timezone, r.local_date::text as local_date,
                r.notes, r.source_channel
         from reservations r
@@ -750,7 +771,10 @@ export async function readReservation(args: {
       organizerName: row.organizer_name,
       organizerPhone: row.organizer_phone,
       childrenCount: row.children_count,
+      toddlerCount: row.toddler_count,
       adultCount: row.adult_count,
+      honoreeFirstName: row.honoree_first_name ?? "",
+      adultFlatRate: row.adult_flat_rate,
       packageName: row.package_name_snapshot,
       priceMinor: row.price_minor_snapshot,
       currency: row.currency_snapshot.trim(),
@@ -860,7 +884,7 @@ async function openAlternatives(
       plan: args.planFloor,
       focus: {
         id: previewId,
-        children: partySeats(args.input.childrenCount, args.input.adultCount),
+        children: partySeats(args.input.childrenCount, args.input.toddlerCount ?? 0, args.input.adultCount),
         start: instant(occupancyStart),
         end: instant(occupancyEnd),
         modules: [],

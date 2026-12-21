@@ -13,10 +13,12 @@
     "@masulino/core": "workspace:*",
     "@masulino/reservations": "workspace:*",
     "imapflow": "2.12.2",
-    "mailparser": "3.7.3"
+    "mailparser": "3.7.3",
+    "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
     "@types/mailparser": "3.4.6",
+    "@types/sanitize-html": "^2.16.2",
     "typescript": "^5.9.2"
   }
 }

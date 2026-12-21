@@ -10,6 +10,7 @@ export type SpanBooking = {
   packageName: string
   party: boolean
   childrenCount: number
+  toddlerCount?: number
   adultCount: number
   tables: string[]
   bookedValueMinor: number
@@ -55,6 +56,7 @@ export function occupancyMatrix(rows: readonly SpanBooking[], dates: readonly st
       type: row.party ? "Geburtstag" : "Gruppe",
       tables: row.tables,
       children: row.childrenCount,
+      toddlers: row.toddlerCount ?? 0,
       adults: row.adultCount,
     })),
   )
@@ -121,7 +123,7 @@ export function bookingWindow(rows: readonly SpanBooking[], today: string): Book
   const previousMonthRows = rowsBetween(rows, previousMonth.from, previousMonth.to).filter(occupiesTable)
   const previousYearRows = rowsBetween(rows, previousYear.from, previousYear.to).filter(occupiesTable)
   const peopleOf = (list: readonly SpanBooking[]) =>
-    list.reduce((sum, row) => sum + row.childrenCount + row.adultCount, 0)
+    list.reduce((sum, row) => sum + row.childrenCount + (row.toddlerCount ?? 0) + row.adultCount, 0)
 
   return {
     occupancyToday: meanOccupancy(occupancyDays(rows, [today])),

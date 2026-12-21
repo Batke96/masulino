@@ -1,29 +1,46 @@
 import {
   AppError,
   defaultMailRule,
-  mailRuleKeys,
+  isSystemMailRule,
+  systemMailRuleKeys,
   type MailRule,
-  type MailRuleKey,
+  type MailRuleCreate,
+  type MailRuleEvent,
   type MailRuleUpdate,
   type ReservationMailPayload,
 } from "@masulino/contracts";
 import { insertAudit, requirePermission, type ActorContext } from "@masulino/core";
 import { rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { reminderAt } from "./time";
 
-export const mailJobType: Record<MailRuleKey, string> = {
+export const mailJobType: Record<string, string> = {
   confirmation: "reservation.confirmation",
   reminder: "reservation.reminder",
   rejection: "website_request.rejection",
   cancellation: "reservation.cancellation",
+  intake: "website_request.received",
+  reschedule: "reservation.rescheduled",
+  application: "website_application.received",
 };
+
+export const mailOutboxTypes = [
+  "reservation.confirmation",
+  "reservation.reminder",
+  "reservation.cancellation",
+  "website_request.rejection",
+  "website_request.received",
+  "reservation.rescheduled",
+  "website_application.received",
+  "mail.rule",
+] as const;
 
 type MailRuleRow = {
   id: string;
-  key: MailRuleKey;
+  key: string;
   label: string;
-  event: MailRule["event"];
+  event: MailRuleEvent;
   enabled: boolean;
   subject: string;
   body: string;
@@ -41,13 +58,18 @@ function toRule(row: MailRuleRow): MailRule {
     text: row.body,
     scheduleDaysBefore: row.schedule_days_before,
     scheduleMinuteOfDay: row.schedule_minute_of_day,
+    system: isSystemMailRule(row.key),
   };
+}
+
+export function jobTypeFor(rule: MailRule): string {
+  return mailJobType[rule.key] ?? "mail.rule";
 }
 
 export function payloadWithRule(rule: MailRule | null, payload: ReservationMailPayload): ReservationMailPayload | null {
   if (rule && !rule.enabled) return null;
   if (!rule?.subject.trim() || !rule.text.trim()) return payload;
-  return { ...payload, templateSubject: rule.subject, templateText: rule.text };
+  return { ...payload, kind: rule.key, templateSubject: rule.subject, templateText: rule.text };
 }
 
 export function reminderSchedule(rule: MailRule | null): { daysBefore: number; minuteOfDay: number } {
@@ -58,7 +80,7 @@ export function reminderSchedule(rule: MailRule | null): { daysBefore: number; m
 }
 
 export async function ensureMailRules(tx: Tx, tenantId: string): Promise<void> {
-  for (const key of mailRuleKeys) {
+  for (const key of systemMailRuleKeys) {
     const rule = defaultMailRule(key);
     await tx.execute(sql`
       insert into mail_rules (
@@ -91,13 +113,16 @@ async function selectRules(tx: Tx, tenantId: string): Promise<MailRuleRow[]> {
         when 'reminder' then 2
         when 'rejection' then 3
         when 'cancellation' then 4
-        else 5
-      end
+        when 'intake' then 5
+        when 'reschedule' then 6
+        when 'application' then 7
+        else 8
+      end, label
     `,
   );
 }
 
-export async function readMailRule(tx: Tx, tenantId: string, key: MailRuleKey): Promise<MailRule | null> {
+export async function readMailRule(tx: Tx, tenantId: string, key: string): Promise<MailRule | null> {
   const found = await rows<MailRuleRow>(
     tx,
     sql`
@@ -109,6 +134,19 @@ export async function readMailRule(tx: Tx, tenantId: string, key: MailRuleKey): 
   );
   const row = found[0];
   return row ? toRule(row) : null;
+}
+
+export async function readMailRulesForEvent(tx: Tx, tenantId: string, event: MailRuleEvent): Promise<MailRule[]> {
+  const found = await rows<MailRuleRow>(
+    tx,
+    sql`
+      select id, key, label, event, enabled, subject, body, schedule_days_before, schedule_minute_of_day
+      from mail_rules
+      where tenant_id = ${tenantId} and event = ${event}
+      order by key
+    `,
+  );
+  return found.map(toRule);
 }
 
 export async function listMailRules(actor: ActorContext): Promise<MailRule[]> {
@@ -133,15 +171,23 @@ function asObject(value: unknown): Record<string, unknown> {
   return {};
 }
 
+function assertSchedule(event: MailRuleEvent, days: number | null, minute: number | null): void {
+  const timed = event === "reservation.reminder";
+  const hasSchedule = days !== null && minute !== null;
+  const hasAny = days !== null || minute !== null;
+  if (timed ? !hasSchedule : hasAny) throw new AppError("validation", "mail_rule");
+}
+
 async function refreshPending(tx: Tx, tenantId: string, rule: MailRule): Promise<void> {
-  const jobType = mailJobType[rule.key];
-  if (rule.key === "reminder" && !rule.enabled) {
+  const jobType = jobTypeFor(rule);
+  if (rule.event === "reservation.reminder" && !rule.enabled) {
     await tx.execute(sql`
       update outbox_jobs
       set status = 'failed', last_error = 'invalidated', locked_at = null
       where tenant_id = ${tenantId}
         and status in ('pending', 'claimed')
         and job_type = ${jobType}
+        and payload->>'kind' = ${rule.key}
     `);
     return;
   }
@@ -157,6 +203,7 @@ async function refreshPending(tx: Tx, tenantId: string, rule: MailRule): Promise
       where j.tenant_id = ${tenantId}
         and j.status = 'pending'
         and j.job_type = ${jobType}
+        and j.payload->>'kind' = ${rule.key}
     `,
   );
   for (const job of pending) {
@@ -164,7 +211,7 @@ async function refreshPending(tx: Tx, tenantId: string, rule: MailRule): Promise
     payload.templateSubject = rule.subject;
     payload.templateText = rule.text;
     let availableAt: string | null = null;
-    if (rule.key === "reminder" && typeof payload.localDate === "string") {
+    if (rule.event === "reservation.reminder" && typeof payload.localDate === "string") {
       try {
         availableAt = reminderAt(payload.localDate, job.timezone || "Europe/Berlin", reminderSchedule(rule)).toISOString();
       } catch {
@@ -197,6 +244,9 @@ export async function saveMailRule(args: {
   requirePermission(args.actor, "core.records.manage");
   return withTenant(args.actor.tenantId, async (tx) => {
     await ensureMailRules(tx, args.actor.tenantId);
+    const current = await readMailRule(tx, args.actor.tenantId, args.input.key);
+    if (!current) throw new AppError("not_found", "mail_rule");
+    assertSchedule(current.event, args.input.scheduleDaysBefore, args.input.scheduleMinuteOfDay);
     const updated = await rows<{ id: string }>(
       tx,
       sql`
@@ -233,5 +283,86 @@ export async function saveMailRule(args: {
       },
     });
     return rule;
+  });
+}
+
+export async function createMailRule(args: {
+  actor: ActorContext;
+  input: MailRuleCreate;
+  correlationId: string;
+}): Promise<MailRule> {
+  requirePermission(args.actor, "core.records.manage");
+  const reminder = args.input.event === "reservation.reminder";
+  const days = reminder ? (args.input.scheduleDaysBefore ?? 1) : null;
+  const minute = reminder ? (args.input.scheduleMinuteOfDay ?? 9 * 60) : null;
+  assertSchedule(args.input.event, days, minute);
+  const key = `custom_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  return withTenant(args.actor.tenantId, async (tx) => {
+    await ensureMailRules(tx, args.actor.tenantId);
+    const inserted = await rows<{ id: string }>(
+      tx,
+      sql`
+        insert into mail_rules (
+          tenant_id, key, label, event, enabled, subject, body, schedule_days_before, schedule_minute_of_day
+        ) values (
+          ${args.actor.tenantId},
+          ${key},
+          ${args.input.label},
+          ${args.input.event},
+          ${args.input.enabled},
+          ${args.input.subject},
+          ${args.input.text},
+          ${days},
+          ${minute}
+        )
+        returning id
+      `,
+    );
+    const saved = inserted[0];
+    if (!saved) throw new AppError("conflict", "mail_rule");
+    const rule = await readMailRule(tx, args.actor.tenantId, key);
+    if (!rule) throw new AppError("not_found", "mail_rule");
+    await insertAudit(tx, {
+      tenantId: args.actor.tenantId,
+      actorPrincipalId: args.actor.principalId,
+      action: "core.records.manage",
+      targetType: "mail_rule",
+      targetId: saved.id,
+      outcome: "success",
+      correlationId: args.correlationId,
+      changes: { key: rule.key, event: rule.event, enabled: rule.enabled },
+    });
+    return rule;
+  });
+}
+
+export async function removeMailRule(args: {
+  actor: ActorContext;
+  key: string;
+  correlationId: string;
+}): Promise<void> {
+  requirePermission(args.actor, "core.records.manage");
+  if (isSystemMailRule(args.key)) throw new AppError("conflict", "mail_rule");
+  return withTenant(args.actor.tenantId, async (tx) => {
+    const removed = await rows<{ id: string }>(
+      tx,
+      sql`
+        delete from mail_rules
+        where tenant_id = ${args.actor.tenantId} and key = ${args.key}
+        returning id
+      `,
+    );
+    const saved = removed[0];
+    if (!saved) throw new AppError("not_found", "mail_rule");
+    await insertAudit(tx, {
+      tenantId: args.actor.tenantId,
+      actorPrincipalId: args.actor.principalId,
+      action: "core.records.manage",
+      targetType: "mail_rule",
+      targetId: saved.id,
+      outcome: "success",
+      correlationId: args.correlationId,
+      changes: { key: args.key, removed: true },
+    });
   });
 }

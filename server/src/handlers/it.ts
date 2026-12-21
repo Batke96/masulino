@@ -6,6 +6,8 @@ import {
   combinationRecordSchema,
   inviteStaffSchema,
   isAppError,
+  mailRuleCreateSchema,
+  mailRuleRemoveSchema,
   mailRuleUpdateSchema,
   membershipActionSchema,
   packageRecordSchema,
@@ -26,10 +28,12 @@ import { planSeating } from "@masulino/indoor-play";
 import {
   addClosure,
   listCatalog,
+  createMailRule,
   listMailRules,
   listStaffReservations,
   readBookedValueReport,
   readReservationActivity,
+  removeMailRule,
   rescheduleReservation,
   saveMailRule,
   updateCombinationRecord,
@@ -290,6 +294,24 @@ export function handleItMailSave(request: Request): Promise<Response> {
     if (!parsed.success) throw new AppError("validation", "mail_rule");
     const rule = await saveMailRule({ actor, input: parsed.data, correlationId: randomUUID() });
     return { rule };
+  });
+}
+
+export function handleItMailCreate(request: Request): Promise<Response> {
+  return mutate(request, async (actor, body) => {
+    const parsed = mailRuleCreateSchema.safeParse(body);
+    if (!parsed.success) throw new AppError("validation", "mail_rule");
+    const rule = await createMailRule({ actor, input: parsed.data, correlationId: randomUUID() });
+    return { rule };
+  });
+}
+
+export function handleItMailRemove(request: Request): Promise<Response> {
+  return mutate(request, async (actor, body) => {
+    const parsed = mailRuleRemoveSchema.safeParse(body);
+    if (!parsed.success) throw new AppError("validation", "mail_rule");
+    await removeMailRule({ actor, key: parsed.data.key, correlationId: randomUUID() });
+    return { ok: true };
   });
 }
 

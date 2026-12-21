@@ -44,7 +44,7 @@ describe.sequential("IT invite permission and catalog write", () => {
       { email: "new.employee@example.test", roleKey: "employee", locationId: fixture.locationA },
       randomUUID(),
     );
-    expect(created.acceptPath).toContain("token=");
+    expect(created.acceptPath).toContain("einladung=");
     expect(created.acceptPath).not.toContain("Synthetic");
 
     await expect(
@@ -164,7 +164,11 @@ describe.sequential("IT invite permission and catalog write", () => {
     await client.end();
 
     await expect(
-      suspendMembership({ actor: itActor(fixture), membershipId, correlationId: randomUUID() }),
+      suspendMembership({
+        actor: { ...staff(fixture), grants: [{ roleKey: "tenant_owner", locationId: null }] },
+        membershipId,
+        correlationId: randomUUID(),
+      }),
     ).rejects.toMatchObject({ code: "last_owner" });
 
     await suspendMembership({

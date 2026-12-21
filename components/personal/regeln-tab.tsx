@@ -62,7 +62,7 @@ function DayRules() {
       <div className="section-head">
         <h2>1 · Grundbesetzung je Tag</h2>
       </div>
-      <div className="personal-weekdays personal-weekdays-eight" role="group" aria-label="Tag der Regel wählen">
+      <div className="personal-weekdays personal-weekdays-nine" role="group" aria-label="Tag der Regel wählen">
         {dayKeys.map((key) => (
           <button key={key} type="button" className="personal-weekday" data-selected={selected === key} data-available="true" aria-pressed={selected === key} aria-label={`${dayNames[key]}: ${ruleSummary(state.rules.days[key])}`} onClick={() => setSelected(key)}>
             <span className="personal-weekday-name">{dayLabels[key]}</span>
@@ -94,6 +94,7 @@ function DayRules() {
         <p className="personal-field-hint">
           {dayNames[selected]}: {ruleSummary(rule)}, {leadLabel[rule.leadRole]}.
           {selected === "feiertag" ? " Diese Regel gilt an Feiertagen anstelle des Wochentags, solange die Feiertagsregel unten aktiv ist." : ""}
+          {selected === "ferien" ? " Diese Regel gilt an Ferientagen. Fällt der Tag zugleich auf einen Feiertag, gilt die Feiertagsregel." : ""}
         </p>
       </div>
     </section>
@@ -398,7 +399,7 @@ function CleaningForm({ draft, onClose }: { draft: Omit<CleaningService, "id"> &
             <HourSelect label="Reinigung von" from={6} to={21} value={start} onChange={(next) => { setStart(next); if (end <= next) setEnd(next + 60) }} />
           </Field>
           <Field label="Bis">
-            <HourSelect label="Reinigung bis" from={Math.floor(start / 60) + 1} to={22} value={end} onChange={setEnd} />
+            <HourSelect label="Reinigung bis" from={(start + 60) / 60} to={22} value={end} onChange={setEnd} />
           </Field>
         </div>
       </div>

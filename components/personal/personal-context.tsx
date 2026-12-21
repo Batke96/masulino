@@ -17,6 +17,7 @@ import {
   DEMO_CLOCK_START,
   DEMO_DATE,
   dayPersons,
+  emptyPersonalState,
   initialPersonalState,
   localIsoDate,
   newEmployeeDraft,
@@ -26,6 +27,14 @@ import {
   type PersonalState,
   type PlanWeek,
 } from "@/lib/personal"
+import { isWorkspaceMode } from "@/lib/workspace/client"
+import {
+  fetchPersonalState,
+  invitePersonalEmployee,
+  persistPathFor,
+  removePersonalEmployee,
+  savePersonalState,
+} from "@/lib/workspace/personal-client"
 
 export type PersonalTab = "dienstplan" | "mitarbeiter" | "zeiterfassung" | "regeln"
 
@@ -33,8 +42,11 @@ type CommitOptions = { description?: string; undoable?: boolean }
 
 type PersonalContextValue = {
   state: PersonalState
+  live: boolean
+  canInvite: boolean
   dispatch: (action: PersonalAction) => void
   commit: (action: PersonalAction, title: string, options?: CommitOptions) => void
+  inviteEmployee: (employeeId: string) => Promise<void>
   tab: PersonalTab
   setTab: (tab: PersonalTab) => void
   weeks: PlanWeek[]
@@ -68,22 +80,42 @@ function busiestDate(week: PlanWeek): string {
   return [...week.days].sort((a, b) => dayPersons(b) - dayPersons(a))[0]?.date ?? week.start
 }
 
+function startingState(): PersonalState {
+  return isWorkspaceMode() ? emptyPersonalState() : initialPersonalState()
+}
+
 export function PersonalProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(personalReducer, undefined, initialPersonalState)
+  const live = isWorkspaceMode()
+  const [state, dispatch] = useReducer(personalReducer, undefined, startingState)
+  const [ready, setReady] = useState(!live)
   const [tab, setTab] = useState<PersonalTab>("dienstplan")
   const [weeks] = useState(() => planningWeeks(localIsoDate()))
   const [weekId, setWeekIdState] = useState(weeks[0]!.id)
   const [date, setDate] = useState(busiestDate(weeks[0]!))
-  const [availabilityEmployee, setAvailabilityEmployee] = useState(state.employees[0]!.id)
+  const [availabilityEmployee, setAvailabilityEmployee] = useState("")
   const [availabilityOpen, setAvailabilityOpen] = useState(false)
   const [availabilityCreate, setAvailabilityCreate] = useState<ReturnType<typeof newEmployeeDraft> | null>(null)
   const [clockExtra, setClockExtra] = useState(0)
   const [clockTicks, setClockTicks] = useState(0)
+  const canInvite = live
 
   const snapshot = useRef(state)
   useEffect(() => {
     snapshot.current = state
   }, [state])
+
+  useEffect(() => {
+    if (!live) return
+    let cancelled = false
+    void fetchPersonalState().then((loaded) => {
+      if (cancelled) return
+      if (loaded) dispatch({ type: "restore", state: loaded })
+      setReady(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [live])
 
   useEffect(() => {
     const id = window.setInterval(() => setClockTicks((value) => value + 1), 60_000)
@@ -99,20 +131,71 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     setDate(busiestDate(next))
   }, [weeks])
 
+  const persist = useCallback(async (action: PersonalAction, next: PersonalState, before: PersonalState) => {
+    if (!live) return next
+    const saved =
+      action.type === "removeEmployee"
+        ? await removePersonalEmployee(action.id)
+        : await savePersonalState(persistPathFor(action.type), next)
+    if (!saved) {
+      dispatch({ type: "restore", state: before })
+      toast("Nicht gespeichert", { description: "Die Personaldaten konnten nicht geschrieben werden." })
+      return before
+    }
+    dispatch({ type: "restore", state: saved })
+    return saved
+  }, [live])
+
+  const dispatchAndSave = useCallback(
+    (action: PersonalAction) => {
+      const before = snapshot.current
+      const next = personalReducer(before, action)
+      dispatch({ type: "restore", state: next })
+      void persist(action, next, before)
+    },
+    [persist],
+  )
+
   const commit = useCallback(
     (action: PersonalAction, title: string, options?: CommitOptions) => {
       const before = snapshot.current
-      dispatch(action)
-      toast(title, {
-        description: options?.description,
-        action:
-          options?.undoable === false
-            ? undefined
-            : { label: "Rückgängig", onClick: () => dispatch({ type: "restore", state: before }) },
+      const next = personalReducer(before, action)
+      dispatch({ type: "restore", state: next })
+      void persist(action, next, before).then((saved) => {
+        if (saved === before && live) return
+        toast(title, {
+          description: options?.description,
+          action:
+            options?.undoable === false
+              ? undefined
+              : {
+                  label: "Rückgängig",
+                  onClick: () => {
+                    dispatch({ type: "restore", state: before })
+                    void persist({ type: "restore", state: before }, before, saved)
+                  },
+                },
+        })
       })
     },
-    [],
+    [live, persist],
   )
+
+  const inviteEmployee = useCallback(async (employeeId: string) => {
+    if (!live) {
+      toast("Einladung bleibt in der Demo aus")
+      return
+    }
+    const result = await invitePersonalEmployee(employeeId)
+    if (!result) {
+      toast("Einladung nicht gespeichert")
+      return
+    }
+    dispatch({ type: "restore", state: result.state })
+    toast(result.mailed ? "Einladung verschickt" : "Einladung gespeichert", {
+      description: result.mailed ? "Die Mail mit dem Link ist rausgegangen." : "Es ging keine Mail raus. Der Link liegt in der Einladung.",
+    })
+  }, [live])
 
   const openAvailability = useCallback((employeeId: string) => {
     setAvailabilityCreate(null)
@@ -122,10 +205,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
 
   const startNewEmployee = useCallback(() => {
     const draft = newEmployeeDraft(snapshot.current.employees)
+    if (live) draft.employee.id = crypto.randomUUID()
     setAvailabilityCreate(draft)
     setAvailabilityEmployee(draft.employee.id)
     setAvailabilityOpen(true)
-  }, [])
+  }, [live])
 
   const releaseNewEmployee = useCallback(() => setAvailabilityCreate(null), [])
 
@@ -150,8 +234,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const value = useMemo<PersonalContextValue>(
     () => ({
       state,
-      dispatch,
+      live,
+      canInvite,
+      dispatch: dispatchAndSave,
       commit,
+      inviteEmployee,
       tab,
       setTab,
       weeks,
@@ -171,8 +258,10 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
       clock,
       advanceClock,
     }),
-    [state, commit, tab, weeks, week, weekId, setWeekId, date, availabilityEmployee, availabilityOpen, availabilityCreate, openAvailability, startNewEmployee, releaseNewEmployee, closeAvailability, openDay, clock, advanceClock],
+    [state, live, canInvite, dispatchAndSave, commit, inviteEmployee, tab, weeks, week, weekId, setWeekId, date, availabilityEmployee, availabilityOpen, availabilityCreate, openAvailability, startNewEmployee, releaseNewEmployee, closeAvailability, openDay, clock, advanceClock],
   )
+
+  if (!ready) return <p className="fine-print">Personal wird geladen.</p>
 
   return <PersonalContext.Provider value={value}>{children}</PersonalContext.Provider>
 }

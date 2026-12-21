@@ -1,8 +1,5 @@
 import { startsWithin, windowLabel, windowsFor, type BookingKind } from "../booking/slots";
 
-/** Rows that still fit on one overview sheet with the header and the footer. */
-const OVERVIEW_CAPACITY = 12;
-
 export type FolderSource = "live" | "example";
 
 export type FolderBooking = {
@@ -11,7 +8,10 @@ export type FolderBooking = {
   name: string;
   time: string;
   children: number;
+  toddlers: number;
   adults: number;
+  honoree: string;
+  adultFlatRate: boolean;
   packageName: string;
   tables: readonly string[];
   kind: BookingKind;
@@ -37,11 +37,28 @@ export type PartyPage = {
   reference: string;
   when: string;
   party: string;
+  details: string[];
+  guests: number;
   coupons: string | null;
   note: string;
 };
 
-export type FolderPage = OverviewPage | PartyPage;
+export type TablePlanRow = {
+  table: string;
+  honoree: string;
+  packageName: string;
+  counts: string;
+  extra: string;
+};
+
+export type TablePlanPage = {
+  kind: "tables";
+  title: string;
+  rows: TablePlanRow[];
+  emptyLabel: string | null;
+};
+
+export type FolderPage = OverviewPage | PartyPage | TablePlanPage;
 
 export type Tagesmappe = {
   dateIso: string;
@@ -62,7 +79,10 @@ export const exampleBookings: readonly FolderBooking[] = [
     name: "Familie Müller",
     time: "14:30",
     children: 10,
+    toddlers: 1,
     adults: 6,
+    honoree: "Mia",
+    adultFlatRate: true,
     packageName: "Deluxe",
     tables: ["Tisch 7"],
     kind: "birthday",
@@ -74,7 +94,10 @@ export const exampleBookings: readonly FolderBooking[] = [
     name: "Familie Schmidt",
     time: "14:30",
     children: 8,
+    toddlers: 0,
     adults: 4,
+    honoree: "Ben",
+    adultFlatRate: false,
     packageName: "Comfort",
     tables: ["Tisch 3"],
     kind: "birthday",
@@ -86,7 +109,10 @@ export const exampleBookings: readonly FolderBooking[] = [
     name: "Familie Weber",
     time: "14:30",
     children: 12,
+    toddlers: 2,
     adults: 5,
+    honoree: "Lea",
+    adultFlatRate: false,
     packageName: "Deluxe",
     tables: ["Tisch 10"],
     kind: "birthday",
@@ -110,7 +136,10 @@ export function folderBookingFromView(row: {
   type: string;
   packageName: string;
   childrenCount: number;
+  toddlerCount?: number;
   adultCount: number;
+  honoreeFirstName?: string;
+  adultFlatRate?: boolean;
   tables: readonly string[];
   status: string;
 }): FolderBooking {
@@ -121,7 +150,10 @@ export function folderBookingFromView(row: {
     name: row.name.trim() || "—",
     time: row.time.trim() || "—",
     children: row.childrenCount,
+    toddlers: row.toddlerCount ?? 0,
     adults: row.adultCount,
+    honoree: row.honoreeFirstName?.trim() ?? "",
+    adultFlatRate: row.adultFlatRate === true,
     packageName: row.packageName,
     tables: row.tables,
     kind: /geburtstag|comfort|deluxe/i.test(haystack) ? "birthday" : "group",
@@ -139,25 +171,28 @@ export function buildTagesmappe(input: {
     .slice()
     .sort((left, right) => left.time.localeCompare(right.time) || left.name.localeCompare(right.name, "de"));
 
-  const rows = active.map((booking) => ({
-    time: booking.time,
-    name: booking.name,
-    counts: `${booking.children} K · ${booking.adults} E`,
-  }));
-  const slices = rows.length === 0 ? [[]] : chunk(rows, OVERVIEW_CAPACITY);
-  const pages: FolderPage[] = slices.map((slice, index) => {
-    const number = index + 1;
-    const continued = slices.length > 1 ? ` (${index + 1}/${slices.length})` : "";
-    return {
-      kind: "overview",
-      title: `Seite ${number} – Tagesübersicht${continued}`,
-      rows: slice,
-      emptyLabel: slice.length === 0 ? "Für diesen Tag gibt es keine Buchung." : null,
-    };
+  const pages: FolderPage[] = [];
+  const windows = planWindows(input.dateIso, active);
+  windows.forEach((window, index) => {
+    const rows = tableRows(active, window);
+    pages.push({
+      kind: "tables",
+      title: `Seite ${index + 1} – Tischplan ${window.label}`,
+      rows,
+      emptyLabel: rows.length === 0 ? "In diesem Fenster ist kein Tisch belegt." : null,
+    });
   });
+  if (pages.length === 0) {
+    pages.push({
+      kind: "tables",
+      title: "Seite 1 – Tischplan",
+      rows: [],
+      emptyLabel: "Für diesen Tag gibt es keine Buchung.",
+    });
+  }
 
   active.forEach((booking, index) => {
-    const number = slices.length + index + 1;
+    const number = pages.length + 1;
     const coupons = offersCoupons(booking.packageName) ? couponLine(booking.children) : null;
     pages.push({
       kind: "party",
@@ -165,9 +200,12 @@ export function buildTagesmappe(input: {
       reference: booking.reference,
       when: whenLine(input.dateIso, booking),
       party: partyLine(booking),
+      details: partyDetails(booking),
+      guests: booking.children + booking.toddlers + booking.adults,
       coupons,
       note: handwritingNote,
     });
+    void index;
   });
 
   return {
@@ -234,7 +272,57 @@ function couponLine(children: number): string {
 }
 
 function partyLine(booking: FolderBooking): string {
-  return `${people(booking.children, "Kind", "Kinder")} · ${people(booking.adults, "Erwachsener", "Erwachsene")} · ${packageLabel(booking.packageName)}`;
+  const toddlers = booking.toddlers > 0 ? ` · ${people(booking.toddlers, "Kleinkind", "Kleinkinder")}` : "";
+  return `${people(booking.children, "Kind", "Kinder")}${toddlers} · ${people(booking.adults, "Erwachsener", "Erwachsene")} · ${packageLabel(booking.packageName)}`;
+}
+
+function partyDetails(booking: FolderBooking): string[] {
+  return [
+    `Buchung ${booking.reference}`,
+    booking.honoree ? `Geburtstagskind ${booking.honoree}` : "",
+    `Beginn ${booking.time}`,
+    tableLabel(booking.tables),
+    booking.adultFlatRate ? "Erwachsenenzusatz ja" : "Erwachsenenzusatz nein",
+  ].filter((line) => line.length > 0);
+}
+
+function planWindows(dateIso: string, bookings: readonly FolderBooking[]): { label: string; start: string; end: string }[] {
+  const birthday = windowsFor(dateIso, "birthday").map((window) => ({
+    label: windowLabel(window),
+    start: window.start,
+    end: window.end,
+  }));
+  const group = windowsFor(dateIso, "group").map((window) => ({
+    label: windowLabel(window),
+    start: window.start,
+    end: window.end,
+  }));
+  const used = [...birthday];
+  if (bookings.some((booking) => booking.kind === "group") && group[0] && !used.some((window) => window.start === group[0]?.start)) {
+    used.unshift(group[0]);
+  }
+  return used;
+}
+
+function tableRows(
+  bookings: readonly FolderBooking[],
+  window: { start: string; end: string },
+): TablePlanRow[] {
+  const rows: TablePlanRow[] = [];
+  for (const booking of bookings) {
+    if (!startsWithin(booking.time, window) && booking.time !== window.start) continue;
+    const tables = booking.tables.length > 0 ? booking.tables : ["ohne Tisch"];
+    for (const table of tables) {
+      rows.push({
+        table,
+        honoree: booking.honoree || booking.name,
+        packageName: packageLabel(booking.packageName),
+        counts: `${booking.children} K · ${booking.toddlers} KK · ${booking.adults} E`,
+        extra: booking.adultFlatRate ? "Zusatz" : "—",
+      });
+    }
+  }
+  return rows.sort((left, right) => left.table.localeCompare(right.table, "de", { numeric: true }));
 }
 
 function people(count: number, singular: string, plural: string): string {
@@ -250,12 +338,4 @@ function whenLine(dateIso: string, booking: FolderBooking): string {
 function tableLabel(tables: readonly string[]): string {
   const names = tables.map((table) => table.trim()).filter((table) => table.length > 0);
   return names.length > 0 ? names.join(", ") : "ohne Tisch";
-}
-
-function chunk<T>(items: readonly T[], size: number): T[][] {
-  const pages: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    pages.push(items.slice(index, index + size));
-  }
-  return pages;
 }

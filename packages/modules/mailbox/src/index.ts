@@ -1,5 +1,6 @@
 export { readMailboxConfig } from "./config";
 export {
+  createFolder,
   listFolders,
   listLetters,
   moveLetter,

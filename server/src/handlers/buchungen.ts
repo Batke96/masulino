@@ -2,15 +2,43 @@ import { randomUUID } from "node:crypto";
 import { isCalendarDate, websiteRequestDecisionSchema } from "@masulino/contracts";
 import { defaultPreparationTasks, planSeating } from "@masulino/indoor-play";
 import {
+  acceptOpenWebsiteRequests,
   acceptWebsiteRequest,
   deleteWebsiteRequest,
   listWebsiteRequests,
+  readIntakeSettings,
   rejectWebsiteRequest,
   reviewWebsiteRequest,
+  saveIntakeSettings,
 } from "@masulino/reservations";
 import { errorResponse, json } from "../errors";
 import { sendReadyMail } from "../outbox";
 import { resolveDefaultScope } from "../session";
+
+function parseIntakeBody(body: unknown): {
+  autoAccept: boolean;
+  acceptBirthday?: boolean;
+  acceptKita?: boolean;
+  keepFull?: boolean;
+  acceptOpen?: boolean;
+} | null {
+  if (!body || typeof body !== "object") return null;
+  const value = body as Record<string, unknown>;
+  if (typeof value.autoAccept !== "boolean") return null;
+  const next: {
+    autoAccept: boolean;
+    acceptBirthday?: boolean;
+    acceptKita?: boolean;
+    keepFull?: boolean;
+    acceptOpen?: boolean;
+  } = { autoAccept: value.autoAccept };
+  for (const key of ["acceptBirthday", "acceptKita", "keepFull", "acceptOpen"] as const) {
+    if (!(key in value)) continue;
+    if (typeof value[key] !== "boolean") return null;
+    next[key] = value[key];
+  }
+  return next;
+}
 
 async function deliverReadyMail(): Promise<void> {
   try {
@@ -79,6 +107,47 @@ export async function handleWebsiteDecision(
       localTime: result.localTime,
       durationMinutes: result.durationMinutes,
     });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handleReadIntakeSettings(request: Request): Promise<Response> {
+  try {
+    const resolved = await resolveDefaultScope(request);
+    const settings = await readIntakeSettings({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+    });
+    return json({ source: "live", ...settings });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handleSaveIntakeSettings(request: Request): Promise<Response> {
+  try {
+    const body: unknown = await request.json();
+    const parsed = parseIntakeBody(body);
+    if (!parsed) return json({ ok: false, reason: "Die Angaben sind unvollständig." }, 400);
+    const resolved = await resolveDefaultScope(request);
+    const settings = await saveIntakeSettings({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+      ...parsed,
+      correlationId: randomUUID(),
+    });
+    const processed =
+      settings.autoAccept && settings.acceptOpen
+        ? await acceptOpenWebsiteRequests({
+            actor: resolved.actor,
+            locationId: resolved.locationId,
+            planFloor: planSeating,
+            preparationTasks: defaultPreparationTasks(),
+          })
+        : { accepted: 0, kept: 0 };
+    if (processed.accepted > 0) await deliverReadyMail();
+    return json({ ok: true, ...settings, acceptedOpen: processed.accepted });
   } catch (error) {
     return errorResponse(error);
   }

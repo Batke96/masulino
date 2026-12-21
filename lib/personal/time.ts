@@ -36,8 +36,8 @@ export function hoursLabel(minutes: number): string {
 
 export function hourOptions(from: number, to: number): { value: string; label: string }[] {
   const items: { value: string; label: string }[] = [];
-  for (let hour = from; hour <= to; hour += 1) {
-    const text = formatTime(hour * 60);
+  for (let minute = from * 60; minute <= to * 60; minute += 30) {
+    const text = formatTime(minute);
     items.push({ value: text, label: text });
   }
   return items;

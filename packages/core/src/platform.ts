@@ -5,7 +5,7 @@ import {
   type InviteStaffInput,
   type RoleKey,
 } from "@masulino/contracts";
-import { rows, withIdentity, withTenant, withWorker, type Tx } from "@masulino/database";
+import { rows, withIdentity, withPublic, withTenant, withWorker, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import {
   authorize,
@@ -174,10 +174,10 @@ export async function inviteStaff(
     }
     await tx.execute(sql`
       insert into staff_invitations (
-        id, tenant_id, email, role_key, location_id, token_hash, expires_at, invited_by_principal_id
+        id, tenant_id, email, role_key, location_id, token_hash, expires_at, invited_by_principal_id, employee_id
       ) values (
         ${id}, ${actor.tenantId}, ${input.email.toLowerCase()}, ${input.roleKey}, ${input.locationId},
-        ${tokenHash}, now() + interval '7 days', ${actor.principalId}
+        ${tokenHash}, now() + interval '7 days', ${actor.principalId}, ${input.employeeId ?? null}
       )
     `);
     await insertAudit(tx, {
@@ -192,7 +192,28 @@ export async function inviteStaff(
       changes: { roleKey: input.roleKey, email: input.email },
     });
   });
-  return { invitationId: id, acceptPath: `/invitations/accept?token=${encodeURIComponent(token)}` };
+  return { invitationId: id, acceptPath: `/?einladung=${encodeURIComponent(token)}` };
+}
+
+export async function previewInvitation(token: string): Promise<{
+  email: string;
+  roleKey: string;
+  expiresAt: string;
+} | null> {
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const found = await withPublic((tx) =>
+    rows<{ email: string; role_key: string; expires_at: Date | string }>(
+      tx,
+      sql`select email, role_key, expires_at from app.lookup_invitation(${tokenHash})`,
+    ),
+  );
+  const invitation = found[0];
+  if (!invitation) return null;
+  return {
+    email: invitation.email,
+    roleKey: canonicalRoleKey(invitation.role_key) ?? invitation.role_key,
+    expiresAt: invitation.expires_at instanceof Date ? invitation.expires_at.toISOString() : String(invitation.expires_at),
+  };
 }
 
 export async function acceptInvitation(input: {
@@ -201,7 +222,7 @@ export async function acceptInvitation(input: {
   subject: string;
   email: string;
   correlationId: string;
-}): Promise<{ tenantId: string }> {
+}): Promise<{ tenantId: string; employeeId: string | null }> {
   const tokenHash = createHash("sha256").update(input.token).digest("hex");
   const found = await withIdentity(
     { issuer: IDENTITY_ISSUER, subject: input.subject, principalId: input.principalId },
@@ -212,6 +233,7 @@ export async function acceptInvitation(input: {
         email: string;
         role_key: RoleKey;
         location_id: string | null;
+        employee_id: string | null;
       }>(tx, sql`select * from app.lookup_invitation(${tokenHash})`),
   );
   const invitation = found[0];
@@ -263,7 +285,7 @@ export async function acceptInvitation(input: {
       changes: { roleKey },
     });
   });
-  return { tenantId: invitation.tenant_id };
+  return { tenantId: invitation.tenant_id, employeeId: invitation.employee_id };
 }
 
 export function tokensMatch(left: string, right: string): boolean {

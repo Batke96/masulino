@@ -34,6 +34,8 @@ h2{font-size:var(--text-title)}.section-head h2{font-size:var(--text-title)}.wel
   border-top:var(--border-width) solid var(--border);
   padding-top:var(--space-5);
 }
+.dashboard-header{container-type:inline-size}
+@container (max-width:767px){.dashboard-header .kpi-row{grid-template-columns:1fr 1fr}}
 .dashboard-header>.welcome,
 .dashboard-primary>.apps-section>.section-head,
 .dashboard-primary>.dashboard-section>.section-head{

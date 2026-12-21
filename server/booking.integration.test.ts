@@ -136,7 +136,7 @@ describe.sequential("tenant isolation and allocation", () => {
     const booking = websiteBirthdaySchema.parse({
       buchung: "geburtstag",
       datum: "2026-12-14",
-      zeitfenster: "10:00\u201313:30 Uhr",
+      zeitfenster: "10:00\u201314:00 Uhr",
       paket: "comfort",
       kind_name: "Lea",
       kind_alter: "8",
@@ -185,7 +185,7 @@ describe.sequential("tenant isolation and allocation", () => {
     const booking = websiteBirthdaySchema.parse({
       buchung: "geburtstag",
       datum: "2026-12-21",
-      zeitfenster: "10:00\u201313:30 Uhr",
+      zeitfenster: "10:00\u201314:00 Uhr",
       paket: "comfort",
       kind_name: "Lea",
       kind_alter: "8",

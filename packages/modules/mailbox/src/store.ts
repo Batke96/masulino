@@ -6,10 +6,15 @@ import { readMailboxConfig } from "./config";
 import {
   assertAddress,
   assertFolder,
-  newestLetters,
+  assertNewFolderName,
+  nextSequenceBefore,
   plainText,
+  prepareLetterHtml,
   replySubject,
   sentFolder,
+  sequenceWindow,
+  sortFolders,
+  sortLetters,
   specialUse,
   type MailAttachment,
   type MailFolder,
@@ -23,6 +28,8 @@ export type MailLetter = {
   subject: string;
   date: string;
   text: string;
+  html: string | null;
+  hasRemoteImages: boolean;
   messageId: string;
   references: string[];
   attachments: MailAttachment[];
@@ -43,7 +50,7 @@ async function withClient<T>(work: (client: ImapFlow) => Promise<T>): Promise<T>
     await client.connect();
     return await work(client);
   } catch (error) {
-    if (error instanceof Error && (error.message.startsWith("Das Postfach") || error.message.startsWith("Die Empfänger") || error.message.startsWith("Der Ordner"))) {
+    if (error instanceof Error && (error.message.startsWith("Das Postfach") || error.message.startsWith("Die Empfänger") || error.message.startsWith("Der Ordner") || error.message.startsWith("Bitte die Angaben"))) {
       throw error;
     }
     console.error(error);
@@ -56,6 +63,13 @@ async function withClient<T>(work: (client: ImapFlow) => Promise<T>): Promise<T>
 function addressLine(entry: { name?: string; address?: string } | undefined): string {
   if (!entry?.address) return "";
   return entry.name ? `${entry.name} <${entry.address}>` : entry.address;
+}
+
+const maxInlineImage = 1_500_000;
+
+function cidDataUrl(item: Attachment): string | null {
+  if (!item.contentType.startsWith("image/") || item.content.length > maxInlineImage) return null;
+  return `data:${item.contentType};base64,${item.content.toString("base64")}`;
 }
 
 function hasAttachment(node: { disposition?: string; childNodes?: unknown[] } | undefined): boolean {
@@ -72,20 +86,51 @@ export async function listFolders(actor: ActorContext): Promise<MailFolder[]> {
   guard(actor);
   return withClient(async (client) => {
     const listed = await client.list();
-    return listed
-      .filter((box) => !box.flags?.has("\\Noselect"))
-      .map((box) => ({
-        path: box.path,
-        name: box.name || box.path,
-        special: specialUse(box.specialUse),
-      }));
+    return sortFolders(
+      listed
+        .filter((box) => !box.flags?.has("\\Noselect"))
+        .map((box) => ({
+          path: box.path,
+          name: box.name || box.path,
+          special: specialUse(box.specialUse),
+        })),
+    );
+  });
+}
+
+export async function createFolder(actor: ActorContext, nameValue: string): Promise<MailFolder[]> {
+  guard(actor);
+  return withClient(async (client) => {
+    const listed = await client.list();
+    const existing = sortFolders(
+      listed
+        .filter((box) => !box.flags?.has("\\Noselect"))
+        .map((box) => ({
+          path: box.path,
+          name: box.name || box.path,
+          special: specialUse(box.specialUse),
+        })),
+    );
+    const name = assertNewFolderName(nameValue, existing);
+    await client.mailboxCreate(name);
+    const next = await client.list();
+    return sortFolders(
+      next
+        .filter((box) => !box.flags?.has("\\Noselect"))
+        .map((box) => ({
+          path: box.path,
+          name: box.name || box.path,
+          special: specialUse(box.specialUse),
+        })),
+    );
   });
 }
 
 export async function listLetters(
   actor: ActorContext,
   folderPath: string,
-): Promise<{ letters: MailSummary[]; truncated: boolean }> {
+  before: number | null = null,
+): Promise<{ letters: MailSummary[]; nextBefore: number | null }> {
   guard(actor);
   const folder = assertFolder(folderPath);
   return withClient(async (client) => {
@@ -93,17 +138,15 @@ export async function listLetters(
     try {
       const status = await client.status(folder, { messages: true });
       const total = status ? status.messages ?? 0 : 0;
-      if (!total) return { letters: [], truncated: false };
+      const window = sequenceWindow(total, before);
+      if (!window) return { letters: [], nextBefore: null };
       const found: MailSummary[] = [];
-      const seenUids = new Set<number>();
-      const collect = (message: {
-        uid: number;
-        envelope?: { from?: { name?: string; address?: string }[]; subject?: string; date?: Date | string };
-        flags?: Set<string>;
-        bodyStructure?: { disposition?: string; childNodes?: unknown[] };
-      }) => {
-        if (seenUids.has(message.uid)) return;
-        seenUids.add(message.uid);
+      for await (const message of client.fetch(`${window.start}:${window.end}`, {
+        uid: true,
+        envelope: true,
+        flags: true,
+        bodyStructure: true,
+      })) {
         const date = message.envelope?.date;
         found.push({
           uid: message.uid,
@@ -113,29 +156,8 @@ export async function listLetters(
           seen: message.flags?.has("\\Seen") ?? false,
           hasAttachment: hasAttachment(message.bodyStructure),
         });
-      };
-      const start = Math.max(1, total - 99);
-      for await (const message of client.fetch(`${start}:*`, {
-        uid: true,
-        envelope: true,
-        flags: true,
-        bodyStructure: true,
-      })) {
-        collect(message);
       }
-      const unseen = await client.search({ seen: false }, { uid: true });
-      const missing = (Array.isArray(unseen) ? unseen : []).filter((uid) => !seenUids.has(uid)).slice(-100);
-      if (missing.length) {
-        for await (const message of client.fetch(missing, {
-          uid: true,
-          envelope: true,
-          flags: true,
-          bodyStructure: true,
-        }, { uid: true })) {
-          collect(message);
-        }
-      }
-      return newestLetters(found);
+      return { letters: sortLetters(found), nextBefore: nextSequenceBefore(window) };
     } finally {
       lock.release();
     }
@@ -155,20 +177,33 @@ export async function readLetter(actor: ActorContext, folderPath: string, uid: n
       const references = Array.isArray(parsed.references)
         ? parsed.references
         : parsed.references ? [parsed.references] : [];
+      const cidUrls = new Map<string, string>();
+      const attachments: MailAttachment[] = parsed.attachments.map((item, index) => {
+        const contentType = item.contentType || "application/octet-stream";
+        const embedded = item.cid ? cidDataUrl(item) : null;
+        if (item.cid && embedded) cidUrls.set(item.cid, embedded);
+        return {
+          index,
+          filename: item.filename || `Anhang ${index + 1}`,
+          size: item.size,
+          contentType,
+          inline: Boolean(embedded),
+        };
+      });
+      const rawHtml = typeof parsed.html === "string" ? parsed.html : "";
+      const prepared = rawHtml ? prepareLetterHtml(rawHtml, cidUrls) : null;
       return {
         uid: message.uid,
         from: addressLine(message.envelope?.from?.[0]) || parsed.from?.text || "",
         to: parsed.to && !Array.isArray(parsed.to) ? parsed.to.text : "",
         subject: message.envelope?.subject || parsed.subject || "(ohne Betreff)",
         date: message.envelope?.date ? new Date(message.envelope.date).toISOString() : "",
-        text: plainText(parsed.text, typeof parsed.html === "string" ? parsed.html : undefined),
+        text: plainText(parsed.text, rawHtml || undefined),
+        html: prepared?.html ?? null,
+        hasRemoteImages: prepared?.hasRemoteImages ?? false,
         messageId: parsed.messageId || message.envelope?.messageId || "",
         references,
-        attachments: parsed.attachments.map((item, index) => ({
-          index,
-          filename: item.filename || `Anhang ${index + 1}`,
-          size: item.size,
-        })),
+        attachments,
       };
     } finally {
       lock.release();

@@ -72,6 +72,7 @@ export async function publicAvailability(args: {
   slug: string;
   localDate: string;
   childrenCount: number;
+  toddlerCount?: number;
   adultCount: number;
   packageId: string;
   planFloor: PlanFloor;
@@ -105,7 +106,7 @@ export async function publicAvailability(args: {
         plan: args.planFloor,
         focus: {
           id: previewId,
-          children: args.childrenCount + args.adultCount,
+          children: args.childrenCount + (args.toddlerCount ?? 0) + args.adultCount,
           start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
           end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
           modules: [],
@@ -146,6 +147,7 @@ export async function staffSlotAvailability(args: {
   locationId: string;
   localDate: string;
   childrenCount: number;
+  toddlerCount?: number;
   adultCount: number;
   packageId: string;
   planFloor: PlanFloor;
@@ -194,7 +196,7 @@ export async function staffSlotAvailability(args: {
         plan: args.planFloor,
         focus: {
           id: previewId,
-          children: args.childrenCount + args.adultCount,
+          children: args.childrenCount + (args.toddlerCount ?? 0) + args.adultCount,
           start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
           end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
           modules: [],
@@ -241,6 +243,7 @@ export async function birthdayTimes(args: {
   slug: string;
   localDate: string;
   childrenCount: number;
+  toddlerCount?: number;
   adultCount: number;
   packageCodes: readonly string[];
   planFloor: PlanFloor;
@@ -276,6 +279,7 @@ export async function birthdayTimes(args: {
       slug: args.slug,
       localDate: args.localDate,
       childrenCount: args.childrenCount,
+      toddlerCount: args.toddlerCount,
       adultCount: args.adultCount,
       packageId: pkg.id,
       planFloor: args.planFloor,

@@ -3,6 +3,10 @@
   gap: var(--space-6);
 }
 
+.mail-bookings {
+  container-type: inline-size;
+}
+
 .mail-board {
   display: grid;
   gap: var(--space-4);
@@ -36,6 +40,9 @@
 .mail-switch-cell,
 .mail-list button {
   box-sizing: border-box;
+}
+
+.mail-list button {
   height: calc(var(--space-12) + var(--space-9));
   min-height: calc(var(--space-12) + var(--space-9));
   max-height: calc(var(--space-12) + var(--space-9));
@@ -44,6 +51,7 @@
 .mail-switch-cell {
   display: flex;
   align-items: center;
+  min-height: var(--space-9);
 }
 
 .mail-list button {
@@ -117,13 +125,89 @@
   white-space: pre-wrap;
 }
 
-@media (min-width: 1100px) {
+.mail-placeholder-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.mail-placeholder-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mail-placeholder-head span {
+  color: var(--text-secondary);
+  font-size: var(--text-label);
+}
+
+.mail-placeholder-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-7);
+  height: var(--space-7);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.mail-placeholder-info:hover {
+  background: var(--muted);
+  color: var(--text);
+}
+
+.mail-placeholder-help {
+  max-width: calc(var(--space-1) * 64);
+}
+
+.mail-placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mail-placeholders button {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--muted);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-meta);
+}
+
+.mail-placeholders button:hover {
+  background: color-mix(in srgb, var(--ink) 14%, var(--background));
+}
+
+@container (min-width: 28rem) {
   .mail-board {
-    grid-template-columns: auto minmax(calc(var(--space-1) * 52), calc(var(--space-1) * 72)) minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: stretch;
   }
 
   .mail-stage {
-    display: flex;
+    grid-column: 1 / -1;
+  }
+
+  .mail-switch-cell {
+    height: calc(var(--space-12) + var(--space-9));
+    min-height: calc(var(--space-12) + var(--space-9));
+    max-height: calc(var(--space-12) + var(--space-9));
+  }
+}
+
+@container (min-width: 40rem) {
+  .mail-board {
+    grid-template-columns: auto minmax(calc(var(--space-1) * 52), calc(var(--space-1) * 72)) minmax(0, 1fr);
+  }
+
+  .mail-stage {
+    grid-column: auto;
   }
 }

@@ -28,13 +28,13 @@ function skills(...on: SkillKey[]): Employee["skills"] {
 }
 
 export const demoEmployees: Employee[] = [
-  { id: "ma", name: "Mitarbeiter A", role: "mitarbeiter", targetHours: 12, maxHours: 18, priority: "bevorzugt", skills: skills("kasse", "stosszeit") },
-  { id: "mb", name: "Mitarbeiter B", role: "schichtleiter", targetHours: 20, maxHours: 28, priority: "standard", skills: skills("kasse", "oeffnung", "stosszeit") },
-  { id: "mc", name: "Mitarbeiter C", role: "mitarbeiter", targetHours: 15, maxHours: 20, priority: "standard", skills: skills("kasse", "reinigung") },
-  { id: "md", name: "Mitarbeiter D", role: "reinigungskraft", targetHours: 8, maxHours: 12, priority: "standard", skills: skills("reinigung") },
-  { id: "me", name: "Mehdi", role: "leitung", targetHours: 40, maxHours: 45, priority: "bevorzugt", skills: skills("kasse", "reinigung", "oeffnung", "stosszeit") },
-  { id: "mf", name: "Omar", role: "mitarbeiter", targetHours: 30, maxHours: 36, priority: "standard", skills: skills("kasse", "reinigung", "stosszeit") },
-  { id: "mg", name: "Tugba", role: "mitarbeiter", targetHours: 25, maxHours: 32, priority: "standard", skills: skills("kasse", "stosszeit") },
+  { id: "ma", name: "Mitarbeiter A", email: "", role: "mitarbeiter", targetHours: 12, maxHours: 18, priority: "bevorzugt", skills: skills("kasse", "stosszeit"), principalId: null, invited: false },
+  { id: "mb", name: "Mitarbeiter B", email: "", role: "schichtleiter", targetHours: 20, maxHours: 28, priority: "standard", skills: skills("kasse", "oeffnung", "stosszeit"), principalId: null, invited: false },
+  { id: "mc", name: "Mitarbeiter C", email: "", role: "mitarbeiter", targetHours: 15, maxHours: 20, priority: "standard", skills: skills("kasse", "reinigung"), principalId: null, invited: false },
+  { id: "md", name: "Mitarbeiter D", email: "", role: "reinigungskraft", targetHours: 8, maxHours: 12, priority: "standard", skills: skills("reinigung"), principalId: null, invited: false },
+  { id: "me", name: "Mehdi", email: "", role: "leitung", targetHours: 40, maxHours: 45, priority: "bevorzugt", skills: skills("kasse", "reinigung", "oeffnung", "stosszeit"), principalId: null, invited: false },
+  { id: "mf", name: "Omar", email: "", role: "mitarbeiter", targetHours: 30, maxHours: 36, priority: "standard", skills: skills("kasse", "reinigung", "stosszeit"), principalId: null, invited: false },
+  { id: "mg", name: "Tugba", email: "", role: "mitarbeiter", targetHours: 25, maxHours: 32, priority: "standard", skills: skills("kasse", "stosszeit"), principalId: null, invited: false },
 ];
 
 function demoAvailability(): PersonalState["availability"] {
@@ -111,16 +111,16 @@ export function buildWeeks(): PlanWeek[] {
         party("2026-11-07", 0, "Familie Weber", 9, 5),
         party("2026-11-07", 0, "Familie Yilmaz", 9, 5),
         party("2026-11-07", 1, "Familie Fischer", 11, 6),
-        party("2026-11-07", 2, "Familie Schmitt", 10, 5),
-        party("2026-11-07", 2, "Familie Hoffmann", 10, 5),
-        party("2026-11-07", 2, "Familie Wagner", 9, 6),
+        party("2026-11-07", 1, "Familie Schmitt", 10, 5),
+        party("2026-11-07", 1, "Familie Hoffmann", 10, 5),
+        party("2026-11-07", 1, "Familie Wagner", 9, 6),
       ]),
       day("2026-11-08", 13, 35, "teilweise", [
         party("2026-11-08", 0, "Familie Becker", 10, 5),
         party("2026-11-08", 0, "Familie Koch", 10, 5),
         party("2026-11-08", 1, "Familie Bauer", 9, 5),
-        party("2026-11-08", 2, "Familie Klein", 11, 6),
-        party("2026-11-08", 2, "Familie Wolf", 11, 6),
+        party("2026-11-08", 1, "Familie Klein", 11, 6),
+        party("2026-11-08", 1, "Familie Wolf", 11, 6),
       ]),
     ],
   };
@@ -143,23 +143,23 @@ export function buildWeeks(): PlanWeek[] {
       day("2026-12-25", 0, 10, "sonne", [
         party("2026-12-25", 0, "Familie Arnold", 10, 5),
         party("2026-12-25", 1, "Familie Möller", 9, 5),
-        party("2026-12-25", 2, "Familie Busch", 10, 5),
-        party("2026-12-25", 2, "Familie Graf", 9, 4),
+        party("2026-12-25", 1, "Familie Busch", 10, 5),
+        party("2026-12-25", 1, "Familie Graf", 9, 4),
       ], { holiday: "1. Weihnachtstag", ferien: true }),
       day("2026-12-26", 2, 50, "wolken", [
         party("2026-12-26", 0, "Familie Heinz", 10, 5),
         party("2026-12-26", 0, "Familie Albrecht", 9, 5),
         party("2026-12-26", 1, "Familie Lorenz", 11, 5),
-        party("2026-12-26", 2, "Familie Franke", 9, 5),
-        party("2026-12-26", 2, "Familie Seidel", 10, 5),
-        party("2026-12-26", 2, "Familie Ziegler", 10, 5),
+        party("2026-12-26", 1, "Familie Franke", 9, 5),
+        party("2026-12-26", 1, "Familie Seidel", 10, 5),
+        party("2026-12-26", 1, "Familie Ziegler", 10, 5),
       ], { holiday: "2. Weihnachtstag", ferien: true }),
       day("2026-12-27", 3, 65, "regen", [
         party("2026-12-27", 0, "Familie Pohl", 10, 5),
         party("2026-12-27", 1, "Familie Engel", 9, 5),
-        party("2026-12-27", 2, "Familie Barth", 10, 5),
-        party("2026-12-27", 2, "Familie Voigt", 10, 5),
-        party("2026-12-27", 2, "Familie Kraft", 9, 5),
+        party("2026-12-27", 1, "Familie Barth", 10, 5),
+        party("2026-12-27", 1, "Familie Voigt", 10, 5),
+        party("2026-12-27", 1, "Familie Kraft", 9, 5),
       ], { ferien: true }),
     ],
   };
@@ -231,6 +231,18 @@ function demoPunches(): Punch[] {
     { id: "p-mb", employeeId: "mb", date: DEMO_DATE, start: h(13, 45), end: null },
     { id: "p-mc", employeeId: "mc", date: DEMO_DATE, start: h(10), end: h(14) },
   ];
+}
+
+export function emptyPersonalState(): PersonalState {
+  return {
+    employees: [],
+    availability: {},
+    exceptions: [],
+    rules: defaultRules(),
+    plans: {},
+    punches: [],
+    corrections: [],
+  };
 }
 
 export function initialPersonalState(): PersonalState {

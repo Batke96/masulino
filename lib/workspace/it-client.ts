@@ -1,4 +1,4 @@
-import type { MailRule, MailRuleUpdate } from "@masulino/contracts";
+import type { MailRule, MailRuleCreate, MailRuleUpdate } from "@masulino/contracts";
 
 export type ItMember = {
   id: string;
@@ -210,6 +210,17 @@ export function fetchItMails() {
 
 export function saveItMail(body: MailRuleUpdate) {
   return put<{ rule: MailRule }>("/api/it/mails", body);
+}
+
+export function createItMail(body: MailRuleCreate) {
+  return post<{ rule: MailRule }>("/api/it/mails", body);
+}
+
+export function removeItMail(key: string) {
+  return request<{ ok: true }>("/api/it/mails", {
+    method: "DELETE",
+    body: JSON.stringify({ key }),
+  });
 }
 
 export function saveReservationContact(body: {

@@ -1,8 +1,8 @@
 export type WeekdayKey = "mo" | "di" | "mi" | "do" | "fr" | "sa" | "so";
-export type DayKey = WeekdayKey | "feiertag";
+export type DayKey = WeekdayKey | "feiertag" | "ferien";
 
 export const weekdayKeys: readonly WeekdayKey[] = ["mo", "di", "mi", "do", "fr", "sa", "so"];
-export const dayKeys: readonly DayKey[] = [...weekdayKeys, "feiertag"];
+export const dayKeys: readonly DayKey[] = [...weekdayKeys, "feiertag", "ferien"];
 
 export const dayLabels: Record<DayKey, string> = {
   mo: "Mo",
@@ -13,6 +13,7 @@ export const dayLabels: Record<DayKey, string> = {
   sa: "Sa",
   so: "So",
   feiertag: "Feiertag",
+  ferien: "Ferien",
 };
 
 export const dayNames: Record<DayKey, string> = {
@@ -24,6 +25,7 @@ export const dayNames: Record<DayKey, string> = {
   sa: "Samstag",
   so: "Sonntag",
   feiertag: "Feiertag",
+  ferien: "Ferien",
 };
 
 export type Role = "mitarbeiter" | "schichtleiter" | "leitung" | "reinigungskraft";
@@ -55,23 +57,27 @@ export const skillKeys: readonly SkillKey[] = ["kasse", "reinigung", "oeffnung",
 export type Employee = {
   id: string;
   name: string;
+  email: string;
   role: Role;
   targetHours: number;
   maxHours: number;
   priority: Priority;
   skills: Record<SkillKey, boolean>;
+  principalId: string | null;
+  invited: boolean;
 };
 
 export type AvailabilityDay = { available: boolean; from: number; to: number };
 export type Availability = Record<WeekdayKey, AvailabilityDay>;
 
-export type ExceptionKind = "ganztags" | "vormittags" | "nachmittags" | "urlaub";
+export type ExceptionKind = "ganztags" | "vormittags" | "nachmittags" | "urlaub" | "zusatz";
 
 export const exceptionLabels: Record<ExceptionKind, string> = {
   ganztags: "Ganztägig nicht verfügbar",
   vormittags: "Vormittags nicht verfügbar",
   nachmittags: "Nachmittags nicht verfügbar",
   urlaub: "Urlaub (mehrere Tage)",
+  zusatz: "Zusätzlich verfügbar",
 };
 
 export const NOON = 13 * 60;
@@ -82,6 +88,9 @@ export type AvailabilityException = {
   startDate: string;
   endDate: string;
   kind: ExceptionKind;
+  weekdays?: WeekdayKey[];
+  from?: number;
+  to?: number;
 };
 
 export type ShiftKind = "service" | "cleaning";

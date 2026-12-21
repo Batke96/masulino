@@ -18,6 +18,8 @@ import {
   handleItClosure,
   handleItCombination,
   handleItDirectory,
+  handleItMailCreate,
+  handleItMailRemove,
   handleItMailSave,
   handleItMails,
   handleItPackage,
@@ -40,16 +42,40 @@ import {
 } from "./handlers/sections";
 import { handleFeedback } from "./handlers/feedback";
 import {
+  handleInvitationAccept,
+  handleInvitationPreview,
+  handlePersonalEmployees,
+  handlePersonalGet,
+  handlePersonalInvite,
+  handlePersonalPunches,
+  handlePersonalRemove,
+  handlePersonalRestore,
+  handlePersonalRules,
+  handlePersonalSave,
+  handlePersonalShifts,
+} from "./handlers/personal";
+import {
   handlePostAttachment,
+  handlePostCompose,
+  handlePostFolderCreate,
   handlePostFolders,
   handlePostMessage,
   handlePostMessages,
   handlePostMove,
   handlePostReply,
   handlePostSend,
+  handlePostSignatureSave,
+  handlePostTemplateRemove,
+  handlePostTemplateSave,
 } from "./handlers/post";
 import { handlePosReport, handlePosSync } from "./handlers/pos";
-import { handleDeleteWebsiteRequest, handleListWebsiteRequests, handleWebsiteDecision } from "./handlers/buchungen";
+import {
+  handleDeleteWebsiteRequest,
+  handleListWebsiteRequests,
+  handleReadIntakeSettings,
+  handleSaveIntakeSettings,
+  handleWebsiteDecision,
+} from "./handlers/buchungen";
 import {
   handlePublicApplicationIntake,
   handlePublicBirthdayIntake,
@@ -59,8 +85,13 @@ import {
   handlePublicKitaIntake,
   handlePublicOpeningHours,
 } from "./handlers/public-website";
+import { handleGuestEditRead, handleGuestEditSave, handleGuestEditWindows } from "./handlers/guest-edit";
 import { handleReservationSpan } from "./handlers/reservation-span";
+import { freezeTomorrowFolder, readFolderFreeze, writeFolderFreeze } from "@masulino/reservations";
+import { isCalendarDate } from "@masulino/contracts";
 import { handleComposedOutbox } from "./outbox";
+import { errorResponse } from "./errors";
+import { resolveDefaultScope } from "./session";
 import { bearerMatches } from "./security";
 
 export async function route(request: Request): Promise<Response> {
@@ -91,6 +122,47 @@ export async function route(request: Request): Promise<Response> {
     }
     const result = await drainOutbox("node-cron", handleComposedOutbox);
     return json(result);
+  }
+
+  if (pathname === "/api/cron/tagesmappe" && (request.method === "GET" || request.method === "POST")) {
+    const config = env();
+    if (!bearerMatches(request.headers.get("authorization"), config.CRON_SECRET)) {
+      return json({ error: "unauthorized" }, 401);
+    }
+    return json(await freezeTomorrowFolder());
+  }
+
+  if (pathname === "/api/tagesmappe" && request.method === "GET") {
+    try {
+      const localDate = new URL(request.url).searchParams.get("datum") ?? "";
+      if (!isCalendarDate(localDate)) return json({ error: "validation" }, 400);
+      const resolved = await resolveDefaultScope(request);
+      const freeze = await readFolderFreeze({
+        actor: resolved.actor,
+        locationId: resolved.locationId,
+        localDate,
+      });
+      return json({ source: "live", freeze });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  if (pathname === "/api/tagesmappe" && request.method === "POST") {
+    try {
+      const body: unknown = await request.json();
+      const localDate = body && typeof body === "object" && "datum" in body ? String((body as { datum: unknown }).datum) : "";
+      if (!isCalendarDate(localDate)) return json({ error: "validation" }, 400);
+      const resolved = await resolveDefaultScope(request);
+      const freeze = await writeFolderFreeze({
+        actor: resolved.actor,
+        locationId: resolved.locationId,
+        localDate,
+      });
+      return json({ source: "live", freeze });
+    } catch (error) {
+      return errorResponse(error);
+    }
   }
 
   if (pathname === "/api/session" && request.method === "GET") {
@@ -178,8 +250,28 @@ export async function route(request: Request): Promise<Response> {
     return handlePublicApplicationIntake(request);
   }
 
+  if (pathname === "/api/public/buchung" && request.method === "GET") {
+    return handleGuestEditRead(request);
+  }
+
+  if (pathname === "/api/public/buchung/zeiten" && request.method === "GET") {
+    return handleGuestEditWindows(request);
+  }
+
+  if (pathname === "/api/public/buchung" && request.method === "POST") {
+    return handleGuestEditSave(request);
+  }
+
   if (pathname === "/api/buchungen" && request.method === "GET") {
     return handleListWebsiteRequests(request);
+  }
+
+  if (pathname === "/api/buchungen/annahme" && request.method === "GET") {
+    return handleReadIntakeSettings(request);
+  }
+
+  if (pathname === "/api/buchungen/annahme" && request.method === "POST") {
+    return handleSaveIntakeSettings(request);
   }
 
   if (pathname === "/api/buchungen/bearbeitet" && request.method === "POST") {
@@ -220,6 +312,50 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/invitations" && request.method === "POST") {
     return handleInviteStaff(request);
+  }
+
+  if (pathname === "/api/invitations/preview" && request.method === "GET") {
+    return handleInvitationPreview(request);
+  }
+
+  if (pathname === "/api/invitations/accept" && request.method === "POST") {
+    return handleInvitationAccept(request);
+  }
+
+  if (pathname === "/api/personal" && request.method === "GET") {
+    return handlePersonalGet(request);
+  }
+
+  if (pathname === "/api/personal/state" && request.method === "POST") {
+    return handlePersonalSave(request);
+  }
+
+  if (pathname === "/api/personal/employees" && request.method === "POST") {
+    return handlePersonalEmployees(request);
+  }
+
+  if (pathname === "/api/personal/employees/remove" && request.method === "POST") {
+    return handlePersonalRemove(request);
+  }
+
+  if (pathname === "/api/personal/employees/invite" && request.method === "POST") {
+    return handlePersonalInvite(request);
+  }
+
+  if (pathname === "/api/personal/rules" && request.method === "POST") {
+    return handlePersonalRules(request);
+  }
+
+  if (pathname === "/api/personal/shifts" && request.method === "POST") {
+    return handlePersonalShifts(request);
+  }
+
+  if (pathname === "/api/personal/punches" && request.method === "POST") {
+    return handlePersonalPunches(request);
+  }
+
+  if (pathname === "/api/personal/restore" && request.method === "POST") {
+    return handlePersonalRestore(request);
   }
 
   if (pathname === "/api/it/directory" && request.method === "GET") {
@@ -270,8 +406,20 @@ export async function route(request: Request): Promise<Response> {
     return handleItMailSave(request);
   }
 
+  if (pathname === "/api/it/mails" && request.method === "POST") {
+    return handleItMailCreate(request);
+  }
+
+  if (pathname === "/api/it/mails" && request.method === "DELETE") {
+    return handleItMailRemove(request);
+  }
+
   if (pathname === "/api/post/folders" && request.method === "GET") {
     return handlePostFolders(request);
+  }
+
+  if (pathname === "/api/post/folders" && request.method === "POST") {
+    return handlePostFolderCreate(request);
   }
 
   if (pathname === "/api/post/messages" && request.method === "GET") {
@@ -298,6 +446,22 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/post/send" && request.method === "POST") {
     return handlePostSend(request);
+  }
+
+  if (pathname === "/api/post/compose" && request.method === "GET") {
+    return handlePostCompose(request);
+  }
+
+  if (pathname === "/api/post/signature" && request.method === "PUT") {
+    return handlePostSignatureSave(request);
+  }
+
+  if (pathname === "/api/post/templates" && request.method === "PUT") {
+    return handlePostTemplateSave(request);
+  }
+
+  if (pathname === "/api/post/templates" && request.method === "DELETE") {
+    return handlePostTemplateRemove(request);
   }
 
   if (pathname === "/api/feedback" && request.method === "POST") {

@@ -6,8 +6,10 @@ import type { StaffCapabilities } from "@/lib/workspace/capabilities";
 import { enableWorkspace } from "@/lib/workspace/client";
 import {
   changeOwnPassword,
+  acceptStaffInvitation,
   completePasswordReset,
   enableStaffTotp,
+  fetchInvitationPreview,
   fetchStaffSession,
   formatStaffDate,
   passwordChangeMessage,
@@ -74,11 +76,16 @@ function toIdentity(session: Extract<StaffSession, { access: "active" }>, signOu
   };
 }
 
-type Gate = "checking" | "login" | "denied" | "mfa_enroll" | "mfa_challenge" | "password_change" | "forgot" | "reset" | "app";
+type Gate = "checking" | "login" | "denied" | "mfa_enroll" | "mfa_challenge" | "password_change" | "forgot" | "reset" | "invite" | "app";
 
 function passwordToken(): string {
   if (typeof window === "undefined") return "";
   return new URLSearchParams(window.location.search).get("passwort") ?? "";
+}
+
+function inviteToken(): string {
+  if (typeof window === "undefined") return "";
+  return new URLSearchParams(window.location.search).get("einladung") ?? "";
 }
 
 function totpSecret(uri: string): string {
@@ -98,6 +105,7 @@ export function StaffAccess({ children }: { children: ReactNode }) {
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
 
   function signOut() {
     void signOutStaff().then(() => {
@@ -109,6 +117,10 @@ export function StaffAccess({ children }: { children: ReactNode }) {
   async function applySession(session: StaffSession) {
     if (!session.authenticated || session.source === "dev") {
       setIdentity(null);
+      if (inviteToken()) {
+        setAccess("invite");
+        return;
+      }
       setAccess(passwordToken() ? "reset" : "login");
       return;
     }
@@ -138,7 +150,21 @@ export function StaffAccess({ children }: { children: ReactNode }) {
     if (!wantsWorkspace()) return;
     let cancelled = false;
     void fetchStaffSession().then((session) => {
-      if (!cancelled) void applySession(session);
+      if (cancelled) return;
+      if (inviteToken()) {
+        void fetchInvitationPreview(inviteToken()).then((preview) => {
+          if (cancelled) return;
+          if (!preview) {
+            setNotice("Die Einladung ist ungültig oder abgelaufen.");
+            void applySession(session);
+            return;
+          }
+          setInviteEmail(preview.email);
+          setAccess("invite");
+        });
+        return;
+      }
+      void applySession(session);
     });
     return () => {
       cancelled = true;
@@ -242,6 +268,29 @@ export function StaffAccess({ children }: { children: ReactNode }) {
                 return;
               }
               setNotice("Wenn ein Konto mit dieser Adresse besteht, geht ein Link hinaus. Er gilt 30 Minuten.");
+              setAccess("login");
+            }}
+            onCancel={() => setAccess("login")}
+          />
+        ) : null}
+        {access === "invite" ? (
+          <InviteAcceptForm
+            email={inviteEmail}
+            pending={pending}
+            error={formError}
+            onSubmit={async (name, password) => {
+              setPending(true);
+              setFormError("");
+              const result = await acceptStaffInvitation(inviteToken(), name, password);
+              setPending(false);
+              if (!result.ok) {
+                setFormError(result.details === "email_taken" ? "Für diese E-Mail besteht schon ein Konto. Bitte anmelden." : passwordChangeMessage(result.details === "invitation" ? "reset_invalid" : result.details));
+                return;
+              }
+              const url = new URL(window.location.href);
+              url.searchParams.delete("einladung");
+              window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+              setNotice("Das Konto ist angelegt. Du kannst dich anmelden.");
               setAccess("login");
             }}
             onCancel={() => setAccess("login")}
@@ -515,6 +564,44 @@ function ForgotPasswordForm({
         <label className="field-label">E-Mail<input name="email" type="email" autoComplete="username" required /></label>
         <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>
           {pending ? "Wird geprüft …" : "Link anfordern"}
+        </JellyButton>
+      </form>
+      <JellyButton variant="soft" type="button" onClick={onCancel}>Zur Anmeldung</JellyButton>
+    </>
+  );
+}
+
+function InviteAcceptForm({
+  email,
+  pending,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  email: string;
+  pending: boolean;
+  error: string;
+  onSubmit: (name: string, password: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      <h1>Einladung annehmen</h1>
+      <p>Lege deinen Namen und ein Passwort fest. Die E-Mail kommt aus der Einladung.</p>
+      {error ? <p className="staff-gate-error" role="alert">{error}</p> : null}
+      <form
+        className="staff-gate-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          await onSubmit(String(data.get("name") ?? ""), String(data.get("password") ?? ""));
+        }}
+      >
+        <label className="field-label">E-Mail<input name="email" type="email" value={email} readOnly /></label>
+        <label className="field-label">Name<input name="name" type="text" autoComplete="name" required /></label>
+        <label className="field-label">Passwort<input name="password" type="password" minLength={12} maxLength={200} autoComplete="new-password" required /></label>
+        <JellyButton className="full-width" variant="dark" type="submit" disabled={pending}>
+          {pending ? "Wird gespeichert …" : "Konto anlegen"}
         </JellyButton>
       </form>
       <JellyButton variant="soft" type="button" onClick={onCancel}>Zur Anmeldung</JellyButton>

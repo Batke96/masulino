@@ -65,7 +65,7 @@ describe("api entry", () => {
         body: JSON.stringify({
           buchung: "geburtstag",
           datum: "2026-11-24",
-          zeitfenster: "10:00\u201313:30 Uhr",
+          zeitfenster: "10:00\u201314:00 Uhr",
           paket: "comfort",
           kind_name: "Lea",
           kind_alter: "7",

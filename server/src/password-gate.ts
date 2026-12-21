@@ -5,6 +5,9 @@ const openPaths = new Set([
   "/api/account/password/reset",
   "/api/health",
   "/api/cron/outbox",
+  "/api/cron/tagesmappe",
+  "/api/invitations/preview",
+  "/api/invitations/accept",
 ]);
 
 export function openDuringPasswordChange(pathname: string): boolean {

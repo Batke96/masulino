@@ -14,6 +14,7 @@ export function weekdayKeyOf(date: string): WeekdayKey {
 
 export function dayKeyFor(day: PlanDay, rules: Pick<Rules, "holidayRuleFirst">): DayKey {
   if (day.holiday && rules.holidayRuleFirst) return "feiertag";
+  if (day.ferien) return "ferien";
   return weekdayKeyOf(day.date);
 }
 
@@ -35,6 +36,7 @@ export function defaultRules(): Rules {
       sa: rule(3, 5, "schichtleiter"),
       so: rule(3, 5, "schichtleiter"),
       feiertag: rule(3, 5, "schichtleiter"),
+      ferien: rule(3, 5, "schichtleiter"),
     },
     conditions: [
       { id: "cond-sa", day: "sa", fromGuests: 100, extra: 1, from: 11 * 60, to: 15 * 60 },
@@ -91,7 +93,7 @@ export function requiredHeadcount(rules: Rules, key: DayKey, guests: number, min
 }
 
 export function walkInEstimate(day: PlanDay, key: DayKey): number {
-  const base = key === "sa" || key === "so" || key === "feiertag" ? 30 : 15;
+  const base = key === "sa" || key === "so" || key === "feiertag" || key === "ferien" ? 30 : 15;
   const factor = day.weather.rainPercent >= 70 ? 1.5 : day.weather.rainPercent >= 40 ? 1.2 : 1;
   return Math.round(base * factor);
 }

@@ -27,6 +27,7 @@ export type PersonalAction =
   | { type: "addException"; exception: Omit<AvailabilityException, "id"> }
   | { type: "removeException"; id: string }
   | { type: "saveEmployeeSheet"; employee: Employee; availability: Availability; exceptions: AvailabilityException[] }
+  | { type: "removeEmployee"; id: string }
   | { type: "setDayRule"; key: DayKey; patch: Partial<DayRule> }
   | { type: "saveCondition"; condition: Omit<LoadCondition, "id"> & { id?: string } }
   | { type: "removeCondition"; id: string }
@@ -90,6 +91,22 @@ export function personalReducer(state: PersonalState, action: PersonalAction): P
 
     case "removeException":
       return { ...state, exceptions: state.exceptions.filter((item) => item.id !== action.id) };
+
+    case "removeEmployee": {
+      const plans: PersonalState["plans"] = {};
+      for (const [weekId, plan] of Object.entries(state.plans)) {
+        plans[weekId] = { ...plan, shifts: plan.shifts.filter((shift) => shift.employeeId !== action.id), status: "entwurf" };
+      }
+      const availability = { ...state.availability };
+      delete availability[action.id];
+      return {
+        ...state,
+        employees: state.employees.filter((employee) => employee.id !== action.id),
+        availability,
+        exceptions: state.exceptions.filter((item) => item.employeeId !== action.id),
+        plans,
+      };
+    }
 
     case "saveEmployeeSheet": {
       const name = action.employee.name.trim();

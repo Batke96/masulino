@@ -1,4 +1,5 @@
 import {
+  createFolder,
   listFolders,
   listLetters,
   moveLetter,
@@ -7,6 +8,14 @@ import {
   replyLetter,
   sendLetter,
 } from "@masulino/mailbox";
+import {
+  readMailboxCompose,
+  removeMailboxTemplate,
+  saveMailboxSignature,
+  saveMailboxTemplate,
+  withSignature,
+} from "@masulino/reservations";
+import { randomUUID } from "node:crypto";
 import { errorResponse, json } from "../errors";
 import { resolveDefaultScope } from "../session";
 
@@ -35,6 +44,14 @@ function folderOf(url: URL): string {
   return url.searchParams.get("folder") ?? "";
 }
 
+function beforeOf(url: URL): number | null {
+  const raw = url.searchParams.get("before");
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) throw new Error("Der Ordner passt nicht.");
+  return value;
+}
+
 function uidOf(value: string): number {
   const uid = Number(value);
   if (!Number.isInteger(uid) || uid <= 0) throw new Error("Der Ordner passt nicht.");
@@ -49,11 +66,20 @@ export async function handlePostFolders(request: Request): Promise<Response> {
   }
 }
 
+export async function handlePostFolderCreate(request: Request): Promise<Response> {
+  try {
+    const body = await request.json() as { name?: string };
+    return json({ folders: await createFolder(await actor(request), body.name ?? "") });
+  } catch (error) {
+    return mailboxError(error);
+  }
+}
+
 export async function handlePostMessages(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
-    const page = await listLetters(await actor(request), folderOf(url));
-    return json({ messages: page.letters, truncated: page.truncated });
+    const page = await listLetters(await actor(request), folderOf(url), beforeOf(url));
+    return json({ messages: page.letters, nextBefore: page.nextBefore });
   } catch (error) {
     return mailboxError(error);
   }
@@ -75,10 +101,11 @@ export async function handlePostAttachment(request: Request, uidValue: string, i
     const index = Number(indexValue);
     if (!Number.isInteger(index) || index < 0) throw new Error("Der Ordner passt nicht.");
     const file = await readAttachment(await actor(request), folderOf(url), uidOf(uidValue), index);
+    const disposition = file.contentType.startsWith("image/") ? "inline" : "attachment";
     return new Response(new Uint8Array(file.content), {
       headers: {
         "content-type": file.contentType,
-        "content-disposition": `attachment; filename="${file.filename.replace(/["\r\n]/g, "")}"`,
+        "content-disposition": `${disposition}; filename="${file.filename.replace(/["\r\n]/g, "")}"`,
       },
     });
   } catch (error) {
@@ -98,11 +125,13 @@ export async function handlePostMove(request: Request, uidValue: string): Promis
 
 export async function handlePostSend(request: Request): Promise<Response> {
   try {
+    const current = await actor(request);
     const body = await request.json() as { to?: string; subject?: string; text?: string };
-    await sendLetter(await actor(request), {
+    const compose = await readMailboxCompose(current);
+    await sendLetter(current, {
       to: body.to ?? "",
       subject: body.subject ?? "",
-      text: body.text ?? "",
+      text: withSignature(body.text ?? "", compose.signature),
     });
     return json({ ok: true });
   } catch (error) {
@@ -112,10 +141,65 @@ export async function handlePostSend(request: Request): Promise<Response> {
 
 export async function handlePostReply(request: Request, uidValue: string): Promise<Response> {
   try {
+    const current = await actor(request);
     const body = await request.json() as { folder?: string; text?: string };
-    await replyLetter(await actor(request), body.folder ?? "", uidOf(uidValue), body.text ?? "");
+    const compose = await readMailboxCompose(current);
+    await replyLetter(current, body.folder ?? "", uidOf(uidValue), withSignature(body.text ?? "", compose.signature));
     return json({ ok: true });
   } catch (error) {
     return mailboxError(error);
+  }
+}
+
+export async function handlePostCompose(request: Request): Promise<Response> {
+  try {
+    return json(await readMailboxCompose(await actor(request)));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostSignatureSave(request: Request): Promise<Response> {
+  try {
+    const body = await request.json() as { signature?: string };
+    const signature = await saveMailboxSignature({
+      actor: await actor(request),
+      body: body.signature ?? "",
+      correlationId: randomUUID(),
+    });
+    return json({ signature });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostTemplateSave(request: Request): Promise<Response> {
+  try {
+    const body = await request.json() as { id?: string; name?: string; subject?: string; text?: string };
+    const template = await saveMailboxTemplate({
+      actor: await actor(request),
+      id: body.id,
+      name: body.name ?? "",
+      subject: body.subject ?? "",
+      text: body.text ?? "",
+      correlationId: randomUUID(),
+    });
+    return json({ template });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostTemplateRemove(request: Request): Promise<Response> {
+  try {
+    const body = await request.json() as { id?: string };
+    await removeMailboxTemplate({
+      actor: await actor(request),
+      id: body.id ?? "",
+      correlationId: randomUUID(),
+    });
+    return json({ ok: true });
+  } catch (error) {
+    return errorResponse(error);
   }
 }

@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { monthSlotWindows } from "./website-public";
 
 describe("month slots", () => {
-  it("merges the two overlapping weekend mornings and keeps the afternoon", () => {
+  it("keeps the two weekend birthday windows", () => {
     const slots = monthSlotWindows("2026-12-12", "geburtstag");
     expect(slots).toEqual([
-      { start: "10:00", end: "14:30" },
-      { start: "15:30", end: "19:00" },
+      { start: "10:00", end: "14:00" },
+      { start: "15:00", end: "19:00" },
     ]);
-    expect(slots.map(websiteWindowLabel)).toEqual(["10:00\u201314:30 Uhr", "15:30\u201319:00 Uhr"]);
+    expect(slots.map(websiteWindowLabel)).toEqual(["10:00\u201314:00 Uhr", "15:00\u201319:00 Uhr"]);
   });
 
   it("keeps the single weekday birthday window", () => {

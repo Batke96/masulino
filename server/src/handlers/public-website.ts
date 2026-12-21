@@ -17,10 +17,19 @@ import {
   storePublicBirthday,
   storePublicKita,
 } from "@masulino/reservations";
-import { planSeating } from "@masulino/indoor-play";
+import { defaultPreparationTasks, planSeating } from "@masulino/indoor-play";
 import { env } from "../env";
 import { json } from "../errors";
+import { sendReadyMail } from "../outbox";
 import { bearerMatches } from "../security";
+
+async function deliverReadyMail(): Promise<void> {
+  try {
+    await sendReadyMail();
+  } catch {
+    // The booking is already stored. The daily cron retries the mail.
+  }
+}
 
 function berlinToday(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -112,12 +121,20 @@ export async function handlePublicBirthdayTimes(request: Request): Promise<Respo
   const url = new URL(request.url);
   const datum = url.searchParams.get("datum") ?? "";
   const kinder = Number(url.searchParams.get("kinder"));
+  const kleinkinderRaw = url.searchParams.get("kleinkinder");
+  const erwachseneRaw = url.searchParams.get("erwachsene");
+  const kleinkinder = kleinkinderRaw === null ? undefined : Number(kleinkinderRaw);
+  const erwachsene = erwachseneRaw === null ? undefined : Number(erwachseneRaw);
   const paket = url.searchParams.get("paket");
   if (paket !== "comfort" && paket !== "deluxe") return declined();
+  if (kleinkinder !== undefined && (!Number.isInteger(kleinkinder) || kleinkinder < 0 || kleinkinder > 60)) return declined();
+  if (erwachsene !== undefined && (!Number.isInteger(erwachsene) || erwachsene < 0 || erwachsene > 60)) return declined();
   try {
     const result = await readBirthdayWindows({
       datum,
       kinder,
+      kleinkinder,
+      erwachsene,
       paket,
       today: berlinToday(),
       planFloor: planSeating,
@@ -145,11 +162,18 @@ export async function handlePublicBirthdayIntake(request: Request): Promise<Resp
       booking: parsed.booking,
       idempotencyKey: idempotencyKey(request),
       planFloor: planSeating,
+      preparationTasks: defaultPreparationTasks(),
     });
     if (!result.ok) {
       return json({ ok: false, error: "conflict", times: result.times }, 409);
     }
-    return json({ ok: true, status: result.status, replayed: result.replayed });
+    if (result.status === "angenommen") await deliverReadyMail();
+    return json({
+      ok: true,
+      status: result.status,
+      replayed: result.replayed,
+      ...(result.reference ? { reference: result.reference } : {}),
+    });
   } catch (error) {
     return unavailable(error);
   }
@@ -171,11 +195,19 @@ export async function handlePublicKitaIntake(request: Request): Promise<Response
     const result = await storePublicKita({
       booking: parsed.booking,
       idempotencyKey: idempotencyKey(request),
+      planFloor: planSeating,
+      preparationTasks: defaultPreparationTasks(),
     });
     if (!result.ok) {
       return json({ ok: false, error: "conflict", times: result.times }, 409);
     }
-    return json({ ok: true, status: result.status, replayed: result.replayed });
+    if (result.status === "angenommen") await deliverReadyMail();
+    return json({
+      ok: true,
+      status: result.status,
+      replayed: result.replayed,
+      ...(result.reference ? { reference: result.reference } : {}),
+    });
   } catch (error) {
     return unavailable(error);
   }

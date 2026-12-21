@@ -11,7 +11,7 @@ Die Website ruft diese Routen nur vom PHP-Webserver auf. Der Browser erhält den
 
 `MASULINO_SITE_KEY` steht nur auf dem ERP und auf dem Website-Server. Ohne Schlüssel antwortet das ERP mit `503` und `{"error":"unavailable"}`. Ein falscher Schlüssel antwortet mit `401` und `{"error":"unauthorized"}`.
 
-Eine Anfrage ist keine bestätigte Reservierung. Personal nimmt sie unter den Staff-Routen `/api/buchungen/...` an. Beim Annehmen entstehen Outbox-Jobs; der Cron `/api/cron/outbox` verschickt die Bestätigung (und später die Erinnerung) per SMTP, sobald `SMTP_*` auf dem Runtime gesetzt ist.
+Ohne den Schalter auf der Buchungsseite ist eine Anfrage keine bestätigte Reservierung. Personal nimmt sie unter den Staff-Routen `/api/buchungen/...` an. Ist die automatische Annahme an und der Platz frei, nimmt das ERP die Anfrage sofort an. Beim Annehmen entstehen Outbox-Jobs; der Cron `/api/cron/outbox` verschickt die Bestätigung (und später die Erinnerung) per SMTP, sobald `SMTP_*` auf dem Runtime gesetzt ist.
 
 ## Öffnungszeiten
 
@@ -38,13 +38,13 @@ Ein Eintrag in `closures` setzt `closed: true` und leert `von`/`bis`. Sonst gelt
 GET /api/public/geburtstage/zeiten?datum=2026-12-05&kinder=8&paket=deluxe
 ```
 
-`datum` nicht vor heute (Europe/Berlin). `kinder` 3–60. `paket` `comfort` oder `deluxe`.
+`datum` nicht vor heute (Europe/Berlin). `kinder` 3–60. `paket` `comfort` oder `deluxe`. Optional `kleinkinder` 0–60 und `erwachsene` 0–60. Fehlen sie, zählt die Prüfung nur die Kinder. Sind sie gesetzt, zählen Kinder, Kleinkinder und Erwachsene.
 
 ```json
 {
   "datum": "2026-12-05",
   "closed": false,
-  "times": ["10:00–13:30 Uhr", "11:00–14:30 Uhr", "15:30–19:00 Uhr"]
+  "times": ["10:00–14:00 Uhr", "15:00–19:00 Uhr"]
 }
 ```
 
@@ -53,7 +53,7 @@ Der Strich in den Fenstern ist der Gedankenstrich `–` (U+2013). Liegt Comfort/
 ## Freie Tische und Plätze
 
 ```http
-GET /api/public/tische?datum=2026-12-05&zeitfenster=10:00–13:30 Uhr
+GET /api/public/tische?datum=2026-12-05&zeitfenster=10:00–14:00 Uhr
 ```
 
 `datum` nicht vor heute (Europe/Berlin). `zeitfenster` ist ein Fenster, das der Kalender an diesem Datum anbietet: die Geburtstagsfenster, und montags bis freitags zusätzlich `09:00–13:00 Uhr`. Der Strich ist derselbe Gedankenstrich. Ein anderes Fenster oder ein vergangenes Datum ist `400` und `{"ok":false}`.
@@ -63,13 +63,13 @@ curl -G "$MASULINO_API_URL/api/public/tische" \
   -H "Authorization: Bearer $MASULINO_SITE_KEY" \
   -H "Accept: application/json" \
   --data-urlencode "datum=2026-12-05" \
-  --data-urlencode "zeitfenster=10:00–13:30 Uhr"
+  --data-urlencode "zeitfenster=10:00–14:00 Uhr"
 ```
 
 ```json
 {
   "datum": "2026-12-05",
-  "zeitfenster": "10:00–13:30 Uhr",
+  "zeitfenster": "10:00–14:00 Uhr",
   "closed": false,
   "freieTische": 12,
   "freiePlaetze": 158,
@@ -102,8 +102,8 @@ Die Antwort nennt jeden Kalendertag von heute (Europe/Berlin) bis zum Monatsende
       "datum": "2026-12-14",
       "closed": false,
       "slots": [
-        { "zeitfenster": "10:00–14:30 Uhr", "freieTische": 11 },
-        { "zeitfenster": "15:30–19:00 Uhr", "freieTische": 14 }
+        { "zeitfenster": "10:00–14:00 Uhr", "freieTische": 11 },
+        { "zeitfenster": "15:00–19:00 Uhr", "freieTische": 14 }
       ]
     }
   ]
@@ -112,7 +112,7 @@ Die Antwort nennt jeden Kalendertag von heute (Europe/Berlin) bis zum Monatsende
 
 `freieTische` ist die Anzahl freier Tische in diesem Slot. `tischeGesamt` ist die Zahl der aktiven Saaltische und gilt für jeden Slot. Belegte Tische sind `tischeGesamt - freieTische`. Es gibt keine Einzeltische.
 
-Für `geburtstag` gelten die Geburtstagsfenster des Tages. `10:00–13:30 Uhr` und `11:00–14:30 Uhr` werden ein Slot `10:00–14:30 Uhr`. Ein Tisch zählt dort nur als frei, wenn er über die ganze Spanne frei ist. `15:30–19:00 Uhr` bleibt ein eigener Slot. Wochentag, Ferien und Sondertage behalten ihr einziges Fenster. Die Buchung sendet weiter eines der ursprünglichen Fenster an `POST /api/public/geburtstage`. `10:00–14:30 Uhr` gilt nicht für `GET /api/public/tische`.
+Für `geburtstag` gelten die Geburtstagsfenster des Tages. Wochenende, Feiertage, `24.12.` und `01.01.` haben `10:00–14:00 Uhr` und `15:00–19:00 Uhr`. Wochentag und Ferienwochentag behalten ihr einziges Fenster. Die Buchung sendet dasselbe Fenster an `POST /api/public/geburtstage`.
 
 Für `kita` gibt es montags bis freitags den Slot `09:00–13:00 Uhr`. Samstag und Sonntag haben keinen Slot.
 
@@ -127,23 +127,31 @@ Idempotency-Key: <UUID>
 
 Der Schlüssel im Header ist optional, aber empfohlen. Derselbe Wert bei einem erneuten Absenden derselben Anfrage. Ohne Header gilt ein gleicher JSON-Körper innerhalb von fünf Minuten als Wiederholung.
 
-Körper: deutsches JSON mit `buchung: "geburtstag"`. `kleinkinder`, `nachricht` und `quelle` dürfen fehlen. `kind_alter` darf Zahl oder Ziffernstring sein. `kinder` 3–60. `summeVorschau` ist die Website-Preisvorschau in Cent (Pflicht, ganzzahlig ≥ 0); sie darf von der Referenzformel in `packages/contracts/src/website-pricing.ts` abweichen. Keine Zahlung. `website` muss `""` sein; ein gefülltes Feld ist der Honeypot.
+Körper: deutsches JSON mit `buchung: "geburtstag"`. `kleinkinder`, `nachricht` und `quelle` dürfen fehlen. `kind_alter` darf Zahl oder Ziffernstring sein. `kinder` 3–60. `kleinkinder` 0–60, wenn gesetzt. Kinder, Kleinkinder und Erwachsene zählen zusammen für den Tisch. `summeVorschau` ist die Website-Preisvorschau in Cent (Pflicht, ganzzahlig ≥ 0); sie darf von der Referenzformel in `packages/contracts/src/website-pricing.ts` abweichen. Keine Zahlung. `website` muss `""` sein; ein gefülltes Feld ist der Honeypot.
 
-Erfolg:
+Erfolg, Schalter aus oder Annahme nicht möglich:
 
 ```json
 { "ok": true, "status": "angefragt", "replayed": false }
 ```
 
-Wiederholung: `replayed: true`. Honeypot: `ok: true`, nichts gespeichert.
-
-Tisch voll:
+Erfolg, automatische Annahme und freier Platz:
 
 ```json
-{ "ok": false, "error": "conflict", "times": ["15:30–19:00 Uhr"] }
+{ "ok": true, "status": "angenommen", "replayed": false, "reference": "MS-1A2B3C4D5E" }
 ```
 
-Status `409`.
+Wiederholung: `replayed: true`. Ist die erste Sendung schon angenommen, kommt derselbe `status` und dieselbe `reference`. Honeypot: `ok: true`, nichts gespeichert.
+
+Tisch voll, Schalter aus:
+
+```json
+{ "ok": false, "error": "conflict", "times": ["15:00–19:00 Uhr"] }
+```
+
+Status `409`. Ist die automatische Annahme an und die Regel „volles Fenster“ auf Anfrage behalten, bleibt ein volles Fenster `status: "angefragt"` ohne `409`. Steht die Regel auf Website ablehnen, antwortet das ERP wieder mit `409`.
+
+Die automatische Annahme gilt für neu eingehende Anfragen. Bereits gespeicherte offene Anfragen bleiben liegen, außer die Regel „Offene Anfragen mitprüfen“ ist an. Dann prüft das Speichern der Regeln die offenen Anfragen und nimmt freie Fenster an.
 
 ## Kita speichern
 
@@ -152,7 +160,44 @@ POST /api/public/kitas
 Idempotency-Key: <UUID>
 ```
 
-Körper mit `buchung: "kita"`. Erfolg wie beim Geburtstag mit `status: "angefragt"`.
+Körper mit `buchung: "kita"`. Erfolg wie beim Geburtstag. Ist die automatische Annahme an, prüft das ERP freie Tische im Fenster `09:00–13:00 Uhr`. Frei wird angenommen. Voll bleibt `angefragt`, außer die Regel „volles Fenster“ steht auf Website ablehnen; dann antwortet das ERP mit `409`.
+
+## Buchung ändern
+
+Annahme und Erinnerung können den Link `/?buchung=<token>` enthalten. Die Seite braucht keinen Staff-Login und keinen `MASULINO_SITE_KEY`. Der Token gilt bis 15:00 Uhr am Vortag (Europe/Berlin). In diesem Fenster ändert die Seite Datum, Fenster, Kinder, Kleinkinder, Erwachsene, Paket Comfort oder Deluxe und die Erwachsenenpauschale einer bestätigten Buchung.
+
+```http
+GET /api/public/buchung?token=<token>
+```
+
+Antwort unter anderem: `reference`, `version`, `localDate`, `zeitfenster`, `childrenCount`, `toddlerCount`, `adultCount`, `packageCode`, `adultFlatRate`, `editable`, `cutoffLabel`. Unbekannter, abgelaufener oder widerrufener Token: `404` und `{"error":"not_found"}`.
+
+```http
+GET /api/public/buchung/zeiten?token=<token>&datum=2026-12-05&kinder=8&kleinkinder=1&erwachsene=10&paket=deluxe
+```
+
+`datum`, `kinder` und `paket` (`comfort` oder `deluxe`) sind Pflicht. `kleinkinder` und `erwachsene` fehlen als `0`. Die eigene Buchung zählt bei der freien Zeit nicht mit. Ist die Änderung zu, ist `times` leer.
+
+```http
+POST /api/public/buchung
+Content-Type: application/json
+```
+
+```json
+{
+  "token": "<token>",
+  "expectedVersion": 1,
+  "localDate": "2026-12-05",
+  "zeitfenster": "15:00–19:00 Uhr",
+  "childrenCount": 8,
+  "toddlerCount": 1,
+  "adultCount": 10,
+  "paket": "deluxe",
+  "adultFlatRate": false
+}
+```
+
+Erfolg liefert denselben Stand wie `GET /api/public/buchung`. Nach 15:00 am Vortag: `409` und `{"error":"conflict","reason":"Änderungen sind nur bis 15:00 Uhr am Vortag möglich."}`. Kein freier Tisch: `409` mit dem anderen `reason`. Veraltete `expectedVersion`: `409` und `{"error":"stale"}`.
 
 ## Bewerbung speichern
 
@@ -182,7 +227,8 @@ Die Website muss HTTP-Status und JSON auswerten. Nur der Text `"ok":true` reicht
 
 ## Betrieb
 
-1. Migration `0014_website_public_intake.sql` auf der Neon-Datenbank anwenden.
+1. Migrationen ab `0014_website_public_intake.sql` bis `0028_intake_rules.sql` auf der Neon-Datenbank anwenden.
 2. `MASULINO_SITE_KEY` auf Vercel setzen (mindestens 16 Zeichen).
 3. Genau ein aktiver Standort in der Datenbank (Intake über `app.lookup_intake_location()`).
 4. Für Kapazitätsprüfung: Comfort/Deluxe und Saaltische am Standort.
+5. Für den Änderungslink in Annahme und Erinnerung: `BETTER_AUTH_URL` als öffentliche Staff-URL, damit die Mail `https://…/?buchung=…` schreibt.

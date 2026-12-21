@@ -364,47 +364,17 @@ describe.sequential("staff account create and remove", () => {
     expect(still[0]?.status).toBe("active");
   });
 
-  it("lets a location lead manage only Leiter and Mitarbeiter at that site", async () => {
-    const { fixture, adminActor, ownerMembershipId } = await directoryFixture();
-    const email = `mia-${randomUUID()}@example.test`;
-    const created = await createStaffAccount(
-      adminActor,
-      { name: "Mia Mitarbeiter", email, roleKey: "employee", locationId: fixture.locationA },
-      randomUUID(),
-      staffCredentials,
-    );
-    const directory = await listAccountDirectory(adminActor);
-    expect(directory.people.some((person) => person.email === email)).toBe(true);
-    expect(directory.people.some((person) => person.roleKey === "tenant_owner" || person.roleKey === "it")).toBe(false);
-    expect(directory.roles.map((role) => role.roleKey)).toEqual(["lead", "employee"]);
-    expect(directory.locations.map((location) => location.id)).toEqual([fixture.locationA]);
+  it("keeps account invites off the location lead", async () => {
+    const { fixture, adminActor } = await directoryFixture();
     await expect(
       createStaffAccount(
         adminActor,
-        { name: "Fremd", email: `fremd-${randomUUID()}@example.test`, roleKey: "employee", locationId: randomUUID() },
+        { name: "Mia Mitarbeiter", email: `mia-${randomUUID()}@example.test`, roleKey: "employee", locationId: fixture.locationA },
         randomUUID(),
         staffCredentials,
       ),
     ).rejects.toMatchObject({ code: "forbidden" });
-    await expect(
-      resetStaffPassword(adminActor, ownerMembershipId, randomUUID(), staffCredentials),
-    ).rejects.toMatchObject({ code: "forbidden" });
-    const reset = await resetStaffPassword(adminActor, created.membershipId, randomUUID(), staffCredentials);
-    expect(reset.password).not.toBe(created.password);
-    expect(reset.password.length).toBeGreaterThanOrEqual(16);
-    const oldSignIn = await signIn(email, created.password);
-    await oldSignIn.text();
-    expect(oldSignIn.ok).toBe(false);
-    const nextSignIn = await signIn(email, reset.password);
-    await nextSignIn.text();
-    expect(nextSignIn.status).toBe(200);
-    const flagged = await withTenant(fixture.tenantA, async (tx) =>
-      rows<{ password_must_change: boolean }>(
-        tx,
-        sql`select password_must_change from principals where id = ${created.principalId}`,
-      ),
-    );
-    expect(flagged[0]?.password_must_change).toBe(true);
+    await expect(listAccountDirectory(adminActor)).rejects.toMatchObject({ code: "forbidden" });
   });
 
   it("keeps the workplace closed until the temporary password is replaced", async () => {

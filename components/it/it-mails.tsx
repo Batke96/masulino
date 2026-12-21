@@ -1,26 +1,43 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Info } from "lucide-react";
 import {
   bookingMailExample,
   defaultMailRule,
   defaultMailRules,
   fillMailTemplate,
+  isSystemMailRule,
+  mailEventCatalog,
+  mailRuleEvents,
+  placeholdersForEvent,
+  type MailPlaceholder,
   type MailRule,
-  type MailRuleKey,
+  type MailRuleEvent,
 } from "@masulino/contracts";
 import { Block } from "@/components/ui/block";
+import { GlideSelect } from "@/components/ui/glide-select";
 import { ActionButton } from "@/components/ui/row-action";
 import { Switch } from "@/components/ui/switch";
-import { describeItFailure, fetchItMails, saveItMail } from "@/lib/workspace/it-client";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  createItMail,
+  describeItFailure,
+  fetchItMails,
+  removeItMail,
+  saveItMail,
+} from "@/lib/workspace/it-client";
 
 import "./it-mails.css";
 
-const eventCopy: Record<MailRuleKey, string> = {
-  confirmation: "Beim Annehmen einer Anfrage und beim Bestätigen einer Buchung.",
-  reminder: "Vor dem Termin, zur gespeicherten Uhrzeit.",
-  rejection: "Beim Ablehnen einer Anfrage. Ein erfasster Grund steht in der Mail.",
-  cancellation: "Beim Entfernen einer bestätigten Buchung.",
+type CreateDraft = {
+  label: string;
+  event: MailRuleEvent;
+  enabled: boolean;
+  subject: string;
+  text: string;
+  scheduleDaysBefore: number | null;
+  scheduleMinuteOfDay: number | null;
 };
 
 function clock(minuteOfDay: number): string {
@@ -39,7 +56,7 @@ function minuteOfClock(value: string): number | null {
 }
 
 function whenLine(rule: MailRule): string {
-  if (rule.key !== "reminder") return eventCopy[rule.key];
+  if (rule.event !== "reservation.reminder") return mailEventCatalog[rule.event].when;
   const days = rule.scheduleDaysBefore ?? 1;
   const time = clock(rule.scheduleMinuteOfDay ?? 9 * 60);
   if (days === 0) return `Am Tag des Termins um ${time} Uhr.`;
@@ -57,22 +74,78 @@ function sameRule(left: MailRule, right: MailRule): boolean {
   );
 }
 
+function emptyCreate(): CreateDraft {
+  return {
+    label: "",
+    event: "website_request.received",
+    enabled: false,
+    subject: "",
+    text: "",
+    scheduleDaysBefore: null,
+    scheduleMinuteOfDay: null,
+  };
+}
+
+function MailPlaceholders({
+  tokens,
+  onInsert,
+}: {
+  tokens: MailPlaceholder[];
+  onInsert: (token: MailPlaceholder) => void;
+}) {
+  return (
+    <div className="mail-placeholder-field">
+      <div className="mail-placeholder-head">
+        <span>Platzhalter</span>
+        <TooltipProvider delayDuration={400}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" className="mail-placeholder-info" aria-label="Platzhalter verwenden">
+                <Info size={16} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={8} className="mail-placeholder-help">
+              Ein Klick setzt den Platzhalter in Betreff oder Text. Beim Versand ersetzt das System ihn durch die Daten der Buchung.
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
+      <div className="mail-placeholders" aria-label="Platzhalter">
+        {tokens.map((token) => (
+          <button key={token} type="button" onClick={() => onInsert(token)}>
+            {token}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ItMails() {
   const [rules, setRules] = useState<MailRule[]>(defaultMailRules());
-  const [selected, setSelected] = useState<MailRuleKey>("confirmation");
+  const [selected, setSelected] = useState("confirmation");
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Die Regeln werden geladen.");
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<MailRule | null>(null);
-  const current = rules.find((rule) => rule.key === selected) ?? defaultMailRule(selected);
+  const [creating, setCreating] = useState(false);
+  const [createDraft, setCreateDraft] = useState<CreateDraft>(emptyCreate);
+  const [focusField, setFocusField] = useState<"subject" | "text">("text");
+  const current = rules.find((rule) => rule.key === selected) ?? rules[0] ?? defaultMailRule("confirmation");
   const shown = editing && editDraft ? editDraft : current;
-  const builtin = defaultMailRule(selected);
-  const changed = !sameRule(current, builtin);
+  const builtin = isSystemMailRule(current.key) ? defaultMailRule(current.key) : current;
+  const changed = isSystemMailRule(current.key) && !sameRule(current, builtin);
+  const previewEvent = creating ? createDraft.event : shown.event;
   const preview = fillMailTemplate(
-    { subject: shown.subject, text: shown.text },
-    { ...bookingMailExample, kind: selected },
+    creating ? { subject: createDraft.subject, text: createDraft.text } : { subject: shown.subject, text: shown.text },
+    {
+      ...bookingMailExample,
+      kind: creating ? "custom" : shown.key,
+      position: bookingMailExample.position,
+    },
   );
+  const placeholders = placeholdersForEvent(previewEvent);
 
   useEffect(() => {
     let active = true;
@@ -83,6 +156,7 @@ export function ItMails() {
         return;
       }
       setRules(result.data.rules);
+      setSelected(result.data.rules[0]?.key ?? "confirmation");
       setLoaded(true);
       setNotice("");
     });
@@ -91,16 +165,25 @@ export function ItMails() {
     };
   }, []);
 
-  function choose(key: MailRuleKey) {
+  function choose(key: string) {
     if (key === selected) return;
     setSelected(key);
     setEditing(false);
     setEditDraft(null);
+    setCreating(false);
   }
 
   function beginEdit() {
     setEditDraft({ ...current });
     setEditing(true);
+    setCreating(false);
+  }
+
+  function beginCreate() {
+    setCreateDraft(emptyCreate());
+    setCreating(true);
+    setEditing(false);
+    setEditDraft(null);
   }
 
   function update(patch: Partial<MailRule>) {
@@ -110,6 +193,7 @@ export function ItMails() {
   function cancelEdit() {
     setEditing(false);
     setEditDraft(null);
+    setCreating(false);
   }
 
   function enabledOf(rule: MailRule): boolean {
@@ -125,6 +209,18 @@ export function ItMails() {
     void persist({ ...rule, enabled }, true);
   }
 
+  function insertPlaceholder(token: MailPlaceholder) {
+    if (creating) {
+      setCreateDraft((draft) => ({
+        ...draft,
+        [focusField]: `${draft[focusField]}${token}`,
+      }));
+      return;
+    }
+    if (!editDraft) return;
+    update({ [focusField]: `${editDraft[focusField]}${token}` });
+  }
+
   async function persist(next: MailRule, keepEditing = false) {
     if (!loaded || busy) return;
     const subject = next.subject.trim();
@@ -135,13 +231,14 @@ export function ItMails() {
     }
     setBusy(true);
     setNotice("");
+    const reminder = next.event === "reservation.reminder";
     const result = await saveItMail({
       key: next.key,
       enabled: next.enabled,
       subject,
       text,
-      scheduleDaysBefore: next.key === "reminder" ? next.scheduleDaysBefore : null,
-      scheduleMinuteOfDay: next.key === "reminder" ? next.scheduleMinuteOfDay : null,
+      scheduleDaysBefore: reminder ? next.scheduleDaysBefore : null,
+      scheduleMinuteOfDay: reminder ? next.scheduleMinuteOfDay : null,
     });
     setBusy(false);
     if (!result.ok) {
@@ -156,6 +253,55 @@ export function ItMails() {
     setNotice("Gespeichert. Der Versand nutzt diese Vorlage.");
   }
 
+  async function persistCreate() {
+    if (!loaded || busy) return;
+    const subject = createDraft.subject.trim();
+    const text = createDraft.text.trim();
+    const label = createDraft.label.trim();
+    if (!label || !subject || !text) {
+      setNotice("Name, Betreff und Text brauchen einen Inhalt.");
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    const reminder = createDraft.event === "reservation.reminder";
+    const result = await createItMail({
+      label,
+      event: createDraft.event,
+      enabled: createDraft.enabled,
+      subject,
+      text,
+      scheduleDaysBefore: reminder ? (createDraft.scheduleDaysBefore ?? 1) : null,
+      scheduleMinuteOfDay: reminder ? (createDraft.scheduleMinuteOfDay ?? 9 * 60) : null,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setNotice(describeItFailure(result.error, result.details));
+      return;
+    }
+    setRules((items) => [...items, result.data.rule]);
+    setSelected(result.data.rule.key);
+    setCreating(false);
+    setNotice("Gespeichert. Der Versand nutzt diese Vorlage.");
+  }
+
+  async function removeCurrent() {
+    if (!loaded || busy || current.system) return;
+    setBusy(true);
+    const result = await removeItMail(current.key);
+    setBusy(false);
+    if (!result.ok) {
+      setNotice(describeItFailure(result.error, result.details));
+      return;
+    }
+    const next = rules.filter((item) => item.key !== current.key);
+    setRules(next);
+    setSelected(next[0]?.key ?? "confirmation");
+    setNotice("Regel entfernt.");
+  }
+
+  const writing = editing || creating;
+
   return (
     <div className="mail-desk">
       <Block
@@ -163,23 +309,26 @@ export function ItMails() {
         title="Buchungen"
         count={rules.length}
         actions={
-          editing ? (
+          writing ? (
             <>
               <ActionButton action="cancel" onClick={cancelEdit} disabled={busy} />
-              <ActionButton action="save" variant="dark" onClick={() => editDraft && void persist(editDraft)} disabled={busy} />
+              <ActionButton
+                action="save"
+                variant="dark"
+                onClick={() => (creating ? void persistCreate() : editDraft && void persist(editDraft))}
+                disabled={busy}
+              />
             </>
           ) : (
             <>
-              {changed ? (
-                <ActionButton action="reset" onClick={() => void persist(builtin)} disabled={!loaded || busy} />
-              ) : null}
-              <ActionButton action="edit" onClick={beginEdit} disabled={!loaded || busy} />
+              <ActionButton action="add" label="Regel" onClick={beginCreate} disabled={!loaded || busy} />
+              <ActionButton action="edit" variant="dark" onClick={beginEdit} disabled={!loaded || busy} />
             </>
           )
         }
         note={
           loaded
-            ? "Platzhalter {Name}, {Paket}, {Termin}, {Datum} und {Grund}. Die Vorschau setzt Anna Beispiel, Deluxe, 09.12.2026, 14:30 Uhr ein. Der Versand nutzt die gespeicherte Vorlage."
+            ? "Die Vorschau setzt Anna Beispiel, Deluxe, 09.12.2026, 14:30 Uhr ein. Der Versand nutzt die gespeicherte Vorlage."
             : notice || "Die Regeln werden geladen."
         }
       >
@@ -191,7 +340,7 @@ export function ItMails() {
                 <li key={rule.key} className="mail-switch-cell">
                   <Switch
                     checked={enabledOf(rule)}
-                    disabled={!loaded || busy}
+                    disabled={!loaded || busy || creating}
                     onCheckedChange={(enabled) => toggle(rule, enabled)}
                     aria-label={`${rule.label} versenden`}
                   />
@@ -234,9 +383,84 @@ export function ItMails() {
             </ul>
           </section>
           <section className="mail-stage" aria-labelledby="mail-vorschau">
-            <h3 id="mail-vorschau" className="mail-column-title">{editing ? "Bearbeitung" : "Vorschau"}</h3>
+            <h3 id="mail-vorschau" className="mail-column-title">{writing ? "Bearbeitung" : "Vorschau"}</h3>
             <div className="mail-stage-body">
-            {editing && editDraft ? (
+            {creating ? (
+              <form
+                className="mail-editor"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void persistCreate();
+                }}
+              >
+                <label className="field-label">
+                  Name
+                  <input autoFocus value={createDraft.label} onChange={(event) => setCreateDraft({ ...createDraft, label: event.target.value })} />
+                </label>
+                <GlideSelect
+                  options={mailRuleEvents.map((event) => ({ value: event, label: mailEventCatalog[event].label }))}
+                  value={createDraft.event}
+                  onChange={(next) => {
+                    const event = mailRuleEvents.find((item) => item === next);
+                    if (!event) return;
+                    setCreateDraft({
+                      ...createDraft,
+                      event,
+                      scheduleDaysBefore: event === "reservation.reminder" ? 1 : null,
+                      scheduleMinuteOfDay: event === "reservation.reminder" ? 9 * 60 : null,
+                    });
+                  }}
+                  showTags={false}
+                  variant="button"
+                  size="md"
+                  ariaLabel="Auslöser"
+                />
+                {createDraft.event === "reservation.reminder" ? (
+                  <div className="mail-schedule">
+                    <label className="field-label">
+                      Tage vorher
+                      <input
+                        type="number"
+                        min={0}
+                        max={14}
+                        value={createDraft.scheduleDaysBefore ?? 1}
+                        onChange={(event) => setCreateDraft({ ...createDraft, scheduleDaysBefore: Number(event.target.value) })}
+                      />
+                    </label>
+                    <label className="field-label">
+                      Uhrzeit
+                      <input
+                        type="time"
+                        value={clock(createDraft.scheduleMinuteOfDay ?? 9 * 60)}
+                        onChange={(event) => {
+                          const minute = minuteOfClock(event.target.value);
+                          if (minute !== null) setCreateDraft({ ...createDraft, scheduleMinuteOfDay: minute });
+                        }}
+                      />
+                    </label>
+                  </div>
+                ) : null}
+                <label className="field-label">
+                  Betreff
+                  <input
+                    value={createDraft.subject}
+                    onFocus={() => setFocusField("subject")}
+                    onChange={(event) => setCreateDraft({ ...createDraft, subject: event.target.value })}
+                  />
+                </label>
+                <MailPlaceholders tokens={placeholders} onInsert={insertPlaceholder} />
+                <label className="field-label">
+                  Text
+                  <textarea
+                    rows={12}
+                    value={createDraft.text}
+                    onFocus={() => setFocusField("text")}
+                    onChange={(event) => setCreateDraft({ ...createDraft, text: event.target.value })}
+                  />
+                </label>
+                {notice ? <p className="fine-print">{notice}</p> : null}
+              </form>
+            ) : editing && editDraft ? (
               <form
                 className="mail-editor"
                 onSubmit={(event) => {
@@ -244,7 +468,7 @@ export function ItMails() {
                   void persist(editDraft);
                 }}
               >
-                {editDraft.key === "reminder" ? (
+                {editDraft.event === "reservation.reminder" ? (
                   <div className="mail-schedule">
                     <label className="field-label">
                       Tage vorher
@@ -271,11 +495,22 @@ export function ItMails() {
                 ) : null}
                 <label className="field-label">
                   Betreff
-                  <input autoFocus value={editDraft.subject} onChange={(event) => update({ subject: event.target.value })} />
+                  <input
+                    autoFocus
+                    value={editDraft.subject}
+                    onFocus={() => setFocusField("subject")}
+                    onChange={(event) => update({ subject: event.target.value })}
+                  />
                 </label>
+                <MailPlaceholders tokens={placeholders} onInsert={insertPlaceholder} />
                 <label className="field-label">
                   Text
-                  <textarea rows={12} value={editDraft.text} onChange={(event) => update({ text: event.target.value })} />
+                  <textarea
+                    rows={12}
+                    value={editDraft.text}
+                    onFocus={() => setFocusField("text")}
+                    onChange={(event) => update({ text: event.target.value })}
+                  />
                 </label>
                 {notice ? <p className="fine-print">{notice}</p> : null}
               </form>
@@ -283,6 +518,12 @@ export function ItMails() {
               <div className="mail-view">
                 <p className="mail-template-subject">{preview.subject}</p>
                 <p className="mail-template-body">{preview.text}</p>
+                {changed ? (
+                  <ActionButton action="reset" onClick={() => void persist(builtin)} disabled={!loaded || busy} />
+                ) : null}
+                {!current.system ? (
+                  <ActionButton action="remove" onClick={() => void removeCurrent()} disabled={!loaded || busy} />
+                ) : null}
                 {notice ? <p className="fine-print">{notice}</p> : null}
               </div>
             )}

@@ -5,11 +5,13 @@ import { Cake, Info, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { ListSearch } from "@/components/booking/booking-lists";
+import { IntakeRulesDialog } from "@/components/booking/intake-rules-dialog";
 import { Block } from "@/components/ui/block";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { JellyButton } from "@/components/ui/jelly-button";
 import { ActionButton, RowAction } from "@/components/ui/row-action";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { actionIcon } from "@/lib/ui/actions";
 import { bookingFacts, dayLabel, detailFacts, euro, focusViewCardTitle, personFacts, ViewCard } from "./view-card";
@@ -17,10 +19,33 @@ import { formatDayLabel, periodCovers, type BookingPeriod } from "@/lib/booking/
 import {
   decideWebsiteRequest,
   deleteWebsiteRequest,
+  fetchIntakeSettings,
   fetchWebsiteRequests,
+  saveIntakeSettings,
+  type IntakeSettings,
   type WebsiteRequestRow,
   type WebsiteRequestStatus,
 } from "@/lib/workspace/client";
+
+const defaultIntake: IntakeSettings = {
+  autoAccept: false,
+  acceptBirthday: true,
+  acceptKita: true,
+  keepFull: true,
+  acceptOpen: false,
+};
+
+function intakeNote(settings: IntakeSettings): string {
+  if (!settings.autoAccept) return "Eingang von der Website. Annehmen prüft den Platz und legt daraus eine Buchung an.";
+  if (settings.acceptOpen) {
+    return settings.keepFull
+      ? "Freie neue und offene Anfragen werden angenommen. Ist das Fenster voll, bleibt die Anfrage hier."
+      : "Freie neue und offene Anfragen werden angenommen. Volle Fenster lehnt die Website ab.";
+  }
+  return settings.keepFull
+    ? "Ist das Fenster frei, wird die Anfrage sofort zur Buchung. Ist es voll, bleibt sie hier."
+    : "Ist das Fenster frei, wird die Anfrage sofort zur Buchung. Ist es voll, lehnt die Website sie ab.";
+}
 
 const statusLabel: Record<WebsiteRequestStatus, string> = {
   angefragt: "Angefragt",
@@ -134,7 +159,11 @@ function requestWhen(row: WebsiteRequestRow): string {
 function requestPeople(row: WebsiteRequestRow): string {
   if (!row.payload) return "—";
   if (row.payload.buchung === "geburtstag") {
-    return `${row.payload.kinder} Kinder, ${row.payload.erwachsene} Erwachsene`;
+    const toddlers =
+      row.payload.kleinkinder > 0
+        ? `, ${row.payload.kleinkinder} ${row.payload.kleinkinder === 1 ? "Kleinkind" : "Kleinkinder"}`
+        : "";
+    return `${row.payload.kinder} Kinder${toddlers}, ${row.payload.erwachsene} Erwachsene`;
   }
   return `${row.payload.kinder} Kinder, ${row.payload.paedagogen} Pädagogen, ${row.payload.begleitpersonen} Begleitpersonen`;
 }
@@ -189,6 +218,9 @@ export function BookingRequests({
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [intake, setIntake] = useState<IntakeSettings>(defaultIntake);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const pendingReason = useRef<Record<string, string>>({});
 
   const fromDate = period === "all" ? anchorDate ?? "" : "";
@@ -204,6 +236,19 @@ export function BookingRequests({
     setFailed(false);
     setRows(next);
   }, [enabled, fromDate, scope]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void fetchIntakeSettings().then((value) => {
+      if (cancelled || value === null) return;
+      setIntake(value);
+      setSettingsReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -299,6 +344,31 @@ export function BookingRequests({
     await load();
   }
 
+  async function persistIntake(next: IntakeSettings, done: string) {
+    if (busy) return;
+    setBusy(true);
+    const result = await saveIntakeSettings(next);
+    setBusy(false);
+    if (!result.ok) {
+      toast(result.reason);
+      return;
+    }
+    setIntake(result.settings);
+    if (result.acceptedOpen > 0) {
+      toast(done, {
+        description:
+          result.acceptedOpen === 1
+            ? "1 offene Anfrage wurde angenommen."
+            : `${result.acceptedOpen} offene Anfragen wurden angenommen.`,
+      });
+      onChanged();
+      await load();
+    } else {
+      toast(done);
+    }
+    setRulesOpen(false);
+  }
+
   async function refresh() {
     setRefreshing(true);
     try {
@@ -310,17 +380,38 @@ export function BookingRequests({
 
   const listed = visible ?? [];
   const scopeFilter = (
-    <GlideSelect
-      options={[...requestScopes]}
-      value={scope}
-      onChange={(value) => {
-        if (isRequestScope(value)) setScope(value);
-      }}
-      showTags={false}
-      size="md"
-      variant="button"
-      ariaLabel="Anfragen"
-    />
+    <>
+      <GlideSelect
+        options={[...requestScopes]}
+        value={scope}
+        onChange={(value) => {
+          if (isRequestScope(value)) setScope(value);
+        }}
+        showTags={false}
+        size="md"
+        variant="button"
+        ariaLabel="Anfragen"
+      />
+      <div className="intake-auto">
+        <label className="intake-auto">
+          <Switch
+            checked={intake.autoAccept}
+            disabled={!canAccept || !settingsReady || busy}
+            onCheckedChange={(value) => {
+              void persistIntake({ ...intake, autoAccept: value }, value ? "Freie Anfragen werden angenommen" : "Anfragen bleiben zur Prüfung");
+            }}
+            aria-label="Automatisch annehmen"
+          />
+          <span>Automatisch annehmen</span>
+        </label>
+        <ActionButton
+          action="settings"
+          variant="icon"
+          disabled={!settingsReady}
+          onClick={() => setRulesOpen(true)}
+        />
+      </div>
+    </>
   );
 
   return (
@@ -334,7 +425,7 @@ export function BookingRequests({
           {rows ? <ListSearch query={query} onChange={setQuery} /> : null}
         </>
       ) : undefined}
-      note="Eingang von der Website. Annehmen prüft den Platz und legt daraus eine Buchung an."
+      note={intakeNote(intake)}
     >
         {!enabled ? (
           <div className="empty-state">
@@ -406,6 +497,14 @@ export function BookingRequests({
             }}
           />
         )}
+      <IntakeRulesDialog
+        open={rulesOpen}
+        settings={intake}
+        canSave={canAccept}
+        busy={busy}
+        onOpenChange={setRulesOpen}
+        onSave={(next) => persistIntake({ ...next, autoAccept: intake.autoAccept }, "Regeln gespeichert")}
+      />
       <Dialog open={selected !== null} onOpenChange={(openDialog) => { if (!openDialog) closeRequest(); }}>
         <DialogContent showCloseButton={false} className="view-card sm:max-w-none" onOpenAutoFocus={focusViewCardTitle}>
           {selected ? (

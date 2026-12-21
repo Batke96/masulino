@@ -14,14 +14,40 @@ import {
   type WebsiteKita,
 } from "@masulino/contracts";
 import { insertAudit, requirePermission, type ActorContext } from "@masulino/core";
-import { pgCode, rows, withPublic, withTenant, type Tx } from "@masulino/database";
+import { pgCode, rows, withIdentity, withPublic, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { DateTime } from "luxon";
 import { createStaffBooking, staffExclusionAlternatives } from "./booking";
-import { type PlanFloor } from "./floor-seat";
-import { bumpRate } from "./context";
-import { enqueueConfirmationAndReminder, enqueueRejection, type ReservationMailPayload } from "./delivery";
+import { applySeating, prepareSeating, type PlanFloor } from "./floor-seat";
+import { bumpRate, loadBookingContext } from "./context";
+import { enqueueConfirmationAndReminder, enqueueRejection, enqueueWebsiteRequestReceived, type ReservationMailPayload } from "./delivery";
 import { parseVenueLocal } from "./time";
+
+const INTAKE_ISSUER = "urn:masulino:website-intake";
+
+export async function intakeActor(tenantId: string, locationId: string): Promise<ActorContext> {
+  const principalId = await withIdentity({ issuer: INTAKE_ISSUER, subject: locationId }, async (tx) => {
+    const existing = await rows<{ id: string }>(
+      tx,
+      sql`select id from principals where issuer = ${INTAKE_ISSUER} and subject = ${locationId}`,
+    );
+    if (existing[0]) return existing[0].id;
+    const id = randomUUID();
+    await tx.execute(sql`
+      insert into principals (id, issuer, subject, email, display_name)
+      values (${id}, ${INTAKE_ISSUER}, ${locationId}, null, 'Website')
+    `);
+    return id;
+  });
+  return {
+    principalId,
+    tenantId,
+    membershipStatus: "active",
+    grants: [{ roleKey: "tenant_owner", locationId: null }],
+    entitlements: { reservations: true },
+    mfaSatisfied: true,
+  };
+}
 
 const GROUP_CODE = "gruppenbesuch";
 const GROUP_NAME = "Kita- und Schulbesuch";
@@ -136,13 +162,25 @@ export async function storeWebsiteRequest(args: {
 }): Promise<void> {
   await withTenant(args.tenantId, async (tx) => {
     await bumpRate(tx, args.tenantId, `website-buchungen:${args.locationId}`, 60);
-    await tx.execute(sql`
-      insert into website_booking_requests (tenant_id, location_id, kind, status, payload)
-      values (
-        ${args.tenantId}, ${args.locationId}, ${args.booking.buchung}, 'angefragt',
-        ${JSON.stringify(args.booking)}::jsonb
-      )
-    `);
+    const inserted = await rows<{ id: string }>(
+      tx,
+      sql`
+        insert into website_booking_requests (tenant_id, location_id, kind, status, payload)
+        values (
+          ${args.tenantId}, ${args.locationId}, ${args.booking.buchung}, 'angefragt',
+          ${JSON.stringify(args.booking)}::jsonb
+        )
+        returning id::text as id
+      `,
+    );
+    const requestId = inserted[0]?.id;
+    if (requestId) {
+      await enqueueWebsiteRequestReceived(tx, {
+        tenantId: args.tenantId,
+        requestId,
+        booking: args.booking,
+      });
+    }
   });
 }
 
@@ -464,6 +502,7 @@ async function acceptBirthday(args: {
     localDate: args.booking.datum,
     localTime: windowStart(args.booking.zeitfenster),
     childrenCount: args.booking.kinder,
+    toddlerCount: args.booking.kleinkinder,
     adultCount: args.booking.erwachsene,
     packageId: found.id,
     organizerName: `${args.booking.vorname} ${args.booking.nachname}`,
@@ -602,6 +641,7 @@ async function acceptKita(args: {
   locationId: string;
   requestId: string;
   booking: WebsiteKita;
+  planFloor: PlanFloor;
   preparationTasks: string[];
 }): Promise<AcceptWebsiteRequestResult> {
   if (!isReservationEmail(args.booking.email)) {
@@ -645,12 +685,36 @@ async function acceptKita(args: {
     const start = parseVenueLocal(args.booking.wunschtermin, GROUP_START, rule[0].timezone);
     const end = start.plus({ minutes: GROUP_DURATION_MINUTES });
     const reservationId = randomUUID();
+    const loaded = await loadBookingContext(tx, args.locationId, pkg[0].id, args.booking.wunschtermin);
+    const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
+    const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
+    const seated = await prepareSeating({
+      tx,
+      locationId: args.locationId,
+      serviceDate: args.booking.wunschtermin,
+      timeZone: loaded.rule.timezone,
+      now: new Date(),
+      plan: args.planFloor,
+      focus: {
+        id: reservationId,
+        children: args.booking.kinder + args.booking.paedagogen + args.booking.begleitpersonen,
+        start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
+        end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
+        modules: [],
+        revise: false,
+      },
+      anchorStart: occupancyStart.toJSDate(),
+      anchorEnd: occupancyEnd.toJSDate(),
+    });
+    if (!seated.ok) {
+      return { ok: false, reason: "Kein Tisch ist für 09:00 frei." };
+    }
     const reference = `MS-${randomBytes(5).toString("hex").toUpperCase()}`;
     await tx.execute(sql`
       insert into reservations (
         id, tenant_id, location_id, reference, status, organizer_name, organizer_email,
         organizer_phone, referral_source, starts_at, ends_at, local_date, children_count,
-        adult_count, package_id, package_name_snapshot, price_minor_snapshot, currency_snapshot,
+        toddler_count, adult_count, package_id, package_name_snapshot, price_minor_snapshot, currency_snapshot,
         rule_id, rule_version_snapshot, source_channel, notes, version, created_by_principal_id
       ) values (
         ${reservationId}, ${args.actor.tenantId}, ${args.locationId}, ${reference}, 'confirmed',
@@ -659,11 +723,18 @@ async function acceptKita(args: {
         ${start.toJSDate().toISOString()}::timestamptz,
         ${end.toJSDate().toISOString()}::timestamptz,
         ${args.booking.wunschtermin}::date,
-        ${args.booking.kinder}, ${args.booking.paedagogen + args.booking.begleitpersonen},
+        ${args.booking.kinder}, 0, ${args.booking.paedagogen + args.booking.begleitpersonen},
         ${pkg[0].id}, ${GROUP_NAME}, 0, 'EUR', ${rule[0].id}, ${rule[0].version},
         'guest_web', ${kitaNotes(args.booking)}, 1, ${args.actor.principalId}
       )
     `);
+    await applySeating({
+      tx,
+      tenantId: args.actor.tenantId,
+      locationId: args.locationId,
+      prepared: seated.prepared,
+      occupancy: seated.prepared.occupancy,
+    });
     for (const title of args.preparationTasks) {
       await tx.execute(sql`
         insert into reservation_tasks (tenant_id, location_id, reservation_id, title, status)
@@ -719,5 +790,5 @@ export async function acceptWebsiteRequest(args: {
   if (booking.buchung === "geburtstag") {
     return acceptBirthday({ ...args, booking });
   }
-  return acceptKita({ ...args, booking });
+  return acceptKita({ ...args, booking, planFloor: args.planFloor });
 }

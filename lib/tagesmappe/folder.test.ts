@@ -8,6 +8,7 @@ import {
   folderMeta,
   type FolderBooking,
   type PartyPage,
+  type TablePlanPage,
 } from "./folder";
 
 function party(pages: ReturnType<typeof exampleTagesmappe>["pages"], name: string): PartyPage {
@@ -16,30 +17,33 @@ function party(pages: ReturnType<typeof exampleTagesmappe>["pages"], name: strin
   return found;
 }
 
+function tables(pages: ReturnType<typeof exampleTagesmappe>["pages"]): TablePlanPage {
+  const found = pages.find((page) => page.kind === "tables");
+  if (!found || found.kind !== "tables") throw new Error("missing tables");
+  return found;
+}
+
 describe("example Tagesmappe", () => {
   const folder = exampleTagesmappe();
 
-  it("matches the mock for 29.10.2026", () => {
+  it("starts with the table plan and then one sheet per booking", () => {
     expect(folder.dateIso).toBe("2026-10-29");
     expect(folder.dateLabel).toBe("29.10.2026");
     expect(folderMeta(folder)).toBe("4 Seiten · aktuelle Beispielbuchungen");
     expect(folderFileName(folder)).toBe("Tagesmappe-2026-10-29.pdf");
     expect(folder.pages.map((page) => page.title)).toEqual([
-      "Seite 1 – Tagesübersicht",
+      "Seite 1 – Tischplan 14:30–19:00",
       "Seite 2 – Familie Müller",
       "Seite 3 – Familie Schmidt",
       "Seite 4 – Familie Weber",
     ]);
   });
 
-  it("lists the three parties on the overview", () => {
-    const overview = folder.pages[0];
-    expect(overview?.kind).toBe("overview");
-    if (overview?.kind !== "overview") return;
-    expect(overview.rows).toEqual([
-      { time: "14:30", name: "Familie Müller", counts: "10 K · 6 E" },
-      { time: "14:30", name: "Familie Schmidt", counts: "8 K · 4 E" },
-      { time: "14:30", name: "Familie Weber", counts: "12 K · 5 E" },
+  it("lists the three parties on the table plan", () => {
+    expect(tables(folder.pages).rows).toEqual([
+      { table: "Tisch 3", honoree: "Ben", packageName: "Comfort", counts: "8 K · 0 KK · 4 E", extra: "—" },
+      { table: "Tisch 7", honoree: "Mia", packageName: "Deluxe", counts: "10 K · 1 KK · 6 E", extra: "Zusatz" },
+      { table: "Tisch 10", honoree: "Lea", packageName: "Deluxe", counts: "12 K · 2 KK · 5 E", extra: "—" },
     ]);
   });
 
@@ -47,7 +51,8 @@ describe("example Tagesmappe", () => {
     const mueller = party(folder.pages, "Familie Müller");
     expect(mueller.reference).toBe("B-1024");
     expect(mueller.when).toBe("14:30–19:00 · Tisch 7");
-    expect(mueller.party).toBe("10 Kinder · 6 Erwachsene · Deluxe");
+    expect(mueller.party).toBe("10 Kinder · 1 Kleinkind · 6 Erwachsene · Deluxe");
+    expect(mueller.guests).toBe(17);
     expect(mueller.coupons).toBe("10 Essenscoupons vorgesehen · Auswahl vor Ort");
 
     const schmidt = party(folder.pages, "Familie Schmidt");
@@ -69,7 +74,10 @@ describe("buildTagesmappe", () => {
     name: "Kita Sonnenschein",
     time: "09:30",
     children: 18,
+    toddlers: 0,
     adults: 3,
+    honoree: "",
+    adultFlatRate: false,
     packageName: "Gruppenbesuch",
     tables: ["Hof"],
     kind: "group",
@@ -86,36 +94,35 @@ describe("buildTagesmappe", () => {
         { ...base, id: "early", name: "Früh", time: "09:00" },
       ],
     });
-    expect(folderMeta(folder)).toBe("3 Seiten · aktuelle Buchungen");
     expect(folderFootnote("live")).toContain("Buchungen dieses Tages");
-    const overview = folder.pages[0];
-    if (overview?.kind !== "overview") throw new Error("overview");
-    expect(overview.rows.map((row) => row.name)).toEqual(["Früh", "Spät"]);
-    const first = folder.pages[1];
-    if (first?.kind !== "party") throw new Error("party");
-    expect(first.when).toBe("09:00–13:00 · Hof");
-    expect(first.coupons).toBeNull();
+    const plan = folder.pages.find((page) => page.kind === "tables" && page.title.includes("09:00"));
+    if (plan?.kind !== "tables") throw new Error("tables");
+    expect(plan.rows.map((row) => row.honoree)).toEqual(["Früh", "Spät"]);
+    const sheets = folder.pages.filter((page) => page.kind === "party");
+    expect(sheets.map((page) => page.kind === "party" && page.title)).toEqual([
+      "Seite 3 – Früh",
+      "Seite 4 – Spät",
+    ]);
   });
 
   it("uses the weekend birthday window that contains the start", () => {
     const folder = buildTagesmappe({
       dateIso: "2026-11-14",
       source: "live",
-      bookings: [{ ...base, kind: "birthday", packageName: "Geburtstag Deluxe", time: "15:30", children: 1, adults: 1, tables: [] }],
+      bookings: [{ ...base, kind: "birthday", packageName: "Geburtstag Deluxe", time: "15:00", children: 1, adults: 1, tables: [] }],
     });
-    const sheet = folder.pages[1];
+    const sheet = folder.pages.find((page) => page.kind === "party");
     if (sheet?.kind !== "party") throw new Error("party");
-    expect(sheet.when).toBe("15:30–19:00 · ohne Tisch");
+    expect(sheet.when).toBe("15:00–19:00 · ohne Tisch");
     expect(sheet.party).toBe("1 Kind · 1 Erwachsener · Deluxe");
     expect(sheet.coupons).toBe("1 Essenscoupon vorgesehen · Auswahl vor Ort");
   });
 
-  it("keeps an empty day as one overview page", () => {
+  it("keeps an empty day as one table-plan page", () => {
     const folder = buildTagesmappe({ dateIso: "2026-11-11", source: "live", bookings: [] });
-    expect(folder.pages).toHaveLength(1);
-    expect(folder.pages[0]?.kind).toBe("overview");
-    if (folder.pages[0]?.kind === "overview") {
-      expect(folder.pages[0].emptyLabel).toBe("Für diesen Tag gibt es keine Buchung.");
+    expect(folder.pages[0]?.kind).toBe("tables");
+    if (folder.pages[0]?.kind === "tables") {
+      expect(folder.pages[0].emptyLabel).toBe("In diesem Fenster ist kein Tisch belegt.");
     }
   });
 
@@ -128,7 +135,10 @@ describe("buildTagesmappe", () => {
       type: "Geburtstag",
       packageName: "Geburtstag Comfort",
       childrenCount: 8,
+      toddlerCount: 1,
       adultCount: 4,
+      honoreeFirstName: "Kim",
+      adultFlatRate: true,
       tables: ["Tisch 3"],
       status: "confirmed",
     });
@@ -136,5 +146,7 @@ describe("buildTagesmappe", () => {
     expect(booking.reference).toBe("MS-9");
     expect(booking.name).toBe("Familie Keller");
     expect(booking.adults).toBe(4);
+    expect(booking.toddlers).toBe(1);
+    expect(booking.honoree).toBe("Kim");
   });
 });

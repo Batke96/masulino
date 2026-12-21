@@ -13,13 +13,15 @@ describe("Tagesmappe PDF", () => {
     expect(latin).toContain("/Count 4");
     expect(text).toContain("Tagesmappe · Beispiel");
     expect(text).toContain("29.10.2026");
-    expect(text).toContain("Seite 1 – Tagesübersicht");
+    expect(text).toContain("Seite 1 – Tischplan 14:30–19:00");
     expect(text).toContain("Familie Müller");
     expect(text).toContain("B-1024");
     expect(text).toContain("14:30–19:00 · Tisch 7");
-    expect(text).toContain("10 Kinder · 6 Erwachsene · Deluxe");
+    expect(text).toContain("10 Kinder · 1 Kleinkind · 6 Erwachsene · Deluxe");
     expect(text).toContain("10 Essenscoupons vorgesehen · Auswahl vor Ort");
     expect(text).toContain("8 Kinder · 4 Erwachsene · Comfort");
+    expect(text).toContain("Gäste abhaken");
+    expect(text).toContain("Zusätzliche Leistungen");
     expect(text).toContain("12 Essenscoupons vorgesehen · Auswahl vor Ort");
     expect(text).toContain("Anpassungen");
     expect(text).toContain("Coupon-Ausgabe");

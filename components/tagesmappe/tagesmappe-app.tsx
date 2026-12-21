@@ -14,7 +14,7 @@ import {
   type Tagesmappe,
 } from "@/lib/tagesmappe/folder";
 import { renderTagesmappePdf } from "@/lib/tagesmappe/pdf";
-import { fetchSectionBookings } from "@/lib/workspace/client";
+import { fetchFolderFreeze, fetchSectionBookings, refreshFolderFreeze } from "@/lib/workspace/client";
 
 import "./tagesmappe.css";
 
@@ -29,6 +29,8 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
   const [folder, setFolder] = useState<Tagesmappe | null>(live ? null : previewFolder(anchorDate));
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [stand, setStand] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
 
   useEffect(() => {
     if (!live || picked.current || !anchorDate) return;
@@ -45,7 +47,39 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
     let cancelled = false;
     setFolder(null);
     setFailed(false);
+    setStand(null);
+    setStale(false);
     void (async () => {
+      const freeze = await fetchFolderFreeze(date);
+      if (cancelled) return;
+      if (freeze) {
+        setStand(freeze.generatedAt);
+        setStale(freeze.stale);
+        setFolder(
+          buildTagesmappe({
+            dateIso: date,
+            source: "live",
+            bookings: freeze.bookings.map((row) =>
+              folderBookingFromView({
+                id: row.id,
+                reference: row.reference,
+                name: row.organizerName,
+                time: row.localTime,
+                type: /geburtstag|comfort|deluxe/i.test(row.packageName) ? "Geburtstag" : "Gruppe",
+                packageName: row.packageName,
+                childrenCount: row.childrenCount,
+                toddlerCount: row.toddlerCount,
+                adultCount: row.adultCount,
+                honoreeFirstName: row.honoreeFirstName,
+                adultFlatRate: row.adultFlatRate,
+                tables: row.tables,
+                status: row.status,
+              }),
+            ),
+          }),
+        );
+        return;
+      }
       const rows = await fetchSectionBookings("bookings", date);
       if (cancelled) return;
       if (!rows) {
@@ -65,7 +99,10 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
               type: row.type,
               packageName: row.packageName,
               childrenCount: row.childrenCount,
+              toddlerCount: row.toddlerCount,
               adultCount: row.adultCount,
+              honoreeFirstName: row.honoreeFirstName,
+              adultFlatRate: row.adultFlatRate,
               tables: row.tables,
               status: row.status,
             }),
@@ -105,7 +142,7 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
       <div className="section-head">
         <div className="tagesmappe-title">
           <h2>{folder?.dateLabel ?? "Tagesmappe"}</h2>
-          {folder ? <p className="tagesmappe-meta">{folderMeta(folder)}</p> : null}
+          {folder ? <p className="tagesmappe-meta">{folderMeta(folder)}{stand ? ` · Stand ${stand}` : ""}{stale ? " · veraltet" : ""}</p> : null}
         </div>
         <div className="tagesmappe-tools">
           {live ? (
@@ -117,6 +154,19 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
                 <ChevronRight size={18} strokeWidth={1.8} />
               </JellyButton>
             </>
+          ) : null}
+          {live && stale ? (
+            <JellyButton
+              variant="soft"
+              onClick={() => {
+                if (!date) return;
+                void refreshFolderFreeze(date).then((freeze) => {
+                  if (freeze) setAttempt((value) => value + 1);
+                });
+              }}
+            >
+              Neu erzeugen
+            </JellyButton>
           ) : null}
           <JellyButton className="tagesmappe-download" onClick={download} disabled={!folder}>
             <Download size={16} strokeWidth={1.8} />
@@ -153,28 +203,48 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
                   <h3>{page.title}</h3>
                   {page.kind === "party" ? <span className="tagesmappe-ref">{page.reference}</span> : null}
                 </header>
-                {page.kind === "overview" ? (
+                {page.kind === "tables" ? (
                   page.emptyLabel ? (
                     <p className="tagesmappe-empty">{page.emptyLabel}</p>
                   ) : (
                     <ul className="tagesmappe-rows">
                       {page.rows.map((row, rowIndex) => (
-                        <li key={`${row.time}-${row.name}-${rowIndex}`}>
+                        <li key={`${row.table}-${row.honoree}-${rowIndex}`}>
                           <span>
-                            {row.time} · {row.name}
+                            {row.table} · {row.honoree} · {row.packageName}
                           </span>
-                          <span>{row.counts}</span>
+                          <span>
+                            {row.counts} · {row.extra}
+                          </span>
                         </li>
                       ))}
                     </ul>
                   )
-                ) : (
+                ) : page.kind === "party" ? (
                   <div className="tagesmappe-party">
                     <p>{page.when}</p>
                     <p>{page.party}</p>
+                    {page.details.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
                     {page.coupons ? <p>{page.coupons}</p> : null}
+                    <p>Gäste abhaken: {page.guests}</p>
+                    <p>Zusätzliche Leistungen: ________</p>
                     <p className="tagesmappe-note">{page.note}</p>
                   </div>
+                ) : page.emptyLabel ? (
+                  <p className="tagesmappe-empty">{page.emptyLabel}</p>
+                ) : (
+                  <ul className="tagesmappe-rows">
+                    {page.rows.map((row, rowIndex) => (
+                      <li key={`${row.time}-${row.name}-${rowIndex}`}>
+                        <span>
+                          {row.time} · {row.name}
+                        </span>
+                        <span>{row.counts}</span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </article>
             ))}

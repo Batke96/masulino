@@ -15,8 +15,12 @@ export type ScheduleRow = {
   date: string;
   time: string;
   name: string;
+  reference: string;
+  honoree: string;
   children: number;
+  toddlers: number;
   adults: number;
+  adultFlatRate: boolean;
   tableLabel: string;
   checkedIn: boolean;
   version?: number;
@@ -34,7 +38,9 @@ function dateKey(iso: string): number | null {
 }
 
 function people(row: ScheduleRow): string {
-  return `${row.children} Kinder, ${row.adults} Erwachsene`;
+  const toddlers =
+    row.toddlers > 0 ? `, ${row.toddlers} ${row.toddlers === 1 ? "Kleinkind" : "Kleinkinder"}` : "";
+  return `${row.children} Kinder${toddlers}, ${row.adults} Erwachsene`;
 }
 
 const columns: DataColumn<ScheduleRow>[] = [
@@ -65,6 +71,13 @@ const columns: DataColumn<ScheduleRow>[] = [
     text: (row) => row.time || "—",
   },
   {
+    id: "reference",
+    label: "Buchung",
+    kind: "text",
+    raw: (row) => row.reference,
+    text: (row) => row.reference || "—",
+  },
+  {
     id: "name",
     label: "Name",
     kind: "text",
@@ -73,11 +86,25 @@ const columns: DataColumn<ScheduleRow>[] = [
     render: (row) => <strong>{row.name}</strong>,
   },
   {
+    id: "honoree",
+    label: "Geburtstagskind",
+    kind: "text",
+    raw: (row) => row.honoree,
+    text: (row) => row.honoree || "—",
+  },
+  {
     id: "people",
     label: "Personen",
     kind: "number",
-    raw: (row) => row.children * 1000 + row.adults,
+    raw: (row) => row.children * 1000 + row.toddlers * 100 + row.adults,
     text: people,
+  },
+  {
+    id: "extra",
+    label: "Erwachsenenzusatz",
+    kind: "text",
+    raw: (row) => (row.adultFlatRate ? "Ja" : "Nein"),
+    text: (row) => (row.kind === "geburtstag" ? (row.adultFlatRate ? "Ja" : "Nein") : "—"),
   },
   {
     id: "table",

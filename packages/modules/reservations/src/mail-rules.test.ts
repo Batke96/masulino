@@ -32,4 +32,9 @@ describe("mail rule payload", () => {
   it("leaves the built-in wording when no rule is stored yet", () => {
     expect(payloadWithRule(null, sample)).toEqual(sample);
   });
+
+  it("keeps a new intake rule from sending while it is off", () => {
+    const rule = { ...defaultMailRule("intake"), enabled: false };
+    expect(payloadWithRule(rule, { ...sample, kind: "intake" })).toBeNull();
+  });
 });

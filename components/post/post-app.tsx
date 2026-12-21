@@ -6,6 +6,7 @@ import { Mail } from "lucide-react";
 import { ItMails } from "@/components/it/it-mails";
 import { Block } from "@/components/ui/block";
 import { GlideSelect } from "@/components/ui/glide-select";
+import { PostComposeDesk } from "@/components/post/post-compose";
 import { Postfach } from "@/components/post/postfach";
 
 const areas = [
@@ -46,7 +47,12 @@ export function PostApp() {
         />,
         areaSlot,
       ) : null}
-      {tab === "inbox" ? <Postfach /> : null}
+      {tab === "inbox" ? (
+        <>
+          <Postfach />
+          <PostComposeDesk />
+        </>
+      ) : null}
       {tab === "automatic" ? <ItMails /> : null}
       {tab === "promo" ? (
         <Block title="Werbemails" note="Es wird nichts versendet.">

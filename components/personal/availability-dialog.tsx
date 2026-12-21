@@ -25,6 +25,7 @@ import {
   skillKeys,
   skillLabels,
   weekdayKeys,
+  dayLabels,
   type Availability,
   type AvailabilityException,
   type Employee,
@@ -34,6 +35,7 @@ import {
   type Role,
   type PlanWeek,
   type SkillKey,
+  type WeekdayKey,
 } from "@/lib/personal"
 import { usePersonal } from "./personal-context"
 import { DateField, Field, HourSelect, NumberField, Pill, useFocusReturn } from "./personal-ui"
@@ -113,12 +115,13 @@ function EmployeeSheet({
   onClose: () => void
   onSaved?: () => void
 }) {
-  const { commit, openDay, weeks } = usePersonal()
+  const { commit, openDay, weeks, live, canInvite, inviteEmployee } = usePersonal()
   const saved = useMemo(() => sheetFrom(state, employeeId), [state, employeeId])
-  const baseline = useMemo(() => initialPersonalState().employees.find((item) => item.id === employeeId), [employeeId])
+  const baseline = useMemo(() => (live ? undefined : initialPersonalState().employees.find((item) => item.id === employeeId)), [employeeId, live])
   const [editing, setEditing] = useState(startEditing)
   const [draft, setDraft] = useState<Sheet | null>(() => (startEditing && saved ? structuredClone(saved) : null))
   const [ask, setAsk] = useState(false)
+  const [askRemove, setAskRemove] = useState(false)
   const [leaveIntent, setLeaveIntent] = useState<"window" | "edit">("window")
   const [hoursInvalid, setHoursInvalid] = useState(false)
   const [profileKey, setProfileKey] = useState(0)
@@ -129,6 +132,7 @@ function EmployeeSheet({
   const nameInvalid = Boolean(editing && draft && draft.employee.name.trim() === "")
   const dirty = Boolean(editing && draft && saved && !sameSheet(draft, saved))
   const blocked = editing && (hoursInvalid || nameInvalid)
+  const scheduled = Object.values(state.plans).some((plan) => plan.shifts.some((shift) => shift.employeeId === employeeId))
 
   function finish(after?: () => void) {
     setAsk(false)
@@ -265,6 +269,20 @@ function EmployeeSheet({
             ) : (
               <ActionButton action="edit" variant="icon" onClick={beginEdit} />
             )}
+            {!startEditing && !editing ? (
+              <ActionButton
+                action="remove"
+                variant="icon"
+                label={`${employee.name} entfernen`}
+                onClick={() => {
+                  if (scheduled) setAskRemove(true)
+                  else {
+                    commit({ type: "removeEmployee", id: employee.id }, "Mitarbeiter entfernt", { description: employee.name, undoable: false })
+                    finish()
+                  }
+                }}
+              />
+            ) : null}
             <ActionButton action="close" variant="icon" onClick={() => { if (editing) requestEndEdit(); else requestLeave() }} />
           </div>
         )}
@@ -297,6 +315,19 @@ function EmployeeSheet({
         ) : (
           <>
             <ProfileView employee={saved.employee} />
+            {canInvite && !saved.employee.principalId ? (
+              <div className="request-actions">
+                <ActionButton
+                  action="invite"
+                  variant="soft"
+                  disabled={!saved.employee.email.trim()}
+                  onClick={() => void inviteEmployee(saved.employee.id)}
+                />
+                {saved.employee.invited ? <Pill tone="blue">Einladung offen</Pill> : null}
+                {!saved.employee.email.trim() ? <p className="personal-field-hint">Einladen geht erst mit E-Mail.</p> : null}
+              </div>
+            ) : null}
+            {saved.employee.principalId ? <p className="personal-field-hint">Diese Person hat ein Login.</p> : null}
             <AvailabilityView availability={saved.availability} />
             <ConflictList rows={conflicts} onOpenDay={(weekId, date) => requestLeave(() => openDay(weekId, date))} />
             <ExceptionView
@@ -322,6 +353,26 @@ function EmployeeSheet({
           </>
         )}
       </fieldset>
+      {askRemove ? (
+        <div className="callout blue personal-note" role="group" aria-labelledby="remove-question">
+          <Info size={20} strokeWidth={1.8} aria-hidden="true" />
+          <div>
+            <strong id="remove-question">{employee.name} ist noch im Dienstplan eingetragen</strong>
+            <p>Beim Entfernen fallen die Schichten dieser Person weg. Stempel bleiben als Nachweis.</p>
+            <div className="request-actions">
+              <ActionButton action="cancel" variant="soft" onClick={() => setAskRemove(false)} />
+              <ActionButton
+                action="remove"
+                variant="dark"
+                onClick={() => {
+                  commit({ type: "removeEmployee", id: employee.id }, "Mitarbeiter entfernt", { description: `${employee.name} und die zugehörigen Schichten.`, undoable: false })
+                  finish()
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
       {ask ? (
         <div ref={askPanel} className="callout blue personal-note" role="group" aria-labelledby="save-question">
           <Info size={20} strokeWidth={1.8} aria-hidden="true" />
@@ -367,6 +418,10 @@ function ProfileView({ employee }: { employee: Employee }) {
       </div>
       <div className="personal-form">
         <dl className="personal-person-facts">
+          <div>
+            <dt>E-Mail</dt>
+            <dd>{employee.email || "Keine"}</dd>
+          </div>
           <div>
             <dt>Rolle</dt>
             <dd>{roleLabels[employee.role]}</dd>
@@ -459,7 +514,7 @@ function ExceptionView({
               <span>
                 <strong>{formatExceptionRange(item.startDate, item.endDate)}</strong>
               </span>
-              <Pill tone={item.kind === "urlaub" ? "blue" : "amber"}>{exceptionLabels[item.kind]}</Pill>
+              <Pill tone={item.kind === "urlaub" || item.kind === "zusatz" ? "blue" : "amber"}>{exceptionLabels[item.kind]}</Pill>
               <ActionButton
                 action="remove"
                 variant="icon"
@@ -525,6 +580,16 @@ function ProfileEditor({
       </div>
       <div className="personal-form">
         <div className="personal-profile-grid">
+          <div className="personal-field">
+            <span className="personal-field-label">E-Mail</span>
+            <input
+              className="personal-input"
+              type="email"
+              aria-label={`E-Mail von ${employee.name || "der neuen Person"}`}
+              value={employee.email}
+              onChange={(event) => onEmployee({ ...employee, email: event.target.value })}
+            />
+          </div>
           <div className="personal-field">
             <span className="personal-field-label">Rolle</span>
             <GlideSelect
@@ -626,7 +691,7 @@ function AvailabilityEditor({
                     <span className="personal-field-label">Bis</span>
                     <HourSelect
                       label={`Verfügbar bis, ${dayNames[key]}`}
-                      from={Math.floor(day.from / 60) + 1}
+                      from={(day.from + 60) / 60}
                       to={23}
                       value={day.to}
                       onChange={(to) => onChange({ ...availability, [key]: { ...day, to } })}
@@ -712,7 +777,7 @@ function ExceptionEditor({
               <span>
                 <strong>{formatExceptionRange(item.startDate, item.endDate)}</strong>
               </span>
-              <Pill tone={item.kind === "urlaub" ? "blue" : "amber"}>{exceptionLabels[item.kind]}</Pill>
+              <Pill tone={item.kind === "urlaub" || item.kind === "zusatz" ? "blue" : "amber"}>{exceptionLabels[item.kind]}</Pill>
               <JellyButton
                 variant="icon"
                 className="personal-icon-button"
@@ -743,24 +808,51 @@ function ExceptionComposer({
   const [kind, setKind] = useState<ExceptionKind>("ganztags")
   const [startDate, setStartDate] = useState(addDays(DEMO_DATE, 2))
   const [endDate, setEndDate] = useState(addDays(DEMO_DATE, 2))
-  const effectiveEnd = kind === "urlaub" ? (endDate < startDate ? startDate : endDate) : startDate
-  const overlap = exceptions.some((item) => item.startDate <= effectiveEnd && startDate <= item.endDate)
+  const [weekdays, setWeekdays] = useState<WeekdayKey[]>([...weekdayKeys])
+  const [from, setFrom] = useState(8 * 60)
+  const [to, setTo] = useState(20 * 60)
+  const ranged = kind === "urlaub" || kind === "zusatz"
+  const effectiveEnd = ranged ? (endDate < startDate ? startDate : endDate) : startDate
+  const overlap = exceptions.some((item) => item.kind !== "zusatz" && kind !== "zusatz" && item.startDate <= effectiveEnd && startDate <= item.endDate)
 
   function addException() {
     if (overlap) return
+    if (kind === "zusatz") {
+      onAdd({ employeeId, startDate, endDate: effectiveEnd, kind, weekdays, from, to })
+      return
+    }
     onAdd({ employeeId, startDate, endDate: effectiveEnd, kind })
   }
 
   return (
     <div className="personal-exception-form">
       <div className="personal-compact-row">
-        <DateField label={kind === "urlaub" ? "Von" : "Datum"} value={startDate} min={DEMO_DATE} onChange={(next) => { setStartDate(next); if (endDate < next) setEndDate(next) }} />
+        <DateField label={ranged ? "Von" : "Datum"} value={startDate} min={DEMO_DATE} onChange={(next) => { setStartDate(next); if (endDate < next) setEndDate(next) }} />
         <Field label="Art">
           <GlideSelect className="personal-select" options={kindOptions} value={kind} onChange={(next) => setKind(next as ExceptionKind)} showTags={false} size="md" ariaLabel="Art der Ausnahme" />
         </Field>
-        {kind === "urlaub" ? <DateField label="Bis" value={effectiveEnd} min={startDate} onChange={setEndDate} /> : null}
+        {ranged ? <DateField label="Bis" value={effectiveEnd} min={startDate} onChange={setEndDate} /> : null}
+        {kind === "zusatz" ? (
+          <>
+            <HourSelect label="Zusätzlich von" from={6} to={22} value={from} onChange={(next) => { setFrom(next); if (to < next + 60) setTo(next + 60) }} />
+            <HourSelect label="Zusätzlich bis" from={(from + 60) / 60} to={23} value={to} onChange={setTo} />
+          </>
+        ) : null}
         <ActionButton action="add" variant="dark" disabled={overlap} onClick={addException} />
       </div>
+      {kind === "zusatz" ? (
+        <div className="personal-skill-grid">
+          {weekdayKeys.map((key) => (
+            <label key={key} className="personal-check">
+              <Checkbox
+                checked={weekdays.includes(key)}
+                onCheckedChange={(value) => setWeekdays((current) => (value === true ? [...current, key] : current.filter((item) => item !== key)))}
+              />
+              <span>{dayLabels[key]}</span>
+            </label>
+          ))}
+        </div>
+      ) : null}
       {overlap ? (
         <p className="personal-field-error" role="alert">
           Für diesen Zeitraum besteht bereits eine Ausnahme von {name}.

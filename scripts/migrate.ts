@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
 import { loadRootEnv } from "./load-env";
+import { reseatMismatchedBirthdaySlots } from "./reseat-birthday-slots";
 
 loadRootEnv();
 
@@ -37,6 +38,7 @@ export async function migrate(connectionString: string): Promise<void> {
     }
   }
   await client.end();
+  await reseatMismatchedBirthdaySlots(connectionString);
 }
 
 const url = process.env.DATABASE_URL_MIGRATE;

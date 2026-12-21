@@ -1,7 +1,21 @@
+import sanitizeHtml from "sanitize-html";
+
+export type MailFolderSpecial = "inbox" | "sent" | "drafts" | "trash" | "junk";
+
 export type MailFolder = {
   path: string;
   name: string;
-  special: "inbox" | "sent" | "drafts" | "trash" | "junk" | null;
+  special: MailFolderSpecial | null;
+};
+
+export const systemFolderOrder: MailFolderSpecial[] = ["inbox", "sent", "drafts", "trash", "junk"];
+
+export const systemFolderLabels: Record<MailFolderSpecial, string> = {
+  inbox: "Posteingang",
+  sent: "Gesendet",
+  drafts: "Entwürfe",
+  trash: "Papierkorb",
+  junk: "Spam",
 };
 
 export type MailSummary = {
@@ -17,23 +31,42 @@ export type MailAttachment = {
   index: number;
   filename: string;
   size: number;
+  contentType: string;
+  inline: boolean;
 };
 
-const newestLimit = 100;
+/** How many letters one scroll step loads. Newest first. */
+export const letterPageSize = 40;
 
-export function sortLetters<T extends { seen: boolean; date: string }>(letters: T[]): T[] {
+export function sortLetters<T extends { date: string; uid?: number }>(letters: T[]): T[] {
   return [...letters].sort((left, right) => {
-    if (left.seen !== right.seen) return left.seen ? 1 : -1;
-    return right.date.localeCompare(left.date);
+    const byDate = right.date.localeCompare(left.date);
+    if (byDate !== 0) return byDate;
+    return (right.uid ?? 0) - (left.uid ?? 0);
   });
 }
 
-export function newestLetters<T extends { seen: boolean; date: string }>(letters: T[]): { letters: T[]; truncated: boolean } {
-  const sorted = sortLetters(letters);
-  return {
-    letters: sorted.slice(0, newestLimit),
-    truncated: sorted.length > newestLimit,
-  };
+/** IMAP sequence window. `before` is the last sequence already shown, exclusive. */
+export function sequenceWindow(
+  total: number,
+  before: number | null,
+  size = letterPageSize,
+): { start: number; end: number } | null {
+  if (!Number.isInteger(total) || total < 1) return null;
+  const end = before == null ? total : Math.min(before, total);
+  if (!Number.isInteger(end) || end < 1) return null;
+  return { start: Math.max(1, end - size + 1), end };
+}
+
+export function nextSequenceBefore(window: { start: number } | null): number | null {
+  if (!window || window.start <= 1) return null;
+  return window.start - 1;
+}
+
+const reservationSubject = /buchung|reservierung|anfrage|stornierung/i;
+
+export function isReservationSubject(subject: string): boolean {
+  return reservationSubject.test(subject);
 }
 
 export function sentFolder(folders: MailFolder[]): string | null {
@@ -51,6 +84,55 @@ export function specialUse(flag: string | undefined): MailFolder["special"] {
   return null;
 }
 
+function inferSpecial(path: string, name: string): MailFolder["special"] {
+  const token = `${path} ${name}`.trim().toLowerCase();
+  if (path.toUpperCase() === "INBOX" || token === "inbox" || token === "posteingang") return "inbox";
+  if (/(^|[\s./])(sent|gesendet|sent items|sent messages)([\s./]|$)/i.test(token)) return "sent";
+  if (/(^|[\s./])(drafts?|entwürfe|entwuerfe)([\s./]|$)/i.test(token)) return "drafts";
+  if (/(^|[\s./])(trash|papierkorb|deleted|gelöscht|geloescht)([\s./]|$)/i.test(token)) return "trash";
+  if (/(^|[\s./])(junk|spam)([\s./]|$)/i.test(token)) return "junk";
+  return null;
+}
+
+/** German labels for system folders, original names for custom folders. */
+export function presentFolder(folder: { path: string; name: string; special: MailFolder["special"] }): MailFolder {
+  const special = folder.special ?? inferSpecial(folder.path, folder.name);
+  return {
+    path: folder.path,
+    name: special ? systemFolderLabels[special] : folder.name || folder.path,
+    special,
+  };
+}
+
+export function sortFolders(folders: MailFolder[]): MailFolder[] {
+  const presented = folders.map(presentFolder);
+  const system = systemFolderOrder.flatMap((special) => presented.filter((folder) => folder.special === special));
+  const custom = presented
+    .filter((folder) => folder.special == null)
+    .sort((left, right) => left.name.localeCompare(right.name, "de"));
+  return [...system, ...custom];
+}
+
+export function assertNewFolderName(value: string, existing: MailFolder[]): string {
+  const name = value.trim();
+  if (!name || name.length > 80 || /[\r\n\0/\\]/.test(name)) {
+    throw new Error("Der Ordner passt nicht.");
+  }
+  const taken = new Set(
+    existing.flatMap((folder) => [folder.path, folder.name, folder.special ? systemFolderLabels[folder.special] : ""])
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  for (const label of Object.values(systemFolderLabels)) taken.add(label.toLowerCase());
+  taken.add("inbox");
+  taken.add("junk");
+  taken.add("spam");
+  if (taken.has(name.toLowerCase())) {
+    throw new Error("Der Ordner besteht schon.");
+  }
+  return name;
+}
+
 export function plainText(text: string | undefined, html: string | undefined): string {
   const source = text?.trim() ? text : html ?? "";
   return source
@@ -65,6 +147,95 @@ export function plainText(text: string | undefined, html: string | undefined): s
     .replace(/&gt;/g, ">")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+const urlPattern = /https?:\/\/[^\s<>"']+/gi;
+
+export type TextPart = { kind: "text" | "link"; value: string };
+
+/** Splits plain text so web addresses can become links. Trailing punctuation stays text. */
+export function textParts(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(urlPattern)) {
+    const raw = match[0];
+    const index = match.index ?? 0;
+    const value = raw.replace(/[),.;:!?]+$/g, "");
+    if (index > last) parts.push({ kind: "text", value: text.slice(last, index) });
+    if (value) parts.push({ kind: "link", value });
+    const tail = raw.slice(value.length);
+    if (tail) parts.push({ kind: "text", value: tail });
+    last = index + raw.length;
+  }
+  if (last < text.length) parts.push({ kind: "text", value: text.slice(last) });
+  if (parts.length === 0) parts.push({ kind: "text", value: text });
+  return parts;
+}
+
+function cidToken(value: string): string {
+  return value.replace(/^cid:/i, "").replace(/^<|>$/g, "").trim().toLowerCase();
+}
+
+function applyCid(html: string, cidUrls: ReadonlyMap<string, string>): string {
+  let next = html;
+  for (const [key, url] of cidUrls) {
+    const token = cidToken(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!token) continue;
+    next = next.replace(new RegExp(`cid:${token}`, "gi"), url);
+  }
+  return next;
+}
+
+export type PreparedHtml = { html: string; hasRemoteImages: boolean };
+
+/** Keeps letter markup, drops scripts and foreign styles, parks remote images. */
+export function prepareLetterHtml(
+  source: string,
+  cidUrls: ReadonlyMap<string, string>,
+): PreparedHtml | null {
+  let hasRemoteImages = false;
+  const html = sanitizeHtml(applyCid(source, cidUrls), {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, "img", "h1", "h2", "span"],
+    allowedAttributes: {
+      ...sanitizeHtml.defaults.allowedAttributes,
+      a: ["href", "name", "target", "rel"],
+      img: ["src", "alt", "width", "height", "data-src"],
+    },
+    allowedSchemes: ["http", "https", "mailto"],
+    allowedSchemesByTag: { img: ["http", "https", "data"] },
+    allowProtocolRelative: false,
+    disallowedTagsMode: "discard",
+    transformTags: {
+      a: sanitizeHtml.simpleTransform("a", { rel: "noreferrer noopener", target: "_blank" }),
+      img: (_tag, attribs) => {
+        const src = attribs.src ?? "";
+        const next: Record<string, string> = {};
+        if (attribs.alt) next.alt = attribs.alt;
+        if (attribs.width) next.width = attribs.width;
+        if (attribs.height) next.height = attribs.height;
+        if (/^https?:/i.test(src)) {
+          hasRemoteImages = true;
+          next["data-src"] = src;
+        } else if (src.startsWith("data:image/")) {
+          next.src = src;
+        }
+        return { tagName: "img", attribs: next };
+      },
+    },
+  }).trim();
+  if (!html) return null;
+  return { html, hasRemoteImages };
+}
+
+/** Puts parked remote image addresses back into src. */
+export function showRemoteImages(html: string): string {
+  return html.replace(/<img\b[^>]*>/gi, (tag) => {
+    const found = /\sdata-src=(["'])(https?:\/\/[^"']*)\1/i.exec(tag);
+    if (!found) return tag;
+    const without = tag.replace(/\sdata-src=(["'])https?:\/\/[^"']*\1/i, "");
+    if (/\ssrc\s*=/.test(without)) return without;
+    return without.replace(/<img\b/i, `<img src=${found[1]}${found[2]}${found[1]}`);
+  });
 }
 
 export function replySubject(subject: string): string {

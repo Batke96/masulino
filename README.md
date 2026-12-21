@@ -58,7 +58,7 @@ Surfaces, routes, packages, and where each rule lives are in `docs/karte.md`.
 
 ## Website API
 
-The live German intake for the public website is documented in `docs/website-api.md`: opening hours, free birthday windows, and POST for birthday, kita, and job applications. Staff still accept a request before it becomes a reservation. The previous English contract is in `docs/archiv/birthday-form.md`. Those paths are not mounted.
+The live German intake for the public website is documented in `docs/website-api.md`: opening hours, free birthday windows, and POST for birthday, kita, and job applications. Without the auto-accept switch, staff accept a request before it becomes a reservation. With the switch on, a free window is accepted at once. The rules sit next to the switch. Stored open requests stay until staff accept them, unless the saved rule also checks open requests. A confirmation or reminder mail can include `/?buchung=…` so the guest can change a confirmed booking until 15:00 the day before. The previous English contract is in `docs/archiv/birthday-form.md`. Those paths are not mounted.
 
 ## What is simulated
 

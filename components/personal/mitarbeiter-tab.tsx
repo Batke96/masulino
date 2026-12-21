@@ -10,6 +10,7 @@ import { RowAction } from "@/components/ui/row-action"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   initialPersonalState,
+  priorityLabels,
   roleLabels,
   skillKeys,
   skillLabels,
@@ -40,6 +41,7 @@ type EmployeeRow = {
   role: string
   hours: string
   hoursSort: number
+  priority: string
   skills: SkillKey[]
   changed: boolean
 }
@@ -85,8 +87,9 @@ function toRow(employee: Employee, baseline: readonly Employee[]): EmployeeRow {
     role: roleLabels[employee.role],
     hours: `${employee.targetHours} / ${employee.maxHours} Std.`,
     hoursSort: employee.targetHours * 100 + employee.maxHours,
+    priority: priorityLabels[employee.priority],
     skills,
-    changed: !sameEmployee(employee, baseline.find((item) => item.id === employee.id)),
+    changed: baseline.length > 0 && !sameEmployee(employee, baseline.find((item) => item.id === employee.id)),
   }
 }
 
@@ -119,6 +122,13 @@ const columns: DataColumn<EmployeeRow>[] = [
     text: (row) => row.hours,
   },
   {
+    id: "priority",
+    label: "Priorität",
+    kind: "text",
+    raw: (row) => row.priority,
+    text: (row) => row.priority,
+  },
+  {
     id: "skills",
     label: "Fähigkeiten",
     kind: "text",
@@ -133,8 +143,8 @@ function isRoleFilter(value: string): value is RoleFilter {
 }
 
 export function MitarbeiterTab() {
-  const { state, openAvailability } = usePersonal()
-  const baseline = useMemo(() => initialPersonalState().employees, [])
+  const { state, live, openAvailability } = usePersonal()
+  const baseline = useMemo(() => (live ? [] : initialPersonalState().employees), [live])
   const [role, setRole] = useState<RoleFilter>("alle")
   const [query, setQuery] = useState("")
   const rows = useMemo(
@@ -161,7 +171,7 @@ export function MitarbeiterTab() {
         />
       }
       actions={<ListSearch query={query} onChange={setQuery} />}
-      note="Alle Namen sind fiktiv. Rolle, Stunden und Fähigkeiten steuern die Planprüfung und den Planvorschlag. Änderungen gelten im Dienstplan erst nach dem Speichern."
+      note={live ? "Rolle, Stunden, Priorität und Fähigkeiten steuern die Planprüfung und den Planvorschlag. Änderungen gelten im Dienstplan erst nach dem Speichern." : "Alle Namen sind fiktiv. Rolle, Stunden und Fähigkeiten steuern die Planprüfung und den Planvorschlag. Änderungen gelten im Dienstplan erst nach dem Speichern."}
     >
       <DataTable
         rows={rows}

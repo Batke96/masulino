@@ -19,7 +19,7 @@ Nothing in this repository publishes itself. The steps below are the ones that n
 | Vercel project | Connect the Git branch that contains `vercel.json`. Leave the framework preset unset so the file’s `"framework": null` is used. The build command stays `pnpm run build`. Do not set an output directory; Nitro writes `.vercel/output`. Set the function region to `fra1` if the dashboard overrides the file. Do not put `DATABASE_URL_MIGRATE` on the runtime. |
 | First owner | Public sign-up is disabled. Bootstrap one owner against the EU database. That Inhaber then creates IT and every later account under IT → Benutzer. Do not run `pnpm db:seed` against Neon. The public demo command below is only for an empty database. |
 
-Apply `packages/database/migrations/0001_platform.sql` through `0007_birthday_intake.sql` with the direct migration URL before the first request. Run the integration tests against the `masulino_app` role on that database so row-level security is proven there, not only on a laptop.
+Apply every file in `packages/database/migrations/` with the direct migration URL before the first request, currently through `0028_intake_rules.sql`. `pnpm db:migrate` applies the missing files in order. Run the integration tests against the `masulino_app` role on that database so row-level security is proven there, not only on a laptop.
 
 ## Runtime variables
 
@@ -49,6 +49,8 @@ The UI build does not need a database URL. Signed-in requests call `/api` on the
 
 Add a Vercel cron for `GET /api/cron/outbox` (also declared in `vercel.json` as `0 8 * * *`, once daily at 08:00 UTC, compatible with Hobby). Vercel sends `Authorization: Bearer $CRON_SECRET`. The handler drains `outbox_jobs` and sends booking confirmation mail over SMTP when `SMTP_*` is set. Without SMTP the job fails and retries. On Hobby the run may land anywhere in that UTC hour.
 
+`vercel.json` also declares `GET /api/cron/tagesmappe` every hour (`0 * * * *`). The handler writes tomorrow’s Tagesmappe only when the Europe/Berlin hour is 15:00. Staff can freeze the same sheet with `POST /api/tagesmappe`. Hobby allows only daily crons, so that hourly job needs a plan that can run it. Apply `0027_guest_edit_and_folder.sql` before the freeze can store a sheet.
+
 ## Confirmed venue rule
 
 Recorded decisions live in `docs/business-decisions.md`. After migration and one active location, publish them onto Neon (direct migrate URL, never on the Vercel runtime):
@@ -77,6 +79,12 @@ When the flag is on, backup codes are shown once at enrollment and stored hashed
 A tenant needs at least one active `locations` row. `pnpm bootstrap:owner` creates `hauptstandort`. If an older bootstrap omitted it, run `DATABASE_URL_MIGRATE='…' pnpm db:ensure-location` once.
 
 The next person is created in the signed-in app, not from a laptop. The bootstrapped Inhaber opens IT → Benutzer, enters name, email, role, location when the role needs one, and a password. The account is written to the database this deployment already uses. The password is shown once and stored as a hash. IT can then create IT, Leiter, and Mitarbeiter. IT cannot create or remove an Inhaber. The last active Inhaber cannot be removed. Leiter and Mitarbeiter open only Buchungen and the Tagesmappe at their location.
+
+Personal holds the roster without a login. Inhaber and IT can invite a roster person by email from the employee sheet. The mail uses the same SMTP settings as the password reset. The invited person opens `/?einladung=…`, sets a name and password, and the login is linked to that roster row. Apply `0021_personal_roster.sql` before that screen can save. Leiter no longer invites staff; only Inhaber and IT do.
+
+Post can write, reply, and store a signature plus compose templates after `0022_mailbox_compose.sql`. Automatic mail rules may cover intake, reschedule, and applications after `0023_mail_rules_open.sql`. Those three new system rules start switched off.
+
+A guest opens `/?buchung=…` from the confirmation or reminder mail and can change a confirmed booking until 15:00 the day before. That page needs no staff login and no website key. Apply `0027_guest_edit_and_folder.sql` before the link can be issued.
 
 `pnpm staff:add` remains only for the case where nobody can sign in. It needs the gitignored migration URL and is not the way to add each person:
 
@@ -111,7 +119,9 @@ MASULINO_DEMO_SEED_CONFIRM=synthetic pnpm db:demo-seed
 
 ## Website intake on this deploy
 
-Apply migration `0014_website_public_intake.sql` with the direct Neon URL before the first public request. Set `MASULINO_SITE_KEY` on the Vercel runtime. The live paths are German: `GET /api/public/oeffnungszeiten`, `GET /api/public/geburtstage/zeiten`, `GET /api/public/tische`, `GET /api/public/tische/monat`, `POST /api/public/geburtstage`, `POST /api/public/kitas`, `POST /api/public/bewerbungen`. The contract is `docs/website-api.md`. Intake needs exactly one active location. Capacity filtering for birthday windows needs Comfort/Deluxe and the floor tables. A successful POST stores an request (`angefragt` / `eingegangen`); staff acceptance still creates the reservation.
+Apply migration `0014_website_public_intake.sql` and the later intake files through `0028_intake_rules.sql` with the direct Neon URL before the first public request. Set `MASULINO_SITE_KEY` on the Vercel runtime. The live paths are German: `GET /api/public/oeffnungszeiten`, `GET /api/public/geburtstage/zeiten`, `GET /api/public/tische`, `GET /api/public/tische/monat`, `POST /api/public/geburtstage`, `POST /api/public/kitas`, `POST /api/public/bewerbungen`. Guest edit uses `GET /api/public/buchung`, `GET /api/public/buchung/zeiten`, and `POST /api/public/buchung` without the website key. The contract is `docs/website-api.md`. Intake needs exactly one active location. Capacity filtering for birthday windows needs Comfort/Deluxe and the floor tables. Weekend, holiday, Christmas Eve, and New Year birthday windows are `10:00–14:00 Uhr` and `15:00–19:00 Uhr` after `0024_weekend_birthday_slots.sql`. Toddlers count toward seating after `0025_toddler_count.sql`.
+
+Without the auto-accept switch, a successful POST stores a request (`angefragt` / `eingegangen`) and staff acceptance creates the reservation. With the switch on, a free window is accepted at once. The rules sit next to the switch on the bookings page. Stored open requests stay until staff accept them, unless the saved rule also checks open requests.
 
 ## What this hosting still is not
 

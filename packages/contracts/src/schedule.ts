@@ -30,14 +30,13 @@ type SpecialDay = {
 };
 
 export const annualSpecialDays: readonly SpecialDay[] = [
-  { date: "12-24", closed: false, opensAt: "12:00", closesAt: "17:00" },
-  { date: "01-01", closed: false, opensAt: "12:00", closesAt: "19:00" },
+  { date: "12-24", closed: false, opensAt: "10:00", closesAt: "19:00" },
+  { date: "01-01", closed: false, opensAt: "10:00", closesAt: "19:00" },
 ];
 
 const weekendBirthdays = [
-  { start: "10:00", end: "13:30" },
-  { start: "11:00", end: "14:30" },
-  { start: "15:30", end: "19:00" },
+  { start: "10:00", end: "14:00" },
+  { start: "15:00", end: "19:00" },
 ] as const;
 
 const weekdayBirthday = { start: "14:30", end: "19:00" } as const;
@@ -54,6 +53,8 @@ export function websiteWindowLabel(window: ClockWindow): string {
 export const birthdayTimeWindows = [
   "14:30\u201319:00 Uhr",
   "12:00\u201319:00 Uhr",
+  "10:00\u201314:00 Uhr",
+  "15:00\u201319:00 Uhr",
   "10:00\u201313:30 Uhr",
   "11:00\u201314:30 Uhr",
   "15:30\u201319:00 Uhr",
@@ -172,13 +173,16 @@ export function publicSpan(iso: string): { start: number; end: number } | null {
   return { start: clockToMinute(opening.opensAt), end: clockToMinute(opening.closesAt) };
 }
 
+export function twoSlotBirthdayDay(iso: string): boolean {
+  const day = describeDay(iso);
+  if (day.special?.closed) return false;
+  return Boolean(day.special) || day.weekend || day.holiday;
+}
+
 export function birthdayWindows(iso: string): ClockWindow[] {
   const day = describeDay(iso);
-  if (day.special) {
-    if (day.special.closed) return [];
-    return [{ start: day.special.opensAt, end: day.special.closesAt }];
-  }
-  if (day.weekend || day.holiday) return [...weekendBirthdays];
+  if (day.special?.closed) return [];
+  if (twoSlotBirthdayDay(iso)) return [...weekendBirthdays];
   if (day.vacation) return [vacationBirthday];
   return [weekdayBirthday];
 }

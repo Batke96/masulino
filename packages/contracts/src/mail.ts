@@ -5,14 +5,34 @@ export const mailRuleKeys = ["confirmation", "reminder", "rejection", "cancellat
 
 export type MailRuleKey = (typeof mailRuleKeys)[number];
 
-export type MailRuleEvent =
-  | "reservation.confirmed"
-  | "reservation.reminder"
-  | "website_request.rejected"
-  | "reservation.cancelled";
+export const systemMailRuleKeys = [
+  "confirmation",
+  "reminder",
+  "rejection",
+  "cancellation",
+  "intake",
+  "reschedule",
+  "application",
+] as const;
+
+export type SystemMailRuleKey = (typeof systemMailRuleKeys)[number];
+
+export const mailRuleEvents = [
+  "reservation.confirmed",
+  "reservation.reminder",
+  "website_request.rejected",
+  "reservation.cancelled",
+  "website_request.received",
+  "reservation.rescheduled",
+  "website_application.received",
+] as const;
+
+export type MailRuleEvent = (typeof mailRuleEvents)[number];
+
+export type MailPlaceholder = "{Name}" | "{Paket}" | "{Termin}" | "{Datum}" | "{Grund}" | "{Buchung}" | "{Stelle}" | "{Link}";
 
 export type MailRule = {
-  key: MailRuleKey;
+  key: string;
   label: string;
   event: MailRuleEvent;
   enabled: boolean;
@@ -20,10 +40,11 @@ export type MailRule = {
   text: string;
   scheduleDaysBefore: number | null;
   scheduleMinuteOfDay: number | null;
+  system: boolean;
 };
 
 export type ReservationMailPayload = {
-  kind: MailRuleKey;
+  kind: string;
   to: string;
   organizerName: string;
   reference: string;
@@ -33,8 +54,12 @@ export type ReservationMailPayload = {
   cancellationPolicy: string;
   reservationId: string;
   version: number;
+  /** Public edit link, filled for confirmation and reminder. */
+  guestLink?: string;
   /** Staff note included only in a rejection. */
   reason?: string;
+  /** Job title for an application mail. */
+  position?: string;
   /** Wording copied from the saved rule when the job was queued. */
   templateSubject?: string;
   templateText?: string;
@@ -50,10 +75,11 @@ export function formatGermanDate(isoDate: string): string {
 export type MailDraft = { subject: string; text: string };
 
 export const mailRuleCatalog: Record<
-  MailRuleKey,
+  SystemMailRuleKey,
   {
     label: string;
     event: MailRuleEvent;
+    enabled: boolean;
     scheduleDaysBefore: number | null;
     scheduleMinuteOfDay: number | null;
   }
@@ -61,31 +87,102 @@ export const mailRuleCatalog: Record<
   confirmation: {
     label: "Annahme",
     event: "reservation.confirmed",
+    enabled: true,
     scheduleDaysBefore: null,
     scheduleMinuteOfDay: null,
   },
   reminder: {
     label: "Erinnerung",
     event: "reservation.reminder",
+    enabled: true,
     scheduleDaysBefore: 1,
     scheduleMinuteOfDay: 9 * 60,
   },
   rejection: {
     label: "Ablehnung",
     event: "website_request.rejected",
+    enabled: true,
     scheduleDaysBefore: null,
     scheduleMinuteOfDay: null,
   },
   cancellation: {
     label: "Stornierung",
     event: "reservation.cancelled",
+    enabled: true,
+    scheduleDaysBefore: null,
+    scheduleMinuteOfDay: null,
+  },
+  intake: {
+    label: "Eingang",
+    event: "website_request.received",
+    enabled: false,
+    scheduleDaysBefore: null,
+    scheduleMinuteOfDay: null,
+  },
+  reschedule: {
+    label: "Verschiebung",
+    event: "reservation.rescheduled",
+    enabled: false,
+    scheduleDaysBefore: null,
+    scheduleMinuteOfDay: null,
+  },
+  application: {
+    label: "Bewerbung",
+    event: "website_application.received",
+    enabled: false,
     scheduleDaysBefore: null,
     scheduleMinuteOfDay: null,
   },
 };
 
+export const mailEventCatalog: Record<MailRuleEvent, { label: string; when: string }> = {
+  "reservation.confirmed": {
+    label: "Annahme",
+    when: "Beim Annehmen einer Anfrage und beim Bestätigen einer Buchung.",
+  },
+  "reservation.reminder": {
+    label: "Erinnerung",
+    when: "Vor dem Termin, zur gespeicherten Uhrzeit.",
+  },
+  "website_request.rejected": {
+    label: "Ablehnung",
+    when: "Beim Ablehnen einer Anfrage. Ein erfasster Grund steht in der Mail.",
+  },
+  "reservation.cancelled": {
+    label: "Stornierung",
+    when: "Beim Entfernen einer bestätigten Buchung.",
+  },
+  "website_request.received": {
+    label: "Eingang",
+    when: "Wenn eine Website-Anfrage eingeht.",
+  },
+  "reservation.rescheduled": {
+    label: "Verschiebung",
+    when: "Wenn ein Termin verschoben wird.",
+  },
+  "website_application.received": {
+    label: "Bewerbung",
+    when: "Wenn eine Bewerbung eingeht.",
+  },
+};
+
+const bookingPlaceholders: MailPlaceholder[] = ["{Name}", "{Paket}", "{Termin}", "{Datum}", "{Grund}", "{Buchung}", "{Link}"];
+const applicationPlaceholders: MailPlaceholder[] = ["{Name}", "{Stelle}"];
+
+export function placeholdersForEvent(event: MailRuleEvent): MailPlaceholder[] {
+  return event === "website_application.received" ? applicationPlaceholders : bookingPlaceholders;
+}
+
+export function isSystemMailRule(key: string): key is SystemMailRuleKey {
+  return (systemMailRuleKeys as readonly string[]).includes(key);
+}
+
+export function isOriginalMailRule(key: string): key is MailRuleKey {
+  return (mailRuleKeys as readonly string[]).includes(key);
+}
+
 /** Built-in wording. `{Name}` and the other tokens are filled per booking. */
-export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
+export const bookingMailTemplates: Record<SystemMailRuleKey, MailDraft> = {
   confirmation: {
     subject: "Bestätigung Ihrer Buchung",
     text: [
@@ -94,6 +191,8 @@ export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
       "wir bestätigen Ihre Buchung.",
       "Paket: {Paket}",
       "Termin: {Termin}",
+      "",
+      "Buchung ändern: {Link}",
       "",
       venueCancellationPolicy,
       "",
@@ -107,6 +206,8 @@ export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
       "Hallo {Name},",
       "",
       "kurze Erinnerung an Ihre Buchung ({Paket}) am {Termin}.",
+      "",
+      "Buchung ändern: {Link}",
       "",
       venueCancellationPolicy,
       "",
@@ -142,9 +243,44 @@ export const bookingMailTemplates: Record<MailRuleKey, MailDraft> = {
       "Ihr Masulino-Team",
     ].join("\n"),
   },
+  intake: {
+    subject: "Ihre Anfrage ist eingegangen",
+    text: [
+      "Hallo {Name},",
+      "",
+      "wir haben Ihre Anfrage für den {Termin} ({Paket}) erhalten.",
+      "",
+      "Viele Grüße",
+      "Ihr Masulino-Team",
+    ].join("\n"),
+  },
+  reschedule: {
+    subject: "Ihr Termin wurde verschoben",
+    text: [
+      "Hallo {Name},",
+      "",
+      "Ihre Buchung ({Paket}) ist jetzt am {Termin}.",
+      "",
+      venueCancellationPolicy,
+      "",
+      "Viele Grüße",
+      "Ihr Masulino-Team",
+    ].join("\n"),
+  },
+  application: {
+    subject: "Ihre Bewerbung ist eingegangen",
+    text: [
+      "Hallo {Name},",
+      "",
+      "wir haben Ihre Bewerbung als {Stelle} erhalten.",
+      "",
+      "Viele Grüße",
+      "Ihr Masulino-Team",
+    ].join("\n"),
+  },
 };
 
-const placeholder = /\{(Name|Buchung|Paket|Termin|Datum|Grund)\}/g;
+const placeholder = /\{(Name|Buchung|Paket|Termin|Datum|Grund|Stelle|Link)\}/g;
 
 export function fillMailTemplate(template: MailDraft, payload: ReservationMailPayload): { subject: string; text: string } {
   const date = formatGermanDate(payload.localDate);
@@ -158,6 +294,8 @@ export function fillMailTemplate(template: MailDraft, payload: ReservationMailPa
     Termin: when,
     Datum: date,
     Grund: reason,
+    Stelle: payload.position?.trim() ?? "",
+    Link: payload.guestLink?.trim() ?? "",
   };
   const fill = (value: string) => value.replace(placeholder, (token, key: string) => values[key] ?? token);
   let text = fill(template.text);
@@ -168,52 +306,88 @@ export function fillMailTemplate(template: MailDraft, payload: ReservationMailPa
       .join("\n")
       .replace(/\n{3,}/g, "\n\n");
   }
+  if (!payload.guestLink?.trim()) {
+    text = text
+      .split("\n")
+      .filter((line) => line.trim() !== "Buchung ändern:")
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n");
+  }
   return { subject: fill(template.subject).trim(), text: text.trim() };
 }
 
-export function defaultMailRule(key: MailRuleKey): MailRule {
+export function defaultMailRule(key: SystemMailRuleKey): MailRule {
   const meta = mailRuleCatalog[key];
   const draft = bookingMailTemplates[key];
   return {
     key,
     label: meta.label,
     event: meta.event,
-    enabled: true,
+    enabled: meta.enabled,
     subject: draft.subject,
     text: draft.text,
     scheduleDaysBefore: meta.scheduleDaysBefore,
     scheduleMinuteOfDay: meta.scheduleMinuteOfDay,
+    system: true,
   };
 }
 
 export function defaultMailRules(): MailRule[] {
-  return mailRuleKeys.map(defaultMailRule);
+  return systemMailRuleKeys.map(defaultMailRule);
+}
+
+function scheduleRefine(
+  value: { event?: MailRuleEvent; key?: string; scheduleDaysBefore: number | null; scheduleMinuteOfDay: number | null },
+  ctx: z.RefinementCtx,
+) {
+  const timed = value.event === "reservation.reminder" || value.key === "reminder";
+  const hasSchedule = value.scheduleDaysBefore !== null && value.scheduleMinuteOfDay !== null;
+  const hasAny = value.scheduleDaysBefore !== null || value.scheduleMinuteOfDay !== null;
+  if (timed ? !hasSchedule : hasAny) {
+    ctx.addIssue({ code: "custom", message: "schedule" });
+  }
 }
 
 export const mailRuleUpdateSchema = z
   .object({
-    key: z.enum(mailRuleKeys),
+    key: z.string().trim().min(1).max(80),
     enabled: z.boolean(),
     subject: z.string().trim().min(1).max(200),
     text: z.string().trim().min(1).max(8000),
     scheduleDaysBefore: z.number().int().min(0).max(14).nullable(),
     scheduleMinuteOfDay: z.number().int().min(0).max(1439).nullable(),
-  })
-  .superRefine((value, ctx) => {
-    const timed = value.key === "reminder";
-    const hasSchedule = value.scheduleDaysBefore !== null && value.scheduleMinuteOfDay !== null;
-    const hasAny = value.scheduleDaysBefore !== null || value.scheduleMinuteOfDay !== null;
-    if (timed ? !hasSchedule : hasAny) {
-      ctx.addIssue({ code: "custom", message: "schedule" });
-    }
   });
 
 export type MailRuleUpdate = z.infer<typeof mailRuleUpdateSchema>;
 
+export const mailRuleCreateSchema = z
+  .object({
+    label: z.string().trim().min(1).max(80),
+    event: z.enum(mailRuleEvents),
+    enabled: z.boolean().optional().default(false),
+    subject: z.string().trim().min(1).max(200),
+    text: z.string().trim().min(1).max(8000),
+    scheduleDaysBefore: z.number().int().min(0).max(14).nullable().optional().default(null),
+    scheduleMinuteOfDay: z.number().int().min(0).max(1439).nullable().optional().default(null),
+  })
+  .superRefine((value, ctx) => {
+    const reminder = value.event === "reservation.reminder";
+    const days = reminder ? (value.scheduleDaysBefore ?? 1) : value.scheduleDaysBefore;
+    const minute = reminder ? (value.scheduleMinuteOfDay ?? 9 * 60) : value.scheduleMinuteOfDay;
+    scheduleRefine({ event: value.event, scheduleDaysBefore: days, scheduleMinuteOfDay: minute }, ctx);
+  });
+
+export type MailRuleCreate = z.infer<typeof mailRuleCreateSchema>;
+
+export const mailRuleRemoveSchema = z.object({
+  key: z.string().trim().min(1).max(80),
+});
+
 export function formatReservationMail(payload: ReservationMailPayload): { subject: string; text: string } {
   const subject = payload.templateSubject?.trim() ?? "";
   const text = payload.templateText?.trim() ?? "";
-  const template = subject && text ? { subject, text } : bookingMailTemplates[payload.kind];
+  const fallback = isSystemMailRule(payload.kind) ? bookingMailTemplates[payload.kind] : { subject: "", text: "" };
+  const template = subject && text ? { subject, text } : fallback;
   return fillMailTemplate(template, payload);
 }
 
@@ -230,4 +404,5 @@ export const bookingMailExample: ReservationMailPayload = {
   reservationId: "",
   version: 1,
   reason: "Kein Tisch frei.",
+  position: "Service, Kasse & Spielbereich",
 };

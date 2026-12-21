@@ -6,6 +6,6 @@ export function classifyGuestPatch(input: Record<string, unknown>): "apply" | "s
   return keys.every((key) => guestFields.has(key)) ? "apply" : "staff";
 }
 
-export function guestMayMoveReservation(): false {
-  return false;
+export function guestMayMoveReservation(): true {
+  return true;
 }

@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Mail } from "lucide-react";
+import { FileText, Folder, Inbox, Mail, Paperclip, Send, ShieldAlert, Trash2, type LucideIcon } from "lucide-react";
 import { Block } from "@/components/ui/block";
 import { GlideSelect } from "@/components/ui/glide-select";
+import { JellyButton } from "@/components/ui/jelly-button";
 import { ActionButton } from "@/components/ui/row-action";
 import { toast } from "sonner";
 import {
+  createPostFolder,
   describePostFailure,
+  fetchPostCompose,
   fetchPostFolders,
   fetchPostMessage,
   fetchPostMessages,
@@ -15,18 +18,23 @@ import {
   postAttachmentHref,
   replyPostMessage,
   sendPostMessage,
+  type PostAttachment,
   type PostFolder,
   type PostLetter,
   type PostSummary,
+  type PostTemplate,
 } from "@/lib/workspace/post-client";
 
 import "./post.css";
 
 type Draft = { mode: "new" | "reply"; to: string; subject: string; text: string };
+type TextPart = { kind: "text" | "link"; value: string };
 
 const LIST_START = 352;
 const MIN_LIST = 240;
 const MIN_READ = 280;
+const reservationSubject = /buchung|reservierung|anfrage|stornierung/i;
+const urlPattern = /https?:\/\/[^\s<>"']+/gi;
 
 function stamp(value: string): string {
   if (!value) return "";
@@ -57,23 +65,131 @@ function clampList(width: number, total: number): number {
   return Math.min(Math.max(width, min), max);
 }
 
+function isReservationSubject(subject: string): boolean {
+  return reservationSubject.test(subject);
+}
+
+function textParts(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(urlPattern)) {
+    const raw = match[0];
+    const index = match.index ?? 0;
+    const value = raw.replace(/[),.;:!?]+$/g, "");
+    if (index > last) parts.push({ kind: "text", value: text.slice(last, index) });
+    if (value) parts.push({ kind: "link", value });
+    const tail = raw.slice(value.length);
+    if (tail) parts.push({ kind: "text", value: tail });
+    last = index + raw.length;
+  }
+  if (last < text.length) parts.push({ kind: "text", value: text.slice(last) });
+  if (parts.length === 0) parts.push({ kind: "text", value: text });
+  return parts;
+}
+
+function showRemoteImages(html: string): string {
+  return html.replace(/<img\b[^>]*>/gi, (tag) => {
+    const found = /\sdata-src=(["'])(https?:\/\/[^"']*)\1/i.exec(tag);
+    if (!found) return tag;
+    const without = tag.replace(/\sdata-src=(["'])https?:\/\/[^"']*\1/i, "");
+    if (/\ssrc\s*=/.test(without)) return without;
+    return without.replace(/<img\b/i, `<img src=${found[1]}${found[2]}${found[1]}`);
+  });
+}
+
+function letterDocument(html: string): string {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:Canvas;color:CanvasText;font:16px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}img,table,video{max-width:100%;height:auto}a{color:LinkText}pre{white-space:pre-wrap}</style></head><body>${html}</body></html>`;
+}
+
+function isImageFile(file: PostAttachment): boolean {
+  return file.contentType.startsWith("image/");
+}
+
+function filesInHead(letter: PostLetter): PostAttachment[] {
+  if (!letter.html) return letter.attachments;
+  return letter.attachments.filter((file) => !file.inline);
+}
+
+const folderIcons: Record<NonNullable<PostFolder["special"]>, LucideIcon> = {
+  inbox: Inbox,
+  sent: Send,
+  drafts: FileText,
+  trash: Trash2,
+  junk: ShieldAlert,
+};
+
+function FolderButton({
+  item,
+  current,
+  dropPath,
+  onChoose,
+  onDropLetter,
+  onDragOverFolder,
+}: {
+  item: PostFolder;
+  current: string;
+  dropPath: string;
+  onChoose: (path: string) => void;
+  onDropLetter: (path: string) => void;
+  onDragOverFolder: (path: string) => void;
+}) {
+  const Icon = item.special ? folderIcons[item.special] : Folder;
+  const active = item.path === current;
+  return (
+    <button
+      type="button"
+      className={dropPath === item.path ? "post-folder post-folder-drop" : "post-folder"}
+      aria-current={active ? "true" : undefined}
+      onClick={() => onChoose(item.path)}
+      onDragOver={(event) => {
+        if (item.path === current) return;
+        event.preventDefault();
+        onDragOverFolder(item.path);
+      }}
+      onDragLeave={() => onDragOverFolder("")}
+      onDrop={(event) => {
+        event.preventDefault();
+        onDropLetter(item.path);
+      }}
+    >
+      <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+      <span>{item.name}</span>
+    </button>
+  );
+}
+
 export function Postfach() {
   const [folders, setFolders] = useState<PostFolder[]>([]);
   const [folder, setFolder] = useState("");
   const [letters, setLetters] = useState<PostSummary[]>([]);
-  const [truncated, setTruncated] = useState(false);
+  const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [letter, setLetter] = useState<PostLetter | null>(null);
+  const [imagesOn, setImagesOn] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
+  const [onlyReservations, setOnlyReservations] = useState(false);
   const [listWidth, setListWidth] = useState(LIST_START);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [folderName, setFolderName] = useState("");
+  const [dropPath, setDropPath] = useState("");
+  const [templates, setTemplates] = useState<PostTemplate[]>([]);
+  const [signature, setSignature] = useState("");
+  const dragUid = useRef<number | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
+  const tilesRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
   const listWidthRef = useRef(LIST_START);
   const stopDrag = useRef<(() => void) | null>(null);
+  const loadGen = useRef(0);
+  const paging = useRef(false);
+  const hold = useRef(false);
+  const loadOlderRef = useRef<(path: string, before: number) => void>(() => {});
 
-  async function loadFolders() {
+  async function loadFolders(keep = false) {
     const result = await fetchPostFolders();
     setLoaded(true);
     if (!result.ok) {
@@ -81,6 +197,7 @@ export function Postfach() {
       return;
     }
     setFolders(result.data.folders);
+    if (keep && result.data.folders.some((item) => item.path === folder)) return;
     const inbox = result.data.folders.find((item) => item.special === "inbox")
       ?? result.data.folders.find((item) => item.path.toUpperCase() === "INBOX")
       ?? result.data.folders[0];
@@ -88,20 +205,58 @@ export function Postfach() {
     else setNotice("Das Postfach hat keine Ordner.");
   }
 
-  async function loadLetters(path: string) {
-    const result = await fetchPostMessages(path);
-    if (!result.ok) {
-      setNotice(describePostFailure(result.error, result.details));
-      setLetters([]);
-      return;
+  async function loadLetters(path: string, before?: number | null) {
+    const fresh = !before;
+    if (fresh) {
+      hold.current = true;
+      loadGen.current += 1;
+      setNextBefore(null);
     }
-    setNotice("");
-    setLetters(result.data.messages);
-    setTruncated(result.data.truncated);
+    const gen = loadGen.current;
+    try {
+      const result = await fetchPostMessages(path, before);
+      if (gen !== loadGen.current) return;
+      if (!result.ok) {
+        setNotice(describePostFailure(result.error, result.details));
+        if (!before) setLetters([]);
+        setNextBefore(null);
+        return;
+      }
+      setNotice("");
+      setLetters((rows) => {
+        if (!before) return result.data.messages;
+        const seen = new Set(rows.map((row) => row.uid));
+        return [...rows, ...result.data.messages.filter((row) => !seen.has(row.uid))];
+      });
+      setNextBefore(result.data.nextBefore);
+    } finally {
+      if (fresh && gen === loadGen.current) hold.current = false;
+    }
   }
+
+  async function loadOlder(path: string, before: number) {
+    if (paging.current) return;
+    paging.current = true;
+    setLoadingMore(true);
+    try {
+      await loadLetters(path, before);
+    } finally {
+      paging.current = false;
+      setLoadingMore(false);
+    }
+  }
+
+  loadOlderRef.current = (path, before) => {
+    void loadOlder(path, before);
+  };
 
   useEffect(() => {
     void loadFolders();
+    void fetchPostCompose().then((result) => {
+      if (!result.ok) return;
+      setTemplates(result.data.templates);
+      setSignature(result.data.signature);
+    });
     return () => stopDrag.current?.();
   }, []);
 
@@ -110,8 +265,27 @@ export function Postfach() {
     setLetter(null);
     setDraft(null);
     setQuery("");
+    setOnlyReservations(false);
     void loadLetters(folder);
   }, [folder]);
+
+  useEffect(() => {
+    setImagesOn(false);
+  }, [letter?.uid]);
+
+  useEffect(() => {
+    const root = tilesRef.current;
+    const sentinel = sentinelRef.current;
+    if (!root || !sentinel || nextBefore == null) return;
+    const before = nextBefore;
+    const observer = new IntersectionObserver((entries) => {
+      if (hold.current) return;
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      loadOlderRef.current(folder, before);
+    }, { root, rootMargin: "160px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [folder, nextBefore, letters.length, loaded, notice]);
 
   useLayoutEffect(() => {
     const split = splitRef.current;
@@ -190,18 +364,54 @@ export function Postfach() {
     setLetters((rows) => rows.map((row) => (row.uid === uid ? { ...row, seen: true } : row)));
   }
 
-  async function fileLetter(target: string) {
-    if (!letter || !target || target === folder) return;
+  async function fileLetter(target: string, uid = letter?.uid) {
+    if (!uid || !target || target === folder) return;
     setBusy(true);
-    const result = await movePostMessage(folder, letter.uid, target);
+    const result = await movePostMessage(folder, uid, target);
     setBusy(false);
+    setDropPath("");
+    dragUid.current = null;
     if (!result.ok) {
       toast(describePostFailure(result.error, result.details));
       return;
     }
     toast("Abgelegt.");
-    setLetter(null);
+    if (letter?.uid === uid) setLetter(null);
     await loadLetters(folder);
+  }
+
+  async function submitFolder() {
+    const name = folderName.trim();
+    if (!name) return;
+    setBusy(true);
+    const result = await createPostFolder(name);
+    setBusy(false);
+    if (!result.ok) {
+      toast(describePostFailure(result.error, result.details));
+      return;
+    }
+    setFolders(result.data.folders);
+    setFolderName("");
+    setCreatingFolder(false);
+    toast("Ordner angelegt.");
+  }
+
+  async function loadCompose() {
+    const result = await fetchPostCompose();
+    if (!result.ok) return;
+    setTemplates(result.data.templates);
+    setSignature(result.data.signature);
+  }
+
+  function startReply() {
+    if (!letter) return;
+    void loadCompose();
+    setDraft({
+      mode: "reply",
+      to: letter.from,
+      subject: /^re:/i.test(letter.subject.trim()) ? letter.subject : `Re: ${letter.subject}`,
+      text: "",
+    });
   }
 
   async function submit() {
@@ -221,54 +431,44 @@ export function Postfach() {
   }
 
   const needle = query.trim().toLowerCase();
-  const shown = needle
-    ? letters.filter((row) => [row.from, senderName(row.from), row.subject].some((value) => value.toLowerCase().includes(needle)))
-    : letters;
+  const shown = letters.filter((row) => {
+    if (onlyReservations && !isReservationSubject(row.subject)) return false;
+    if (!needle) return true;
+    return [row.from, senderName(row.from), row.subject].some((value) => value.toLowerCase().includes(needle));
+  });
 
-  const folderFilter = folders.length > 0 ? (
-    <GlideSelect
-      options={folders.map((item) => ({ value: item.path, label: item.name }))}
-      value={folder}
-      onChange={setFolder}
-      showTags={false}
-      variant="button"
-      size="md"
-      ariaLabel="Ordner"
-    />
-  ) : null;
+  const systemFolders = folders.filter((item) => item.special);
+  const customFolders = folders.filter((item) => !item.special);
 
-  const actions = draft ? (
-    <>
-      <ActionButton action="cancel" onClick={() => setDraft(null)} disabled={busy} />
-      <ActionButton action={draft.mode === "reply" ? "reply" : "compose"} variant="dark" onClick={() => void submit()} disabled={busy} />
-    </>
-  ) : (
+  const actions = (
     <>
       <ActionButton
-        action="compose"
-        variant="dark"
-        onClick={() => setDraft({ mode: "new", to: "", subject: "", text: "" })}
-        disabled={!folder || busy}
+        action="add"
+        label="Ordner anlegen"
+        onClick={() => setCreatingFolder(true)}
+        disabled={!loaded || Boolean(notice) || busy}
       />
       <ActionButton
-        action="reply"
-        onClick={() => letter && setDraft({
-          mode: "reply",
-          to: letter.from,
-          subject: /^re:/i.test(letter.subject.trim()) ? letter.subject : `Re: ${letter.subject}`,
-          text: "",
-        })}
-        disabled={!letter || busy}
+        action="compose"
+        label="Neue Mail"
+        variant="dark"
+        onClick={() => {
+          void loadCompose();
+          setDraft({ mode: "new", to: "", subject: "", text: "" });
+        }}
+        disabled={!folder || busy}
       />
     </>
   );
 
   const note = [
     "Das Postfach ist info@masulino.de. Briefe bleiben beim Anbieter.",
-    truncated ? "Es werden 100 Briefe gezeigt. Ungelesene stehen zuerst." : "",
+    nextBefore != null ? "Ältere Briefe laden am Ende der Liste." : "",
   ].filter(Boolean).join(" ");
 
   const splitStyle = { "--post-list": `${listWidth}px` } as CSSProperties;
+  const html = letter?.html ? (imagesOn ? showRemoteImages(letter.html) : letter.html) : "";
+  const headFiles = letter ? filesInHead(letter) : [];
 
   const reading = draft ? (
     <form className="post-compose" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
@@ -288,43 +488,112 @@ export function Postfach() {
       ) : (
         <p className="post-subject">{draft.subject}</p>
       )}
+      {templates.length > 0 ? (
+        <GlideSelect
+          options={[{ value: "", label: "Vorlage" }, ...templates.map((item) => ({ value: item.id, label: item.name }))]}
+          value=""
+          onChange={(next) => {
+            const chosen = templates.find((item) => item.id === next);
+            if (!chosen || !draft) return;
+            setDraft({
+              ...draft,
+              subject: draft.mode === "new" ? chosen.subject : draft.subject,
+              text: chosen.text,
+            });
+          }}
+          showTags={false}
+          variant="button"
+          size="md"
+          ariaLabel="Vorlage"
+        />
+      ) : null}
       <label className="field-label">
         Text
         <textarea rows={12} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
       </label>
+      {signature ? <p className="post-body">{signature}</p> : null}
+      <div className="post-compose-actions">
+        <ActionButton action="cancel" onClick={() => setDraft(null)} disabled={busy} />
+        <ActionButton
+          action={draft.mode === "reply" ? "reply" : "compose"}
+          label={draft.mode === "reply" ? undefined : "Senden"}
+          variant="dark"
+          onClick={() => void submit()}
+          disabled={busy}
+        />
+      </div>
     </form>
   ) : letter ? (
     <article className="post-letter">
-      <p className="post-meta">{letter.from}</p>
-      <h3 className="post-subject">{letter.subject}</h3>
-      <p className="post-meta">{stamp(letter.date)}</p>
-      <p className="post-body">{letter.text || "Dieser Brief hat keinen Text."}</p>
-      {letter.attachments.length > 0 ? (
-        <ul className="post-files">
-          {letter.attachments.map((file) => (
-            <li key={file.index}>
-              <a href={postAttachmentHref(folder, letter.uid, file.index)}>{file.filename}</a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <GlideSelect
-        options={[
-          { value: "", label: "Ablegen" },
-          ...folders.filter((item) => item.path !== folder).map((item) => ({ value: item.path, label: item.name })),
-        ]}
-        value=""
-        onChange={(next) => void fileLetter(next)}
-        showTags={false}
-        variant="button"
-        size="md"
-        ariaLabel="Ablegen"
-      />
+      <header className="post-letter-head">
+        <div className="post-letter-titles">
+          <p className="post-meta">{letter.from}</p>
+          <h3 className="post-subject">{letter.subject}</h3>
+        </div>
+        <time className="post-letter-when" dateTime={letter.date}>{stamp(letter.date)}</time>
+        <div className="post-letter-actions">
+          <ActionButton action="reply" onClick={startReply} disabled={busy} />
+          <GlideSelect
+            options={[
+              { value: "", label: "Ablegen" },
+              ...folders.filter((item) => item.path !== folder).map((item) => ({ value: item.path, label: item.name })),
+            ]}
+            value=""
+            onChange={(next) => void fileLetter(next)}
+            showTags={false}
+            variant="button"
+            size="md"
+            ariaLabel="Ablegen"
+          />
+          {letter.hasRemoteImages && !imagesOn ? (
+            <ActionButton action="showImages" onClick={() => setImagesOn(true)} disabled={busy} />
+          ) : null}
+        </div>
+        {headFiles.length > 0 ? (
+          <ul className="post-files">
+            {headFiles.map((file) => {
+              const href = postAttachmentHref(folder, letter.uid, file.index);
+              return (
+                <li key={file.index}>
+                  {isImageFile(file) ? (
+                    <a href={href} target="_blank" rel="noreferrer">
+                      <img src={href} alt={file.filename} />
+                    </a>
+                  ) : (
+                    <a href={href}>{file.filename}</a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </header>
+      <div className="post-letter-body">
+        {html ? (
+          <iframe
+            className="post-letter-frame"
+            title={letter.subject || "Brief"}
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+            referrerPolicy="no-referrer"
+            srcDoc={letterDocument(html)}
+          />
+        ) : (
+          <p className="post-body">
+            {letter.text
+              ? textParts(letter.text).map((part, index) => part.kind === "link" ? (
+                <a key={index} href={part.value} target="_blank" rel="noreferrer">{part.value}</a>
+              ) : (
+                <span key={index}>{part.value}</span>
+              ))
+              : "Dieser Brief hat keinen Text."}
+          </p>
+        )}
+      </div>
     </article>
   ) : (
     <div className="empty-state">
       <h3>Kein Brief geöffnet</h3>
-      <p>Ein Brief in der Liste zeigt den Text. HTML wird nicht dargestellt.</p>
+      <p>Ein Brief in der Liste zeigt den Text.</p>
     </div>
   );
 
@@ -333,7 +602,6 @@ export function Postfach() {
       className="postfach"
       title="Postfach"
       count={loaded && !notice ? letters.length : undefined}
-      controls={folderFilter}
       actions={actions}
       note={note}
     >
@@ -346,39 +614,118 @@ export function Postfach() {
           <p>Die Buchungsmails bleiben davon unberührt.</p>
         </div>
       ) : (
+        <div className="post-desk">
+          <nav className="post-folders" aria-label="Ordner">
+            <div className="post-folder-group">
+              {systemFolders.map((item) => (
+                <FolderButton
+                  key={item.path}
+                  item={item}
+                  current={folder}
+                  dropPath={dropPath}
+                  onChoose={setFolder}
+                  onDropLetter={(path) => void fileLetter(path, dragUid.current ?? undefined)}
+                  onDragOverFolder={setDropPath}
+                />
+              ))}
+            </div>
+            <div className="post-folder-group">
+              <p className="post-folder-title">Ordner</p>
+              {customFolders.map((item) => (
+                <FolderButton
+                  key={item.path}
+                  item={item}
+                  current={folder}
+                  dropPath={dropPath}
+                  onChoose={setFolder}
+                  onDropLetter={(path) => void fileLetter(path, dragUid.current ?? undefined)}
+                  onDragOverFolder={setDropPath}
+                />
+              ))}
+              {creatingFolder ? (
+                <form
+                  className="post-folder-create"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitFolder();
+                  }}
+                >
+                  <label className="field-label">
+                    Name
+                    <input
+                      autoFocus
+                      value={folderName}
+                      onChange={(event) => setFolderName(event.target.value)}
+                    />
+                  </label>
+                  <div className="post-compose-actions">
+                    <ActionButton action="cancel" onClick={() => { setCreatingFolder(false); setFolderName(""); }} disabled={busy} />
+                    <ActionButton action="save" variant="dark" onClick={() => void submitFolder()} disabled={busy || !folderName.trim()} />
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          </nav>
         <div className="post-split" ref={splitRef} style={splitStyle}>
           <div className="post-list">
-            <label className="table-search">
-              <span className="sr-only">In der Liste suchen</span>
-              <input
-                type="search"
-                value={query}
-                placeholder="Suchen"
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
+            <div className="post-tools">
+              <label className="table-search">
+                <span className="sr-only">In der Liste suchen</span>
+                <input
+                  type="search"
+                  value={query}
+                  placeholder="Suchen"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+              <JellyButton
+                variant="soft"
+                pressed={onlyReservations}
+                onClick={() => setOnlyReservations((value) => !value)}
+              >
+                Reservierung
+              </JellyButton>
+            </div>
             {letters.length === 0 ? (
               <div className="empty-state"><h3>Dieser Ordner ist leer.</h3></div>
-            ) : shown.length === 0 ? (
-              <div className="empty-state"><h3>Kein Brief passt.</h3></div>
             ) : (
-              <div className="post-tiles" aria-label="Briefe">
-                {shown.map((row) => (
+              <div className="post-tiles" ref={tilesRef} aria-label="Briefe">
+                {shown.length === 0 ? (
+                  <div className="empty-state"><h3>Kein Brief passt.</h3></div>
+                ) : shown.map((row) => (
                   <button
                     key={row.uid}
                     type="button"
+                    draggable
                     aria-current={letter?.uid === row.uid ? "true" : undefined}
                     className={row.seen ? "post-tile" : "post-tile post-unread"}
                     onClick={() => void openLetter(row.uid)}
+                    onDragStart={(event) => {
+                      dragUid.current = row.uid;
+                      event.dataTransfer.setData("text/plain", String(row.uid));
+                      event.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragEnd={() => {
+                      dragUid.current = null;
+                      setDropPath("");
+                    }}
                   >
                     <span className="post-mark" aria-hidden="true">{senderMark(row.from)}</span>
                     <span className="post-tile-copy">
                       <span className="post-tile-from">{senderName(row.from)}</span>
                       <span className="post-tile-subject">{row.subject || "Ohne Betreff"}</span>
                     </span>
-                    <time className="post-tile-when" dateTime={row.date}>{stamp(row.date)}</time>
+                    <span className="post-tile-end">
+                      {row.hasAttachment ? <Paperclip size={16} strokeWidth={1.8} aria-hidden="true" /> : null}
+                      <time className="post-tile-when" dateTime={row.date}>{stamp(row.date)}</time>
+                    </span>
                   </button>
                 ))}
+                {nextBefore != null ? (
+                  <div ref={sentinelRef} className="post-more">
+                    {loadingMore ? "Ältere Briefe werden geladen." : ""}
+                  </div>
+                ) : null}
               </div>
             )}
           </div>
@@ -394,6 +741,7 @@ export function Postfach() {
             onKeyDown={onGripKey}
           />
           <div className="post-read">{reading}</div>
+        </div>
         </div>
       )}
     </Block>

@@ -131,6 +131,7 @@ export type {
 export {
   birthdaySlotLabels,
   birthdayWindows,
+  twoSlotBirthdayDay,
   groupWindows,
   isPublicHoliday,
   isSchoolVacation,
@@ -178,9 +179,27 @@ export {
   fillMailTemplate,
   formatGermanDate,
   formatReservationMail,
+  isOriginalMailRule,
+  isSystemMailRule,
+  mailEventCatalog,
   mailRuleCatalog,
+  mailRuleCreateSchema,
+  mailRuleEvents,
   mailRuleKeys,
+  mailRuleRemoveSchema,
   mailRuleUpdateSchema,
+  placeholdersForEvent,
+  systemMailRuleKeys,
 } from "./mail";
-export type { MailDraft, MailRule, MailRuleEvent, MailRuleKey, MailRuleUpdate, ReservationMailPayload } from "./mail";
+export type {
+  MailDraft,
+  MailPlaceholder,
+  MailRule,
+  MailRuleCreate,
+  MailRuleEvent,
+  MailRuleKey,
+  MailRuleUpdate,
+  ReservationMailPayload,
+  SystemMailRuleKey,
+} from "./mail";
 export type { PlanFloor, SeatCorner, SeatModule, SeatParty, SeatPlan, SeatPlanInput } from "./seating";

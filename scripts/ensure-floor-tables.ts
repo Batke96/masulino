@@ -111,13 +111,14 @@ for (const location of locations.rows) {
     reservation_id: string;
     local_date: string;
     children_count: number;
+    toddler_count: number;
     adult_count: number;
     occ_start: Date;
     occ_end: Date;
     organizer_name: string;
   }>(
     `select distinct res.id as reservation_id, res.local_date::text as local_date,
-            res.children_count, res.adult_count, res.organizer_name,
+            res.children_count, res.toddler_count, res.adult_count, res.organizer_name,
             lower(a.occupancy) as occ_start, upper(a.occupancy) as occ_end
      from allocations a
      join resources r on r.id = a.resource_id
@@ -147,7 +148,7 @@ for (const location of locations.rows) {
         now: new Date().toISOString(),
         parties: parties.map((row) => ({
           id: row.reservation_id,
-          children: row.children_count + row.adult_count,
+          children: row.children_count + row.toddler_count + row.adult_count,
           start: row.occ_start.toISOString(),
           end: row.occ_end.toISOString(),
           modules: [],

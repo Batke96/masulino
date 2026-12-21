@@ -37,9 +37,28 @@ function drawPage(folder: Tagesmappe, page: FolderPage, generatedLabel: string):
   if (page.kind === "party") {
     commands.push(textRight(right, top + 1, page.reference, 12, "F2", MUTED));
     top += 28;
-    for (const line of [page.when, page.party, page.coupons].filter((line): line is string => Boolean(line))) {
+    for (const line of [page.when, page.party, ...page.details, page.coupons].filter((line): line is string => Boolean(line))) {
       commands.push(text(MARGIN, top, line, 11, "F1", INK));
       top += 18;
+    }
+    top += 6;
+    commands.push(text(MARGIN, top, "Gäste abhaken", 12, "F2", INK));
+    top += 18;
+    const boxes = Math.max(page.guests, 1);
+    for (let index = 0; index < boxes; index += 1) {
+      const col = index % 8;
+      const row = Math.floor(index / 8);
+      const x = MARGIN + col * 28;
+      const y = top + row * 22;
+      commands.push(rule(x, y, x + 14));
+      commands.push(text(x + 16, y - 2, String(index + 1), 8, "F1", MUTED));
+    }
+    top += Math.ceil(boxes / 8) * 22 + 10;
+    commands.push(text(MARGIN, top, "Zusätzliche Leistungen", 12, "F2", INK));
+    top += 16;
+    for (let line = 0; line < 3; line += 1) {
+      commands.push(rule(MARGIN, top, right));
+      top += 20;
     }
     top += 6;
     for (const line of wrap(page.note, 11, false, right - MARGIN)) {
@@ -57,6 +76,20 @@ function drawPage(folder: Tagesmappe, page: FolderPage, generatedLabel: string):
         top += 22;
       }
       top += 6;
+    }
+  } else if (page.kind === "tables") {
+    if (page.emptyLabel) {
+      top += 28;
+      commands.push(text(MARGIN, top, page.emptyLabel, 11, "F1", MUTED));
+    } else {
+      top += 24;
+      for (const row of page.rows) {
+        commands.push(text(MARGIN, top, row.table, 11, "F2", INK));
+        commands.push(text(MARGIN + 90, top, row.honoree, 11, "F1", INK));
+        commands.push(text(MARGIN + 220, top, row.packageName, 11, "F1", MUTED));
+        commands.push(textRight(right, top, `${row.counts} · ${row.extra}`, 11, "F1", INK));
+        top += 22;
+      }
     }
   } else if (page.emptyLabel) {
     top += 28;

@@ -46,10 +46,12 @@ export async function reset(): Promise<void> {
   const client = await admin();
   await client.query(`
     truncate table
+      workforce_roster_corrections, workforce_roster_punches, workforce_roster_shifts, workforce_roster_plans,
+      workforce_roster_rules, workforce_employee_exceptions, workforce_employee_availability, workforce_employees,
       time_effective_entries, time_correction_requests, time_punches, schedule_shifts, schedule_plans,
       leave_entries, availability_windows, availability_revisions, workforce_settings,
-      allocations, reservation_tasks, reservations, idempotency_keys,
-      notification_previews, rate_buckets, outbox_jobs, mail_rules, combination_resources, combinations,
+      allocations, reservation_tasks, reservations, reservation_intake_settings, idempotency_keys,
+      notification_previews, rate_buckets, outbox_jobs, mail_rules, mailbox_templates, mailbox_signature, combination_resources, combinations,
       packages, venue_rules, closures, resources, staff_invitations, grants, memberships,
       module_entitlements, locations, audit_events, security_events, principals, tenants
     restart identity cascade

@@ -142,7 +142,9 @@ export function HourSelect({
   label: string
 }) {
   const options: { value: string; label: string }[] = []
-  for (let hour = from; hour <= to; hour += 1) options.push({ value: formatTime(hour * 60), label: formatTime(hour * 60) })
+  for (let minute = Math.round(from * 60); minute <= Math.round(to * 60); minute += 30) {
+    options.push({ value: formatTime(minute), label: formatTime(minute) })
+  }
   if (!options.some((option) => option.value === formatTime(value))) {
     options.push({ value: formatTime(value), label: formatTime(value) })
     options.sort((a, b) => a.value.localeCompare(b.value))

@@ -26,6 +26,7 @@ export const createBookingSchema = z.object({
   localDate,
   localTime,
   childrenCount: z.number().int().min(1).max(40),
+  toddlerCount: z.number().int().min(0).max(60).optional().default(0),
   adultCount: z.number().int().min(0).max(40),
   packageId: z.uuid(),
   organizerName: z.string().trim().min(1).max(161),
@@ -120,6 +121,7 @@ export const rescheduleBookingSchema = z.object({
   localDate,
   localTime,
   childrenCount: z.number().int().min(1).max(40).optional(),
+  toddlerCount: z.number().int().min(0).max(60).optional(),
   adultCount: z.number().int().min(0).max(40).optional(),
 });
 
@@ -209,6 +211,7 @@ export const inviteStaffSchema = z.object({
   email: z.email(),
   roleKey: z.enum(roleKeys),
   locationId: z.uuid().nullable(),
+  employeeId: z.uuid().optional(),
 });
 
 export type InviteStaffInput = z.infer<typeof inviteStaffSchema>;

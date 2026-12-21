@@ -18,7 +18,11 @@ export type BookingCardSource = {
   status?: string
   packageName?: string
   childrenCount?: number
+  toddlerCount?: number
   adultCount?: number
+  honoreeFirstName?: string
+  adultFlatRate?: boolean
+  reference?: string
   tables?: string[]
 }
 
@@ -67,14 +71,19 @@ function reservationFacts(booking: BookingCardSource): ViewFact[] {
   const children = counted(booking.detail, /(\d+)\s+Kinder/, booking.childrenCount)
   const adults = counted(booking.detail, /(\d+)\s+Erwachsene/, booking.adultCount)
   const time = booking.time.includes("Uhr") ? booking.time : `${booking.time} Uhr`
+  const toddlers = booking.toddlerCount ?? 0
   const facts: ViewFact[] = [
     { label: "Art", value: birthday ? "Geburtstag" : kita ? "Kita" : booking.type || "Gruppe", icon: birthday ? Cake : School },
     { label: "Datum", value: booking.dateLabel, icon: CalendarDays },
     { label: "Uhrzeit", value: time, icon: Clock3 },
     { label: "Kinder", value: peopleLabel(children, "Kind", "Kinder"), icon: Baby },
+    { label: "Kleinkinder", value: peopleLabel(toddlers, "Kleinkind", "Kleinkinder"), icon: Baby },
     { label: "Erwachsene", value: peopleLabel(adults, "Erwachsener", "Erwachsene"), icon: User },
   ]
+  if (booking.reference) facts.unshift({ label: "Buchung", value: booking.reference, icon: Package })
+  if (booking.honoreeFirstName) facts.push({ label: "Geburtstagskind", value: booking.honoreeFirstName, icon: Cake })
   if (booking.packageName) facts.push({ label: "Paket", value: booking.packageName, icon: Package })
+  if (birthday) facts.push({ label: "Erwachsenenzusatz", value: booking.adultFlatRate ? "Ja" : "Nein", icon: User })
   facts.push({ label: "Tisch", value: tableLabel(booking), icon: Armchair })
   return facts
 }

@@ -51,24 +51,29 @@ describe("venue windows", () => {
 
   it("uses the weekend birthday windows and no group window", () => {
     expect(windowsFor("2026-11-14", "birthday")).toEqual([
-      { start: "10:00", end: "13:30" },
-      { start: "11:00", end: "14:30" },
-      { start: "15:30", end: "19:00" },
+      { start: "10:00", end: "14:00" },
+      { start: "15:00", end: "19:00" },
     ]);
     expect(windowsFor("2026-11-14", "group")).toEqual([]);
   });
 
   it("keeps Christmas Eve and New Year ahead of the holiday calendar", () => {
-    expect(windowsFor("2026-12-24", "birthday")).toEqual([{ start: "12:00", end: "17:00" }]);
+    expect(windowsFor("2026-12-24", "birthday")).toEqual([
+      { start: "10:00", end: "14:00" },
+      { start: "15:00", end: "19:00" },
+    ]);
     expect(windowsFor("2026-12-24", "group")).toEqual([{ start: "09:00", end: "13:00" }]);
     expect(isPublicHoliday("2027-01-01")).toBe(true);
-    expect(windowsFor("2027-01-01", "birthday")).toEqual([{ start: "12:00", end: "19:00" }]);
+    expect(windowsFor("2027-01-01", "birthday")).toEqual([
+      { start: "10:00", end: "14:00" },
+      { start: "15:00", end: "19:00" },
+    ]);
     expect(windowsFor("2027-01-01", "group")).toEqual([{ start: "09:00", end: "13:00" }]);
   });
 
   it("treats a weekday public holiday like the weekend for birthdays", () => {
     expect(isPublicHoliday("2026-12-25")).toBe(true);
-    expect(windowsFor("2026-12-25", "birthday")).toHaveLength(3);
+    expect(windowsFor("2026-12-25", "birthday")).toHaveLength(2);
     expect(windowsFor("2026-12-25", "group")).toEqual([{ start: "09:00", end: "13:00" }]);
     expect(isPublicHoliday(wednesday)).toBe(false);
   });
@@ -78,12 +83,12 @@ describe("venue windows", () => {
     expect(windowsFor("2026-07-06", "birthday")).toEqual([{ start: "14:30", end: "19:00" }]);
   });
 
-  it("counts a start inside a window, including the overlapping morning slots", () => {
-    const morning = windowsFor("2026-11-14", "birthday");
-    expect(startsWithin("10:00", morning[0]!)).toBe(true);
-    expect(startsWithin("10:00", morning[1]!)).toBe(false);
-    expect(startsWithin("11:00", morning[0]!)).toBe(true);
-    expect(startsWithin("11:00", morning[1]!)).toBe(true);
+  it("counts a start inside a window", () => {
+    const windows = windowsFor("2026-11-14", "birthday");
+    expect(startsWithin("10:00", windows[0]!)).toBe(true);
+    expect(startsWithin("10:00", windows[1]!)).toBe(false);
+    expect(startsWithin("11:00", windows[0]!)).toBe(true);
+    expect(startsWithin("15:00", windows[1]!)).toBe(true);
     expect(startsWithin("19:00", { start: "14:30", end: "19:00" })).toBe(false);
   });
 });
@@ -118,7 +123,7 @@ describe("table occupancy", () => {
 
   it("puts each booking on its day and divides by the seats", () => {
     const heatmap = tableOccupancyHeatmap(dates, [
-      { date: "2026-11-11", time: "14:30", type: "Geburtstag", tables: ["Tisch 8"], children: 8, adults: 4 },
+      { date: "2026-11-11", time: "14:30", type: "Geburtstag", tables: ["Tisch 8"], children: 8, toddlers: 0, adults: 4 },
       { date: "2026-11-11", time: "10:00", type: "Gruppe", tables: ["Tisch 1"], children: 6, adults: 0 },
       { date: "2026-11-12", time: "14:30", type: "Geburtstag", tables: ["Tisch 8"], children: 4, adults: 0 },
       { date: "2026-11-11", time: "14:30", type: "Geburtstag", tables: ["Hof"], children: 4, adults: 1 },

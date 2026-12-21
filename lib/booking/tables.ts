@@ -145,6 +145,7 @@ export type OccupancyBooking = {
   type: string;
   tables: string[];
   children: number;
+  toddlers?: number;
   adults: number;
 };
 
@@ -181,7 +182,7 @@ export function tableOccupancyHeatmap(dates: readonly string[], bookings: Occupa
   dates.forEach((date, column) => {
     for (const booking of bookings) {
       if (booking.date !== date) continue;
-      const party = Math.max(0, booking.children) + Math.max(0, booking.adults);
+      const party = Math.max(0, booking.children) + Math.max(0, booking.toddlers ?? 0) + Math.max(0, booking.adults);
       if (party === 0) continue;
       const indexes = [...new Set(booking.tables.map(tableIndex).filter((index): index is number => index !== null))];
       if (indexes.length === 0) continue;

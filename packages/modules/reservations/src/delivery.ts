@@ -1,10 +1,14 @@
 import {
   AppError,
+  birthdayPackages,
   formatGermanDate,
   formatReservationMail,
   venueCancellationPolicy,
-  type MailRuleKey,
+  windowStart,
+  type MailRuleEvent,
   type ReservationMailPayload,
+  type WebsiteApplication,
+  type WebsiteBooking,
 } from "@masulino/contracts";
 
 export { formatGermanDate, formatReservationMail };
@@ -13,8 +17,16 @@ import { requirePermission, type ActorContext } from "@masulino/core";
 import { rows, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { ensureMailRules, mailJobType, payloadWithRule, readMailRule, reminderSchedule } from "./mail-rules";
+import {
+  ensureMailRules,
+  jobTypeFor,
+  mailOutboxTypes,
+  payloadWithRule,
+  readMailRulesForEvent,
+  reminderSchedule,
+} from "./mail-rules";
 import { readSmtpConfig, sendSmtpMail } from "./smtp";
+import { issueEditToken } from "./guest-edit";
 import { reminderAt } from "./time";
 
 /** Clock in the venue zone. Accepts the Date from node-pg and the string some query paths return. */
@@ -76,6 +88,26 @@ async function loadMailContext(tx: Tx, input: DeliveryInput): Promise<Reservatio
   };
 }
 
+async function withGuestLink(
+  tx: Tx,
+  input: DeliveryInput,
+  payload: ReservationMailPayload,
+): Promise<ReservationMailPayload> {
+  const timezone = input.timezone || "Europe/Berlin";
+  const token = await issueEditToken(tx, {
+    tenantId: input.tenantId,
+    locationId: input.locationId,
+    reservationId: input.reservationId,
+    localDate: payload.localDate,
+    timezone,
+  });
+  const origin = (process.env.BETTER_AUTH_URL ?? "").replace(/\/$/, "");
+  return {
+    ...payload,
+    guestLink: origin ? `${origin}/?buchung=${token}` : `/?buchung=${token}`,
+  };
+}
+
 async function enqueueJob(
   tx: Tx,
   args: {
@@ -113,30 +145,37 @@ async function enqueueJob(
   `);
 }
 
-async function enqueueFromRule(
+function legacyIdempotency(ruleKey: string, fallback: string, systemKey: string): string {
+  return ruleKey === systemKey ? fallback : `${fallback}:${ruleKey}`;
+}
+
+async function enqueueForEvent(
   tx: Tx,
   args: {
     tenantId: string;
-    kind: MailRuleKey;
+    event: MailRuleEvent;
+    systemKey: string;
     idempotencyKey: string;
     payload: ReservationMailPayload;
     localDate?: string;
     timezone?: string;
   },
 ): Promise<void> {
-  const rule = await readMailRule(tx, args.tenantId, args.kind);
-  const next = payloadWithRule(rule, { ...args.payload, kind: args.kind });
-  if (!next) return;
-  await enqueueJob(tx, {
-    tenantId: args.tenantId,
-    jobType: mailJobType[args.kind],
-    idempotencyKey: args.idempotencyKey,
-    payload: next,
-    availableAt:
-      args.kind === "reminder" && args.localDate
-        ? reminderAt(args.localDate, args.timezone || "Europe/Berlin", reminderSchedule(rule))
-        : undefined,
-  });
+  const rules = await readMailRulesForEvent(tx, args.tenantId, args.event);
+  for (const rule of rules) {
+    const next = payloadWithRule(rule, { ...args.payload, kind: rule.key });
+    if (!next) continue;
+    await enqueueJob(tx, {
+      tenantId: args.tenantId,
+      jobType: jobTypeFor(rule),
+      idempotencyKey: legacyIdempotency(rule.key, args.idempotencyKey, args.systemKey),
+      payload: next,
+      availableAt:
+        rule.event === "reservation.reminder" && args.localDate
+          ? reminderAt(args.localDate, args.timezone || "Europe/Berlin", reminderSchedule(rule))
+          : undefined,
+    });
+  }
 }
 
 export async function enqueueConfirmationAndReminder(tx: Tx, input: DeliveryInput): Promise<void> {
@@ -145,17 +184,20 @@ export async function enqueueConfirmationAndReminder(tx: Tx, input: DeliveryInpu
   await ensureMailRules(tx, input.tenantId);
   const timezone = input.timezone || "Europe/Berlin";
   const localDate = input.localDate || base.localDate;
-  await enqueueFromRule(tx, {
+  const payload = await withGuestLink(tx, { ...input, localDate, timezone }, base);
+  await enqueueForEvent(tx, {
     tenantId: input.tenantId,
-    kind: "confirmation",
+    event: "reservation.confirmed",
+    systemKey: "confirmation",
     idempotencyKey: `reservation.confirmation:${input.reservationId}:v${input.version}`,
-    payload: base,
+    payload,
   });
-  await enqueueFromRule(tx, {
+  await enqueueForEvent(tx, {
     tenantId: input.tenantId,
-    kind: "reminder",
+    event: "reservation.reminder",
+    systemKey: "reminder",
     idempotencyKey: `reservation.reminder:${input.reservationId}:v${input.version}`,
-    payload: base,
+    payload,
     localDate,
     timezone,
   });
@@ -166,9 +208,10 @@ export async function enqueueRejection(
   input: { tenantId: string; requestId: string; payload: ReservationMailPayload },
 ): Promise<void> {
   await ensureMailRules(tx, input.tenantId);
-  await enqueueFromRule(tx, {
+  await enqueueForEvent(tx, {
     tenantId: input.tenantId,
-    kind: "rejection",
+    event: "website_request.rejected",
+    systemKey: "rejection",
     idempotencyKey: `website_request.rejection:${input.requestId}`,
     payload: input.payload,
   });
@@ -178,9 +221,10 @@ export async function enqueueCancellation(tx: Tx, input: DeliveryInput): Promise
   const base = await loadMailContext(tx, input);
   if (!base) return;
   await ensureMailRules(tx, input.tenantId);
-  await enqueueFromRule(tx, {
+  await enqueueForEvent(tx, {
     tenantId: input.tenantId,
-    kind: "cancellation",
+    event: "reservation.cancelled",
+    systemKey: "cancellation",
     idempotencyKey: `reservation.cancellation:${input.reservationId}:v${input.version}:${Date.now()}`,
     payload: base,
   });
@@ -203,9 +247,10 @@ export async function replaceReminder(tx: Tx, input: DeliveryInput): Promise<voi
   await ensureMailRules(tx, input.tenantId);
   const timezone = input.timezone || "Europe/Berlin";
   const localDate = input.localDate || base.localDate;
-  await enqueueFromRule(tx, {
+  await enqueueForEvent(tx, {
     tenantId: input.tenantId,
-    kind: "reminder",
+    event: "reservation.reminder",
+    systemKey: "reminder",
     idempotencyKey: `reservation.reminder:${input.reservationId}:v${input.version}`,
     payload: base,
     localDate,
@@ -213,18 +258,101 @@ export async function replaceReminder(tx: Tx, input: DeliveryInput): Promise<voi
   });
 }
 
+const GROUP_NAME = "Kita- und Schulbesuch";
+
+function intakeMail(booking: WebsiteBooking): ReservationMailPayload {
+  if (booking.buchung === "kita") {
+    return {
+      kind: "intake",
+      to: booking.email,
+      organizerName: booking.ansprechpartner,
+      reference: "",
+      localDate: booking.wunschtermin,
+      localTime: windowStart(booking.zeitfenster),
+      packageName: GROUP_NAME,
+      cancellationPolicy: "",
+      reservationId: "",
+      version: 1,
+    };
+  }
+  return {
+    kind: "intake",
+    to: booking.email,
+    organizerName: `${booking.vorname} ${booking.nachname}`.trim(),
+    reference: "",
+    localDate: booking.datum,
+    localTime: windowStart(booking.zeitfenster),
+    packageName: birthdayPackages.find((item) => item.code === booking.paket)?.name ?? booking.paket,
+    cancellationPolicy: "",
+    reservationId: "",
+    version: 1,
+  };
+}
+
+export async function enqueueWebsiteRequestReceived(
+  tx: Tx,
+  input: { tenantId: string; requestId: string; booking: WebsiteBooking },
+): Promise<void> {
+  await ensureMailRules(tx, input.tenantId);
+  await enqueueForEvent(tx, {
+    tenantId: input.tenantId,
+    event: "website_request.received",
+    systemKey: "intake",
+    idempotencyKey: `website_request.received:${input.requestId}:intake`,
+    payload: intakeMail(input.booking),
+  });
+}
+
+export async function enqueueApplicationReceived(
+  tx: Tx,
+  input: { tenantId: string; applicationId: string; application: WebsiteApplication },
+): Promise<void> {
+  await ensureMailRules(tx, input.tenantId);
+  await enqueueForEvent(tx, {
+    tenantId: input.tenantId,
+    event: "website_application.received",
+    systemKey: "application",
+    idempotencyKey: `website_application.received:${input.applicationId}:application`,
+    payload: {
+      kind: "application",
+      to: input.application.email,
+      organizerName: input.application.name,
+      reference: "",
+      localDate: "",
+      localTime: "",
+      packageName: "",
+      cancellationPolicy: "",
+      reservationId: "",
+      version: 1,
+      position: input.application.stelle,
+    },
+  });
+}
+
+export async function enqueueRescheduled(tx: Tx, input: DeliveryInput): Promise<void> {
+  const base = await loadMailContext(tx, input);
+  if (!base) return;
+  await ensureMailRules(tx, input.tenantId);
+  await enqueueForEvent(tx, {
+    tenantId: input.tenantId,
+    event: "reservation.rescheduled",
+    systemKey: "reschedule",
+    idempotencyKey: `reservation.rescheduled:${input.reservationId}:v${input.version}:reschedule`,
+    payload: base,
+  });
+}
+
 function parsePayload(raw: unknown): ReservationMailPayload {
   if (!raw || typeof raw !== "object") throw new Error("Invalid outbox payload");
   const value = raw as Partial<ReservationMailPayload>;
   const reference = value.reference?.trim() ?? "";
+  const application = value.kind === "application" || Boolean(value.position);
   if (
     !value.to ||
     !value.kind ||
     !value.organizerName ||
-    !value.localDate ||
-    !value.localTime ||
-    !value.packageName ||
-    (value.kind !== "rejection" && !reference)
+    (!application && (!value.localDate || !value.localTime || !value.packageName)) ||
+    (value.kind !== "rejection" && value.kind !== "intake" && value.kind !== "application" && !reference && !value.templateSubject)
   ) {
     throw new Error("Incomplete outbox mail payload");
   }
@@ -233,15 +361,17 @@ function parsePayload(raw: unknown): ReservationMailPayload {
     to: value.to,
     organizerName: value.organizerName,
     reference,
-    localDate: value.localDate,
-    localTime: value.localTime,
-    packageName: value.packageName,
+    localDate: value.localDate || "",
+    localTime: value.localTime || "",
+    packageName: value.packageName || "",
     cancellationPolicy: value.cancellationPolicy || venueCancellationPolicy,
     reservationId: value.reservationId || "",
     version: value.version ?? 1,
     reason: value.reason?.trim() || undefined,
+    position: value.position?.trim() || undefined,
     templateSubject: value.templateSubject?.trim() || undefined,
     templateText: value.templateText?.trim() || undefined,
+    guestLink: value.guestLink?.trim() || undefined,
   };
 }
 
@@ -253,12 +383,7 @@ export async function handleOutboxJob(job: {
   attempts: number;
   max_attempts: number;
 }): Promise<void> {
-  if (
-    job.job_type !== "reservation.confirmation" &&
-    job.job_type !== "reservation.reminder" &&
-    job.job_type !== "reservation.cancellation" &&
-    job.job_type !== "website_request.rejection"
-  ) {
+  if (!(mailOutboxTypes as readonly string[]).includes(job.job_type)) {
     return;
   }
   const payload = parsePayload(job.payload);
