@@ -86,6 +86,28 @@ describe("mailbox letters", () => {
     ]).map((folder) => folder.name)).toEqual(["Posteingang", "Gesendet", "Personal", "Vermieter"]);
   });
 
+  it("keeps one Papierkorb and shows nested or extra trash folders by their own name", () => {
+    expect(presentFolder({ path: "Papierkorb/Ready2Order", name: "Ready2Order", special: null })).toEqual({
+      path: "Papierkorb/Ready2Order",
+      name: "Ready2Order",
+      special: null,
+    });
+    expect(presentFolder({ path: "Papierkorb.Ready2Order", name: "Ready2Order", special: null }).name).toBe("Ready2Order");
+    expect(sortFolders([
+      { path: "INBOX", name: "INBOX", special: "inbox" },
+      { path: "Papierkorb", name: "Papierkorb", special: null },
+      { path: "Trash", name: "Trash", special: null },
+      { path: "Papierkorb/Ready2Order", name: "Ready2Order", special: null },
+      { path: "Papierkorb/Alt", name: "Alt", special: null },
+    ]).map((folder) => [folder.name, folder.special])).toEqual([
+      ["Posteingang", "inbox"],
+      ["Papierkorb", "trash"],
+      ["Alt", null],
+      ["Ready2Order", null],
+      ["Trash", null],
+    ]);
+  });
+
   it("rejects empty, reserved, and duplicate folder names", () => {
     const existing = [{ path: "Personal", name: "Personal", special: null }];
     expect(() => assertNewFolderName("  ", existing)).toThrow(/passt nicht/);

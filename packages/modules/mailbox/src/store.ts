@@ -141,12 +141,15 @@ export async function listLetters(
       const window = sequenceWindow(total, before);
       if (!window) return { letters: [], nextBefore: null };
       const found: MailSummary[] = [];
+      const seen = new Set<number>();
       for await (const message of client.fetch(`${window.start}:${window.end}`, {
         uid: true,
         envelope: true,
         flags: true,
         bodyStructure: true,
       })) {
+        if (seen.has(message.uid)) continue;
+        seen.add(message.uid);
         const date = message.envelope?.date;
         found.push({
           uid: message.uid,

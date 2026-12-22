@@ -84,31 +84,83 @@ export function specialUse(flag: string | undefined): MailFolder["special"] {
   return null;
 }
 
+function folderLeaf(path: string, name: string): string {
+  const leaf = name.trim();
+  if (leaf && leaf !== path) return leaf;
+  if (path.includes("/")) return path.split("/").filter(Boolean).at(-1) || path;
+  if (path.includes("\\")) return path.split("\\").filter(Boolean).at(-1) || path;
+  return leaf || path;
+}
+
+function isNestedFolder(path: string, name: string): boolean {
+  if (path.toUpperCase() === "INBOX") return false;
+  const leaf = folderLeaf(path, name);
+  if (!leaf || path === leaf) return false;
+  return path.endsWith(`/${leaf}`) || path.endsWith(`.${leaf}`) || path.endsWith(`\\${leaf}`);
+}
+
 function inferSpecial(path: string, name: string): MailFolder["special"] {
-  const token = `${path} ${name}`.trim().toLowerCase();
-  if (path.toUpperCase() === "INBOX" || token === "inbox" || token === "posteingang") return "inbox";
-  if (/(^|[\s./])(sent|gesendet|sent items|sent messages)([\s./]|$)/i.test(token)) return "sent";
-  if (/(^|[\s./])(drafts?|entwürfe|entwuerfe)([\s./]|$)/i.test(token)) return "drafts";
-  if (/(^|[\s./])(trash|papierkorb|deleted|gelöscht|geloescht)([\s./]|$)/i.test(token)) return "trash";
-  if (/(^|[\s./])(junk|spam)([\s./]|$)/i.test(token)) return "junk";
+  if (path.toUpperCase() === "INBOX") return "inbox";
+  if (isNestedFolder(path, name)) return null;
+  const token = folderLeaf(path, name).trim().toLowerCase();
+  if (token === "inbox" || token === "posteingang") return "inbox";
+  if (/^(sent|gesendet|sent items|sent messages)$/i.test(token)) return "sent";
+  if (/^(drafts?|entwürfe|entwuerfe)$/i.test(token)) return "drafts";
+  if (/^(trash|papierkorb|deleted|deleted items|deleted messages|gelöscht|geloescht)$/i.test(token)) return "trash";
+  if (/^(junk|spam)$/i.test(token)) return "junk";
   return null;
+}
+
+const canonicalFolderNames: Record<MailFolderSpecial, string[]> = {
+  inbox: ["inbox", "posteingang"],
+  sent: ["gesendet", "sent", "sent items", "sent messages"],
+  drafts: ["entwürfe", "entwuerfe", "drafts", "draft"],
+  trash: ["papierkorb", "trash", "deleted messages", "deleted items", "gelöscht", "geloescht", "deleted"],
+  junk: ["spam", "junk"],
+};
+
+function pickCanonicalFolder<T extends { path: string; name: string; rawName?: string }>(
+  role: MailFolderSpecial,
+  matches: T[],
+): T | undefined {
+  if (role === "inbox") {
+    return matches.find((folder) => folder.path.toUpperCase() === "INBOX") ?? matches[0];
+  }
+  for (const label of canonicalFolderNames[role]) {
+    const hit = matches.find((folder) => (folder.rawName ?? folderLeaf(folder.path, folder.name)).toLowerCase() === label);
+    if (hit) return hit;
+  }
+  return matches[0];
 }
 
 /** German labels for system folders, original names for custom folders. */
 export function presentFolder(folder: { path: string; name: string; special: MailFolder["special"] }): MailFolder {
-  const special = folder.special ?? inferSpecial(folder.path, folder.name);
+  const nested = isNestedFolder(folder.path, folder.name);
+  const special = nested ? null : (folder.special ?? inferSpecial(folder.path, folder.name));
+  const leaf = folderLeaf(folder.path, folder.name);
   return {
     path: folder.path,
-    name: special ? systemFolderLabels[special] : folder.name || folder.path,
+    name: special ? systemFolderLabels[special] : leaf || folder.path,
     special,
   };
 }
 
 export function sortFolders(folders: MailFolder[]): MailFolder[] {
-  const presented = folders.map(presentFolder);
-  const system = systemFolderOrder.flatMap((special) => presented.filter((folder) => folder.special === special));
+  const presented = folders.map((folder) => {
+    const shown = presentFolder(folder);
+    return { ...shown, rawName: folderLeaf(folder.path, folder.name) || folder.path };
+  });
+  const used = new Set<string>();
+  const system = systemFolderOrder.flatMap((special) => {
+    const matches = presented.filter((folder) => folder.special === special);
+    const canonical = pickCanonicalFolder(special, matches);
+    if (!canonical) return [];
+    used.add(canonical.path);
+    return [{ path: canonical.path, name: systemFolderLabels[special], special }];
+  });
   const custom = presented
-    .filter((folder) => folder.special == null)
+    .filter((folder) => !used.has(folder.path))
+    .map((folder) => ({ path: folder.path, name: folder.rawName, special: null }))
     .sort((left, right) => left.name.localeCompare(right.name, "de"));
   return [...system, ...custom];
 }

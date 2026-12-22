@@ -224,9 +224,10 @@ export function Postfach() {
       }
       setNotice("");
       setLetters((rows) => {
-        if (!before) return result.data.messages;
+        const incoming = result.data.messages.filter((row, index, list) => list.findIndex((item) => item.uid === row.uid) === index);
+        if (!before) return incoming;
         const seen = new Set(rows.map((row) => row.uid));
-        return [...rows, ...result.data.messages.filter((row) => !seen.has(row.uid))];
+        return [...rows, ...incoming.filter((row) => !seen.has(row.uid))];
       });
       setNextBefore(result.data.nextBefore);
     } finally {
