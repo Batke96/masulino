@@ -65,6 +65,19 @@ function clampList(width: number, total: number): number {
   return Math.min(Math.max(width, min), max);
 }
 
+function listReachedEnd(tiles: HTMLElement, sentinel: HTMLElement): boolean {
+  const margin = 160;
+  if (tiles.scrollHeight > tiles.clientHeight + 1) {
+    return tiles.scrollTop + tiles.clientHeight >= tiles.scrollHeight - margin;
+  }
+  const page = document.getElementById("main-scroll");
+  if (page && page.scrollHeight > page.clientHeight + 1) {
+    const view = page.getBoundingClientRect();
+    return sentinel.getBoundingClientRect().top <= view.bottom + margin;
+  }
+  return sentinel.getBoundingClientRect().top <= window.innerHeight + margin;
+}
+
 function isReservationSubject(subject: string): boolean {
   return reservationSubject.test(subject);
 }
@@ -188,6 +201,8 @@ export function Postfach() {
   const paging = useRef(false);
   const hold = useRef(false);
   const loadOlderRef = useRef<(path: string, before: number) => void>(() => {});
+  const nextBeforeRef = useRef<number | null>(null);
+  nextBeforeRef.current = nextBefore;
 
   async function loadFolders(keep = false) {
     const result = await fetchPostFolders();
@@ -210,6 +225,7 @@ export function Postfach() {
     if (fresh) {
       hold.current = true;
       loadGen.current += 1;
+      nextBeforeRef.current = null;
       setNextBefore(null);
     }
     const gen = loadGen.current;
@@ -219,6 +235,7 @@ export function Postfach() {
       if (!result.ok) {
         setNotice(describePostFailure(result.error, result.details));
         if (!before) setLetters([]);
+        nextBeforeRef.current = null;
         setNextBefore(null);
         return;
       }
@@ -229,6 +246,7 @@ export function Postfach() {
         const seen = new Set(rows.map((row) => row.uid));
         return [...rows, ...incoming.filter((row) => !seen.has(row.uid))];
       });
+      nextBeforeRef.current = result.data.nextBefore;
       setNextBefore(result.data.nextBefore);
     } finally {
       if (fresh && gen === loadGen.current) hold.current = false;
@@ -275,17 +293,26 @@ export function Postfach() {
   }, [letter?.uid]);
 
   useEffect(() => {
-    const root = tilesRef.current;
+    const tiles = tilesRef.current;
     const sentinel = sentinelRef.current;
-    if (!root || !sentinel || nextBefore == null) return;
-    const before = nextBefore;
-    const observer = new IntersectionObserver((entries) => {
-      if (hold.current) return;
-      if (!entries.some((entry) => entry.isIntersecting)) return;
+    if (!tiles || !sentinel || nextBefore == null) return;
+    const check = () => {
+      const before = nextBeforeRef.current;
+      if (before == null || hold.current || paging.current) return;
+      if (!listReachedEnd(tiles, sentinel)) return;
       loadOlderRef.current(folder, before);
-    }, { root, rootMargin: "160px" });
+    };
+    const observer = new IntersectionObserver(() => check(), { root: tiles, rootMargin: "160px" });
     observer.observe(sentinel);
-    return () => observer.disconnect();
+    tiles.addEventListener("scroll", check, { passive: true });
+    const page = document.getElementById("main-scroll");
+    page?.addEventListener("scroll", check, { passive: true });
+    check();
+    return () => {
+      observer.disconnect();
+      tiles.removeEventListener("scroll", check);
+      page?.removeEventListener("scroll", check);
+    };
   }, [folder, nextBefore, letters.length, loaded, notice]);
 
   useLayoutEffect(() => {
