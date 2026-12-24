@@ -1,0 +1,8 @@
+Betreff: Ihre Bewerbung ist eingegangen
+
+Hallo {Name},
+
+wir haben Ihre Bewerbung als {Stelle} erhalten.
+
+Viele Grüße
+Ihr Masulino-Team

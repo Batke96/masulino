@@ -1,6 +1,6 @@
 import type { SeatModule, SeatParty } from "@masulino/contracts";
 import { describe, expect, it } from "vitest";
-import { floorModules, floorTables } from "./floor";
+import { floorModules, floorTables, seatFill } from "./floor";
 import { isSeatingFrozen, planSeating, seatingFreeze } from "./seating";
 
 const day = "2026-12-01";
@@ -28,6 +28,9 @@ describe("floor inventory", () => {
     expect(floorTables).toHaveLength(14);
     expect(floorTables.reduce((sum, seat) => sum + seat.seats, 0)).toBe(188);
     expect(floorModules()).toHaveLength(14);
+    expect(seatFill([1], 10)).toEqual({ seats: 10, ratio: 1 });
+    expect(seatFill([8, 9, 10], 28)).toEqual({ seats: 36, ratio: 28 / 36 });
+    expect(seatFill([], 10)).toEqual({ seats: 0, ratio: null });
     expect(floorModules().reduce((sum, table) => sum + table.seats, 0)).toBe(188);
     expect(floorModules().map((table) => table.name)).toEqual(floorTables.map((seat) => `Tisch ${seat.id}`));
     expect(floorTables.find((seat) => seat.id === 1)?.seats).toBe(10);
@@ -177,6 +180,103 @@ describe("plan seating", () => {
       { table: 5, module: 1 },
     ]);
     expect(plan.suggestions).toEqual([]);
+  });
+
+  it("keeps an afternoon party off a table the morning already uses", () => {
+    const saturday = "2026-12-05";
+    const plan = planSeating({
+      serviceDate: saturday,
+      timeZone: zone,
+      now: "2026-12-04T13:30:00.000Z",
+      parties: [
+        {
+          id: "morning",
+          children: 10,
+          start: "2026-12-05T09:00:00.000Z",
+          end: "2026-12-05T13:00:00.000Z",
+          modules: [{ table: 1, module: 1 }],
+          revise: false,
+        },
+        {
+          id: "afternoon",
+          children: 10,
+          start: "2026-12-05T14:00:00.000Z",
+          end: "2026-12-05T18:00:00.000Z",
+          modules: [],
+          revise: false,
+        },
+      ],
+    });
+    expect(modulesOf(plan, "morning")).toEqual([{ table: 1, module: 1 }]);
+    expect(modulesOf(plan, "afternoon")).toEqual([{ table: 3, module: 1 }]);
+  });
+
+  it("still books the afternoon on the morning table when no other table fits", () => {
+    const saturday = "2026-12-05";
+    const held: SeatModule[] = floorTables
+      .filter((seat) => seat.id !== 1)
+      .map((seat) => ({ table: seat.id, module: 1 }));
+    const plan = planSeating({
+      serviceDate: saturday,
+      timeZone: zone,
+      now: "2026-12-04T13:30:00.000Z",
+      parties: [
+        {
+          id: "morning",
+          children: 10,
+          start: "2026-12-05T09:00:00.000Z",
+          end: "2026-12-05T13:00:00.000Z",
+          modules: [{ table: 1, module: 1 }],
+          revise: false,
+        },
+        {
+          id: "held",
+          children: 6,
+          start: "2026-12-05T14:00:00.000Z",
+          end: "2026-12-05T18:00:00.000Z",
+          modules: held,
+          revise: false,
+        },
+        {
+          id: "afternoon",
+          children: 10,
+          start: "2026-12-05T14:00:00.000Z",
+          end: "2026-12-05T18:00:00.000Z",
+          modules: [],
+          revise: false,
+        },
+      ],
+    });
+    expect(plan.unplaced).toEqual([]);
+    expect(modulesOf(plan, "afternoon")).toEqual([{ table: 1, module: 1 }]);
+  });
+
+  it("keeps packing a weekday onto the same table in both windows", () => {
+    const plan = planSeating({
+      serviceDate: day,
+      timeZone: zone,
+      now: open,
+      parties: [
+        {
+          id: "early",
+          children: 10,
+          start: "2026-12-01T09:00:00.000Z",
+          end: "2026-12-01T13:00:00.000Z",
+          modules: [],
+          revise: false,
+        },
+        {
+          id: "late",
+          children: 10,
+          start: "2026-12-01T14:00:00.000Z",
+          end: "2026-12-01T18:00:00.000Z",
+          modules: [],
+          revise: false,
+        },
+      ],
+    });
+    expect(modulesOf(plan, "early")).toEqual([{ table: 1, module: 1 }]);
+    expect(modulesOf(plan, "late")).toEqual([{ table: 1, module: 1 }]);
   });
 
   it("seats 86 children on the whole upper row", () => {

@@ -93,7 +93,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--text);
-  color-scheme: light;
+  color-scheme: inherit;
   font-size: var(--text-label);
   font-weight: var(--font-weight-body);
   font-variant-numeric: tabular-nums;

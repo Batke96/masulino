@@ -1,8 +1,8 @@
 .jelly-radio {
-  --jr-chip: #27272a;
-  --jr-active: #f5f5f5;
-  --jr-text: #f5f5f5;
-  --jr-active-text: #18181b;
+  --jr-chip: var(--chip);
+  --jr-active: var(--chip-active);
+  --jr-text: var(--chip-text);
+  --jr-active-text: var(--chip-active-text);
   --jr-gap: var(--space-2);
   --jr-radius: var(--radius-surface);
   --jr-h: var(--space-9);

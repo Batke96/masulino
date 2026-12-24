@@ -9,7 +9,7 @@ import {
 import { readSmtpConfig } from "./smtp";
 
 const sample: ReservationMailPayload = {
-  kind: "confirmation",
+  kind: "confirmation_deluxe",
   to: "gast@example.test",
   organizerName: "Anna Beispiel",
   reference: "MS-TEST1",

@@ -1,11 +1,13 @@
-/* Color roles. One value per role. New colors belong here as a new role, then they are mandatory. */
+/* Color roles. One value per role. New colors belong here as a new role, then they are mandatory.
+   :root is the day counter. .dark is the night shift. Both use the same roles. */
 
 :root {
+  color-scheme: light;
   --canvas: #f6f7fa;
   --background: #fff;
   --foreground: #242732;
   --text: #252937;
-  --text-secondary: #70798b;
+  --text-secondary: #666e7f;
   --card: var(--background);
   --card-foreground: var(--foreground);
   --popover: var(--background);
@@ -22,20 +24,21 @@
 
   --primary: #ef603b;
   --primary-foreground: #fff;
-  --ring: #ee714f;
+  --ring: #e06a4a;
 
   --ink: #2c3040;
   --ink-hover: #151928;
+  --ink-foreground: #fff;
   --navy: #222a44;
 
   --destructive: #a33b32;
-  --destructive-foreground: var(--primary-foreground);
-  --destructive-bg: color-mix(in srgb, var(--destructive) 18%, white);
+  --destructive-foreground: var(--ink-foreground);
+  --destructive-bg: color-mix(in srgb, var(--destructive) 18%, var(--background));
   --success: #33775a;
   --success-bg: #eaf5ef;
-  --warning: #926916;
+  --warning: #8e6615;
   --warning-bg: #fff3d9;
-  --status-high: #a7582c;
+  --status-high: #a2552b;
   --status-high-bg: #fff0e7;
   --info: #496ca4;
   --info-bg: #eaf1fe;
@@ -45,20 +48,82 @@
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: #fff0ea;
-  --sidebar-accent-foreground: var(--primary);
+  --sidebar-accent-foreground: #bb4b2e;
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  --tile-orange: #e7784d;
+  --tile-orange: #cd6a44;
   --tile-orange-bg: #ffebe2;
   --tile-violet: #8a77d5;
   --tile-violet-bg: #eeeafd;
-  --tile-pink: #e3779c;
+  --tile-pink: #c9698a;
   --tile-pink-bg: #ffe9f0;
-  --tile-blue: #7194d9;
+  --tile-blue: #6787c6;
   --tile-blue-bg: #e8effe;
-  --tile-green: #6b9e8d;
+  --tile-green: #629081;
   --tile-green-bg: #e5f3ed;
-  --tile-amber: #c89745;
+  --tile-amber: #ac823b;
   --tile-amber-bg: #fff1d9;
+
+  --chip: #27272a;
+  --chip-active: #f5f5f5;
+  --chip-text: #f5f5f5;
+  --chip-active-text: #18181b;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #10131b;
+  --background: #1a1e2b;
+  --foreground: #e7e9f2;
+  --text: #e4e7f0;
+  --text-secondary: #a7b0c4;
+  --secondary: #262b3c;
+  --secondary-foreground: #e4e7f0;
+  --muted: #232838;
+  --accent: #2c3348;
+  --accent-foreground: #e7e9f2;
+  --border: #46506e;
+  --input: #55607e;
+  --tile-border: #ffffff14;
+
+  --primary: #ef603b;
+  --primary-foreground: #fff;
+  --ring: #ff8a68;
+
+  --ink: #e8ebf4;
+  --ink-hover: #f6f7fb;
+  --ink-foreground: #151928;
+  --navy: #a8b4d4;
+
+  --destructive: #f0a097;
+  --success: #8dceb0;
+  --success-bg: #163328;
+  --warning: #e7c27a;
+  --warning-bg: #3a2e14;
+  --status-high: #f0b08a;
+  --status-high-bg: #3a261c;
+  --info: #9db6e4;
+  --info-bg: #1a2744;
+
+  --sidebar-accent: #2c1915;
+  --sidebar-accent-foreground: var(--primary);
+
+  --tile-orange: #f0a07a;
+  --tile-orange-bg: #3a261e;
+  --tile-violet: #c4b6f0;
+  --tile-violet-bg: #2a2540;
+  --tile-pink: #f0a8c4;
+  --tile-pink-bg: #3a2430;
+  --tile-blue: #a9c0ee;
+  --tile-blue-bg: #1e283f;
+  --tile-green: #9dcebf;
+  --tile-green-bg: #1a3028;
+  --tile-amber: #e7c48a;
+  --tile-amber-bg: #3a2e18;
+
+  --chip: #343c54;
+  --chip-active: #e8ebf4;
+  --chip-text: #e8ebf4;
+  --chip-active-text: #151928;
 }

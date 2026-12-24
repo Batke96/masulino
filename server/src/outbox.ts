@@ -1,11 +1,12 @@
 import { drainOutbox, type OutboxJob } from "@masulino/core";
-import { handleOutboxJob } from "@masulino/reservations";
+import { handleOutboxJob, recordMailSend } from "@masulino/reservations";
 
 const drainBatch = 10;
 const drainPasses = 5;
 
 export async function handleComposedOutbox(job: OutboxJob): Promise<void> {
   await handleOutboxJob(job);
+  await recordMailSend(job);
 }
 
 /** Sends mail that is already due. A failure stays in the queue for the daily cron. */

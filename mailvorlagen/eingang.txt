@@ -1,0 +1,8 @@
+Betreff: Ihre Anfrage ist eingegangen
+
+Hallo {Name},
+
+wir haben Ihre Anfrage für den {Termin} ({Paket}) erhalten.
+
+Viele Grüße
+Ihr Masulino-Team

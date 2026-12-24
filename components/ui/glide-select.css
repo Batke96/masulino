@@ -74,26 +74,26 @@
   padding: 0 var(--space-4);
   border-radius: var(--radius-surface);
   background: var(--ink);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
   font-family: inherit;
   font-size: var(--text-label);
   font-weight: var(--font-weight-heading);
 }
 
 .glide-select[data-variant="button"] .glide-select__chevron {
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .glide-select[data-variant="button"] .glide-select__trigger:not(:disabled):hover {
     background: var(--ink-hover);
-    color: var(--primary-foreground);
+    color: var(--ink-foreground);
   }
 }
 
 .glide-select[data-variant="button"] .glide-select__trigger[aria-expanded="true"] {
   background: var(--ink-hover);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .glide-select[data-variant="button"] .glide-select__menu,

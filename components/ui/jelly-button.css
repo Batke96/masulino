@@ -15,7 +15,7 @@
   border: 0;
   border-radius: var(--radius-surface);
   background: var(--ink);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
   font-size: var(--text-label);
   font-weight: var(--font-weight-heading);
   line-height: 1;
@@ -28,7 +28,7 @@
 
 .jelly-button:hover {
   background: var(--ink-hover);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .jelly-button[data-variant="soft"] {
@@ -47,19 +47,19 @@
 }
 
 .jelly-button[data-tone="present"] {
-  --fuse: var(--primary-foreground);
+  --fuse: var(--ink-foreground);
   background: var(--success);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .jelly-button[data-tone="present"]:hover,
 .jelly-button[data-tone="present"][aria-pressed="true"] {
   background: color-mix(in srgb, var(--success) 76%, black);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .jelly-button[data-tone="danger"] {
-  --fuse: var(--primary-foreground);
+  --fuse: var(--ink-foreground);
   background: var(--destructive);
   color: var(--destructive-foreground);
 }
@@ -70,19 +70,19 @@
 }
 
 .jelly-button[data-phase="undo"] {
-  --fuse: var(--primary-foreground);
+  --fuse: var(--ink-foreground);
   background: var(--warning);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .jelly-button[data-tone="present"][data-phase="undo"] {
-  --fuse: var(--primary-foreground);
+  --fuse: var(--ink-foreground);
   background: var(--success);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .jelly-button[data-tone="danger"][data-phase="undo"] {
-  --fuse: var(--primary-foreground);
+  --fuse: var(--ink-foreground);
   background: var(--destructive);
   color: var(--destructive-foreground);
 }

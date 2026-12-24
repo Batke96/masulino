@@ -151,7 +151,7 @@ Tisch voll, Schalter aus:
 
 Status `409`. Ist die automatische Annahme an und die Regel „volles Fenster“ auf Anfrage behalten, bleibt ein volles Fenster `status: "angefragt"` ohne `409`. Steht die Regel auf Website ablehnen, antwortet das ERP wieder mit `409`.
 
-Die automatische Annahme gilt für neu eingehende Anfragen. Bereits gespeicherte offene Anfragen bleiben liegen, außer die Regel „Offene Anfragen mitprüfen“ ist an. Dann prüft das Speichern der Regeln die offenen Anfragen und nimmt freie Fenster an.
+Die automatische Annahme gilt für neu eingehende Anfragen. Wird der Schalter Automatisch annehmen eingeschaltet, zeigt das ERP zuerst die Zuordnung der bereits gespeicherten offenen Anfragen. Ja nimmt freie Fenster an, Nein behält die Anfragen. Danach bleiben gespeicherte Anfragen liegen, außer die Regel „Offene Anfragen mitprüfen“ ist an. Dann zeigt das Speichern der Regeln dieselbe Übersicht, bevor freie Fenster angenommen werden.
 
 ## Kita speichern
 
@@ -227,7 +227,7 @@ Die Website muss HTTP-Status und JSON auswerten. Nur der Text `"ok":true` reicht
 
 ## Betrieb
 
-1. Migrationen ab `0014_website_public_intake.sql` bis `0028_intake_rules.sql` auf der Neon-Datenbank anwenden.
+1. Migrationen ab `0014_website_public_intake.sql` bis `0032_mail_sends_worker_read.sql` auf der Neon-Datenbank anwenden.
 2. `MASULINO_SITE_KEY` auf Vercel setzen (mindestens 16 Zeichen).
 3. Genau ein aktiver Standort in der Datenbank (Intake über `app.lookup_intake_location()`).
 4. Für Kapazitätsprüfung: Comfort/Deluxe und Saaltische am Standort.

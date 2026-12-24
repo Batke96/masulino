@@ -102,7 +102,10 @@
 }
 
 .tagesmappe-ref {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--text-secondary);
   font-size: var(--text-label);
   font-weight: var(--font-weight-heading);
@@ -119,9 +122,10 @@
 
 .tagesmappe-rows li {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-4);
   padding: var(--space-3) 0;
   border-top: var(--border-width) solid var(--border);
   font-size: var(--text-label);
@@ -134,11 +138,31 @@
   border-top: 0;
 }
 
-.tagesmappe-rows li span:first-child {
+.tagesmappe-row-main,
+.tagesmappe-row-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
   min-width: 0;
 }
 
-.tagesmappe-rows li span:last-child {
+.tagesmappe-row-main span,
+.tagesmappe-row-counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tagesmappe-row-main svg,
+.tagesmappe-row-counts svg,
+.tagesmappe-ref svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.tagesmappe-row-counts {
   flex-shrink: 0;
   color: var(--text);
 }
@@ -146,7 +170,63 @@
 .tagesmappe-party {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tagesmappe-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tagesmappe-cluster h4 {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-heading);
+  line-height: 1.4;
+}
+
+.tagesmappe-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+.tagesmappe-facts p {
+  display: flex;
+  align-items: flex-start;
   gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-label);
+  line-height: 1.4;
+}
+
+.tagesmappe-facts svg {
+  margin-top: 1px;
+  color: var(--text-secondary);
+}
+
+.tagesmappe-facts span {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tagesmappe-fact-label {
+  color: var(--text-secondary);
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-body, 400);
+}
+
+.tagesmappe-facts p.is-wide {
+  grid-column: 1 / -1;
+}
+
+.tagesmappe-facts strong {
+  overflow-wrap: break-word;
+  font-weight: var(--font-weight-heading);
 }
 
 .tagesmappe-party p,
@@ -188,5 +268,15 @@
 
   .tagesmappe-download {
     margin-left: auto;
+  }
+
+  .tagesmappe-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .tagesmappe-facts {
+    grid-template-columns: 1fr;
   }
 }

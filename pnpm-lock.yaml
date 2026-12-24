@@ -284,6 +284,9 @@ importers:
       nodemailer:
         specifier: ^10.6.1
         version: 10.6.1
+      sharp:
+        specifier: 0.35.4
+        version: 0.35.4(@types/node@22.19.19)
     devDependencies:
       '@types/luxon':
         specifier: ^3.7.1

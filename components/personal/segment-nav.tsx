@@ -9,7 +9,7 @@ export const jellyTone = {
   chipColor: "var(--muted)",
   activeColor: "var(--ink)",
   textColor: "var(--text-secondary)",
-  activeTextColor: "var(--primary-foreground)",
+  activeTextColor: "var(--ink-foreground)",
 } as const
 
 export const jellyMotion = {

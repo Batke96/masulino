@@ -21,6 +21,7 @@ import { createStaffBooking, staffExclusionAlternatives } from "./booking";
 import { applySeating, prepareSeating, type PlanFloor } from "./floor-seat";
 import { bumpRate, loadBookingContext } from "./context";
 import { enqueueConfirmationAndReminder, enqueueRejection, enqueueWebsiteRequestReceived, type ReservationMailPayload } from "./delivery";
+import { mailSendsForRequests, type MailSendBadge } from "./mail-sends";
 import { parseVenueLocal } from "./time";
 
 const INTAKE_ISSUER = "urn:masulino:website-intake";
@@ -65,6 +66,7 @@ export type WebsiteRequestView = {
   reference: string | null;
   rejectionReason: string;
   payload: WebsiteBooking | null;
+  mails: MailSendBadge[];
 };
 
 export type WebsiteRequestDecisionResult =
@@ -125,6 +127,7 @@ function toView(row: RequestRow): WebsiteRequestView {
     reference: row.reference,
     rejectionReason: row.rejection_reason,
     payload: readStoredWebsiteBooking(asPayload(row.payload)),
+    mails: [],
   };
 }
 
@@ -222,7 +225,13 @@ export async function listWebsiteRequests(args: {
             limit ${limit}
           `,
     );
-    return found.map(toView);
+    const views = found.map(toView);
+    const mails = await mailSendsForRequests({
+      actor: args.actor,
+      locationId: args.locationId,
+      requests: views.map((row) => ({ id: row.id, reservationId: row.reservationId })),
+    });
+    return views.map((row) => ({ ...row, mails: mails.get(row.id) ?? [] }));
   });
 }
 
@@ -547,6 +556,7 @@ async function acceptBirthday(args: {
         preparationTasks: () => args.preparationTasks,
         visitMinutes,
         tx,
+        seatKey: args.requestId,
       });
       if (!result.ok) return { ok: false, reason: unavailableReason(parsed.data.localTime, result) };
       const view = await linkAccepted({
@@ -697,6 +707,7 @@ async function acceptKita(args: {
       plan: args.planFloor,
       focus: {
         id: reservationId,
+        seatKey: args.requestId,
         children: args.booking.kinder + args.booking.paedagogen + args.booking.begleitpersonen,
         start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
         end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),

@@ -17,6 +17,7 @@ import { GlideSelect } from "@/components/ui/glide-select";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Switch } from "@/components/ui/switch";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Progress } from "@/components/ui/progress";
 import { Toaster } from "@/components/ui/sonner";
@@ -82,7 +83,7 @@ const apps: AppTile[] = [
   { id:"betrieb", name:"Betrieb", description:"Checklisten, Aufgaben & Instandhaltung", icon:ClipboardList, color:"blue", meta:"Checklisten", phase:"Phase 3" },
   { id:"bistro", name:"Gastro & Lager", description:"Bestände, Bedarfsplanung & Einkauf", icon:Package, color:"orange", meta:"Beispielbestand", phase:"Optional" },
   { id:"accounts", name:"Benutzer", description:"Konten am Standort", icon:UserRound, color:"blue", meta:"Konten" },
-  { id:"post", name:"Post", description:"Postfach, automatische Mails und Werbung", icon:Mail, color:"blue", meta:"info@masulino.de" },
+  { id:"post", name:"Post", description:"Postfach, automatische Mails und Bilder", icon:Mail, color:"blue", meta:"info@masulino.de" },
   { id:"it", name:"Verwaltung & Einstellungen", description:"Standort, Raumplan, Preise, Regeln & Rechte", icon:Settings, color:"blue", meta:"Standort & Rechte" },
 ];
 const liveTileIds = new Set<AppId>(["bookings", "mappe", "team", "reports"]);
@@ -165,7 +166,7 @@ function monthLabel(localDate: string): string {
   return new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
-function scheduleFrom(row: { id: string; time: string; name: string; detail: string; type: string; date?: string; tables?: string[]; childrenCount?: number; toddlerCount?: number; adultCount?: number; version?: number; reference?: string; honoreeFirstName?: string; adultFlatRate?: boolean }, checked: boolean): ScheduleRow {
+function scheduleFrom(row: { id: string; time: string; name: string; detail: string; type: string; date?: string; tables?: string[]; childrenCount?: number; toddlerCount?: number; adultCount?: number; version?: number; reference?: string; honoreeFirstName?: string; adultFlatRate?: boolean; mails?: ScheduleRow["mails"] }, checked: boolean): ScheduleRow {
   const children = typeof row.childrenCount === "number" ? row.childrenCount : Number(/(\d+)\s+Kinder/.exec(row.detail)?.[1] ?? 0);
   const adults = typeof row.adultCount === "number" ? row.adultCount : Number(/(\d+)\s+Erwachsene/.exec(row.detail)?.[1] ?? 0);
   const tableLabel = row.tables && row.tables.length > 0 ? row.tables.join(", ") : (row.detail.split("·")[0]?.trim() || "—");
@@ -184,6 +185,7 @@ function scheduleFrom(row: { id: string; time: string; name: string; detail: str
     tableLabel,
     checkedIn: checked,
     version: row.version,
+    mails: row.mails,
   };
 }
 
@@ -437,7 +439,7 @@ function Navigation({view,onNavigate,staff}:{view:View;onNavigate:(view:View)=>v
       {menuApps.length>0&&<><div className="nav-label second">MEINE APPS</div><nav id="meine-apps" className={draggingId?"reordering":undefined} aria-label="Meine Apps">{orderedMenuApps.map((app)=>entry(app, true))}<span className="sr-only" aria-live="polite">{orderNote}</span></nav></>}
       {showAdmin&&adminApp&&<nav className="nav-admin" aria-label="Verwaltung">{entry(adminApp)}</nav>}
     </SidebarContent>
-    <SidebarFooter className="side-footer"><SidebarTip label={`${profileName}. ${profileRole}`} enabled={iconMode}><div className="profile"><span className="avatar">{profileName.trim().charAt(0).toUpperCase()||"P"}</span><div><strong>{profileName}</strong><small>{profileRole}</small></div></div></SidebarTip><SidebarTip label={`${locationName}, ${tenantName}`} enabled={iconMode}><div className="workspace-name"><span className="workspace-icon"><MapPin size={17} strokeWidth={1.8}/></span><div>{locationName}<small>{tenantName}</small></div></div></SidebarTip>{staff&&<SidebarTip label="Passwort ändern" enabled={iconMode}><button className="nav-item" type="button" aria-label="Passwort ändern" onClick={()=>setPasswordOpen(true)}><KeyRound className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Passwort ändern</span></button></SidebarTip>}{staff&&<SidebarTip label="Abmelden" enabled={iconMode}><button className="nav-item" type="button" aria-label="Abmelden" onClick={staff.signOut}><LogOut className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Abmelden</span></button></SidebarTip>}</SidebarFooter>
+    <SidebarFooter className="side-footer"><SidebarTip label="Dunkles Design" enabled={iconMode}><ThemeSwitch /></SidebarTip><SidebarTip label={`${profileName}. ${profileRole}`} enabled={iconMode}><div className="profile"><span className="avatar">{profileName.trim().charAt(0).toUpperCase()||"P"}</span><div><strong>{profileName}</strong><small>{profileRole}</small></div></div></SidebarTip><SidebarTip label={`${locationName}, ${tenantName}`} enabled={iconMode}><div className="workspace-name"><span className="workspace-icon"><MapPin size={17} strokeWidth={1.8}/></span><div>{locationName}<small>{tenantName}</small></div></div></SidebarTip>{staff&&<SidebarTip label="Passwort ändern" enabled={iconMode}><button className="nav-item" type="button" aria-label="Passwort ändern" onClick={()=>setPasswordOpen(true)}><KeyRound className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Passwort ändern</span></button></SidebarTip>}{staff&&<SidebarTip label="Abmelden" enabled={iconMode}><button className="nav-item" type="button" aria-label="Abmelden" onClick={staff.signOut}><LogOut className="nav-icon-only" size={18} strokeWidth={1.8}/><span>Abmelden</span></button></SidebarTip>}</SidebarFooter>
   </Sidebar>{staff?<PasswordChangeDialog open={passwordOpen} onOpenChange={setPasswordOpen}/>:null}</>
 }
 
@@ -550,7 +552,7 @@ function Workspace(){
   if(!detailBooking) return null;
   const row=rangeBookings?.find((item)=>item.id===detailBooking)??allBookings.find((item)=>item.id===detailBooking);
   if(!row) return null;
-  const extra=row as {status?: unknown; childrenCount?: unknown; toddlerCount?: unknown; adultCount?: unknown; tables?: unknown; date?: unknown; packageName?: unknown; honoreeFirstName?: unknown; adultFlatRate?: unknown; reference?: unknown};
+  const extra=row as {status?: unknown; childrenCount?: unknown; toddlerCount?: unknown; adultCount?: unknown; tables?: unknown; date?: unknown; packageName?: unknown; honoreeFirstName?: unknown; adultFlatRate?: unknown; reference?: unknown; mails?: unknown};
   const tables=Array.isArray(extra.tables)?extra.tables.filter((item): item is string => typeof item==="string"):undefined;
   return {
     id:row.id,
@@ -568,6 +570,7 @@ function Workspace(){
     reference:typeof extra.reference==="string"?extra.reference:undefined,
     packageName:typeof extra.packageName==="string"?extra.packageName:undefined,
     tables,
+    mails:Array.isArray(extra.mails)?extra.mails.filter((item): item is {id:string; kind:string; label:string; sentAt:string} => Boolean(item)&&typeof item==="object"&&typeof (item as {id?: unknown}).id==="string"&&typeof (item as {label?: unknown}).label==="string"):undefined,
   };
  }
  const agentTitles={weather:d.agentTitle,return:"Zeit für ein Wiedersehen.",team:scenario==="full"?"Morgen braucht Verstärkung.":"Samstag wird’s lebhaft."};

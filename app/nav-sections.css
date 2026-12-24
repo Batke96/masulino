@@ -35,7 +35,7 @@
 }
 
 .nav-item.active .nav-title {
-  color: var(--primary);
+  color: var(--sidebar-accent-foreground);
 }
 
 .nav-phase {

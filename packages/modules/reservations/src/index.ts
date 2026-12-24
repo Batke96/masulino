@@ -29,8 +29,18 @@ export {
   storePublicBirthday,
   storePublicKita,
   acceptOpenWebsiteRequests,
+  previewOpenWebsiteRequests,
 } from "./website-public";
-export type { FreeTable, FreeTablesMonthResult, FreeTablesResult, MonthDay, MonthSlot, OpeningDay, TableArt } from "./website-public";
+export type {
+  FreeTable,
+  FreeTablesMonthResult,
+  FreeTablesResult,
+  IntakePreviewRow,
+  MonthDay,
+  MonthSlot,
+  OpeningDay,
+  TableArt,
+} from "./website-public";
 export type { BirthdayReceipt, BookingResult, DailyRow, GuestCaller, ReservationDetail } from "./booking";
 export { applyGuestPatch, rescheduleReservation, routeGuestToStaff, updateReservationContact } from "./changes";
 export { exchangeBookingLink, previewBookingLink, readGuestReservation, requireGuestSession, revokeGuestLinks } from "./access";
@@ -48,6 +58,16 @@ export {
 } from "./delivery";
 export { createMailRule, listMailRules, removeMailRule, saveMailRule } from "./mail-rules";
 export {
+  mailSendLabel,
+  mailSendsByReservation,
+  mailSendsForRequests,
+  readMailSendPreview,
+  reconstructMailSend,
+  recordMailSend,
+  requestIdFromIdempotencyKey,
+} from "./mail-sends";
+export type { MailSendBadge, MailSendPreview } from "./mail-sends";
+export {
   readMailboxCompose,
   removeMailboxTemplate,
   saveMailboxSignature,
@@ -55,7 +75,28 @@ export {
   withSignature,
 } from "./mailbox-compose";
 export type { MailboxCompose, MailboxTemplate } from "./mailbox-compose";
+export {
+  listMailboxAssets,
+  readMailboxAssetPreview,
+  removeMailboxAsset,
+  sanitizeSvg,
+  saveMailboxAsset,
+} from "./mailbox-assets";
+export type { MailboxAsset } from "./mailbox-assets";
+export { promoPreview, sendPromoMail } from "./promo-mail";
+export type { PromoKind } from "./promo-mail";
 export { readSmtpConfig, sendSmtpMail } from "./smtp";
+export type { SmtpInline, SmtpMessage } from "./smtp";
+export {
+  birthdayMailExample,
+  kitaMailExample,
+  previewPayload,
+  renderAccountMail,
+  renderPromoMail,
+  renderSystemMail,
+} from "./designed-mail";
+export type { DesignedMail, MailImageMode } from "./designed-mail";
+export { enqueueConfirmationAndReminder, parseReservationMailPayload } from "./delivery";
 export type { DeliveryRow, ReservationMailPayload } from "./delivery";
 export { generatePreparationSheet, readPreparationSheet } from "./print";
 export { freezeTomorrowFolder, readFolderFreeze, writeFolderFreeze } from "./folder-freeze";

@@ -1,0 +1,10 @@
+Betreff: Einladung zu Masulino
+
+Hallo {Name},
+
+du bist eingeladen, den Arbeitsplatz von Masulino zu nutzen.
+Der Link gilt 7 Tage.
+
+{Link}
+
+Wenn du diese Einladung nicht erwartet hast, ignoriere diese Mail.

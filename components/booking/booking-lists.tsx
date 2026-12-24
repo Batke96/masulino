@@ -8,6 +8,8 @@ import { JellyButton } from "@/components/ui/jelly-button";
 import { RowAction } from "@/components/ui/row-action";
 import { actionIcon } from "@/lib/ui/actions";
 import { formatDayLabel } from "@/lib/booking/period";
+import type { MailSendBadge } from "@/lib/workspace/client";
+import { MailSendPills } from "./mail-send-pills";
 
 export type ScheduleRow = {
   id: string;
@@ -24,6 +26,7 @@ export type ScheduleRow = {
   tableLabel: string;
   checkedIn: boolean;
   version?: number;
+  mails?: MailSendBadge[];
 };
 
 function minutes(time: string): number | null {
@@ -112,6 +115,14 @@ const columns: DataColumn<ScheduleRow>[] = [
     kind: "text",
     raw: (row) => row.tableLabel,
     text: (row) => row.tableLabel,
+  },
+  {
+    id: "mail",
+    label: "Mail",
+    kind: "text",
+    raw: (row) => (row.mails ?? []).map((mail) => mail.label).join(" "),
+    text: (row) => (row.mails ?? []).map((mail) => mail.label).join(", ") || "—",
+    render: (row) => <MailSendPills mails={row.mails} />,
   },
 ];
 

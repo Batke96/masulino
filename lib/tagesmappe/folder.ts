@@ -35,20 +35,27 @@ export type PartyPage = {
   kind: "party";
   title: string;
   reference: string;
-  when: string;
-  party: string;
-  details: string[];
-  guests: number;
+  window: string;
+  table: string;
+  packageName: string;
+  adultFlatRate: boolean;
   coupons: string | null;
+  children: number;
+  toddlers: number;
+  adults: number;
+  honoree: string;
+  guests: number;
   note: string;
 };
 
 export type TablePlanRow = {
   table: string;
-  honoree: string;
+  name: string;
   packageName: string;
-  counts: string;
-  extra: string;
+  children: number;
+  toddlers: number;
+  adults: number;
+  adultFlatRate: boolean;
 };
 
 export type TablePlanPage = {
@@ -191,21 +198,25 @@ export function buildTagesmappe(input: {
     });
   }
 
-  active.forEach((booking, index) => {
+  active.forEach((booking) => {
     const number = pages.length + 1;
     const coupons = offersCoupons(booking.packageName) ? couponLine(booking.children) : null;
     pages.push({
       kind: "party",
       title: `Seite ${number} – ${booking.name}`,
       reference: booking.reference,
-      when: whenLine(input.dateIso, booking),
-      party: partyLine(booking),
-      details: partyDetails(booking),
-      guests: booking.children + booking.toddlers + booking.adults,
+      window: windowSpan(input.dateIso, booking),
+      table: tableLabel(booking.tables),
+      packageName: packageLabel(booking.packageName),
+      adultFlatRate: booking.adultFlatRate,
       coupons,
+      children: booking.children,
+      toddlers: booking.toddlers,
+      adults: booking.adults,
+      honoree: booking.honoree,
+      guests: booking.children + booking.toddlers + booking.adults,
       note: handwritingNote,
     });
-    void index;
   });
 
   return {
@@ -271,19 +282,16 @@ function couponLine(children: number): string {
   return `${children} ${noun} vorgesehen · Auswahl vor Ort`;
 }
 
-function partyLine(booking: FolderBooking): string {
-  const toddlers = booking.toddlers > 0 ? ` · ${people(booking.toddlers, "Kleinkind", "Kleinkinder")}` : "";
-  return `${people(booking.children, "Kind", "Kinder")}${toddlers} · ${people(booking.adults, "Erwachsener", "Erwachsene")} · ${packageLabel(booking.packageName)}`;
+export function peopleLabel(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
 }
 
-function partyDetails(booking: FolderBooking): string[] {
-  return [
-    `Buchung ${booking.reference}`,
-    booking.honoree ? `Geburtstagskind ${booking.honoree}` : "",
-    `Beginn ${booking.time}`,
-    tableLabel(booking.tables),
-    booking.adultFlatRate ? "Erwachsenenzusatz ja" : "Erwachsenenzusatz nein",
-  ].filter((line) => line.length > 0);
+export function adultFlatRateLabel(value: boolean): string {
+  return value ? "Ja" : "Nein";
+}
+
+export function tablePlanCounts(row: TablePlanRow): string {
+  return `${row.children} K · ${row.toddlers} KK · ${row.adults} E`;
 }
 
 function planWindows(dateIso: string, bookings: readonly FolderBooking[]): { label: string; start: string; end: string }[] {
@@ -315,24 +323,21 @@ function tableRows(
     for (const table of tables) {
       rows.push({
         table,
-        honoree: booking.honoree || booking.name,
+        name: booking.name,
         packageName: packageLabel(booking.packageName),
-        counts: `${booking.children} K · ${booking.toddlers} KK · ${booking.adults} E`,
-        extra: booking.adultFlatRate ? "Zusatz" : "—",
+        children: booking.children,
+        toddlers: booking.toddlers,
+        adults: booking.adults,
+        adultFlatRate: booking.adultFlatRate,
       });
     }
   }
   return rows.sort((left, right) => left.table.localeCompare(right.table, "de", { numeric: true }));
 }
 
-function people(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function whenLine(dateIso: string, booking: FolderBooking): string {
+function windowSpan(dateIso: string, booking: FolderBooking): string {
   const match = windowsFor(dateIso, booking.kind).find((window) => startsWithin(booking.time, window));
-  const span = match ? windowLabel(match) : booking.time;
-  return `${span} · ${tableLabel(booking.tables)}`;
+  return match ? windowLabel(match) : booking.time;
 }
 
 function tableLabel(tables: readonly string[]): string {

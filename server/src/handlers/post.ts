@@ -9,10 +9,16 @@ import {
   sendLetter,
 } from "@masulino/mailbox";
 import {
+  listMailboxAssets,
+  promoPreview,
+  readMailboxAssetPreview,
   readMailboxCompose,
+  removeMailboxAsset,
   removeMailboxTemplate,
+  saveMailboxAsset,
   saveMailboxSignature,
   saveMailboxTemplate,
+  sendPromoMail,
   withSignature,
 } from "@masulino/reservations";
 import { randomUUID } from "node:crypto";
@@ -185,6 +191,91 @@ export async function handlePostTemplateSave(request: Request): Promise<Response
       correlationId: randomUUID(),
     });
     return json({ template });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostPromoPreview(request: Request): Promise<Response> {
+  try {
+    const current = await actor(request);
+    await readMailboxCompose(current);
+    const url = new URL(request.url);
+    const kind = url.searchParams.get("kind") === "kita" ? "kita" : "birthday";
+    const paket = url.searchParams.get("paket") === "Comfort" ? "Comfort" : "Deluxe";
+    const mail = promoPreview(kind, paket);
+    return json({ html: mail.html, subject: mail.subject, text: mail.text });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostPromoSend(request: Request): Promise<Response> {
+  try {
+    const body = await request.json() as { kind?: string; to?: string; paket?: string };
+    await sendPromoMail({
+      actor: await actor(request),
+      kind: body.kind === "kita" ? "kita" : "birthday",
+      to: body.to ?? "",
+      paket: body.paket,
+    });
+    return json({ ok: true });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("SMTP is not configured")) {
+      return json({ error: "unavailable", details: "Der Mailversand ist nicht eingerichtet." }, 503);
+    }
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostAssets(request: Request): Promise<Response> {
+  try {
+    return json({ assets: await listMailboxAssets(await actor(request)) });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostAssetSave(request: Request): Promise<Response> {
+  try {
+    const body = await request.json() as { name?: string; contentType?: string; data?: string };
+    const raw = body.data ?? "";
+    const asset = await saveMailboxAsset({
+      actor: await actor(request),
+      name: body.name ?? "",
+      contentType: body.contentType ?? "",
+      data: Buffer.from(raw, "base64"),
+      correlationId: randomUUID(),
+    });
+    return json({ asset });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostAssetRemove(request: Request): Promise<Response> {
+  try {
+    const body = await request.json() as { id?: string };
+    await removeMailboxAsset({
+      actor: await actor(request),
+      id: body.id ?? "",
+      correlationId: randomUUID(),
+    });
+    return json({ ok: true });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePostAssetPreview(request: Request, id: string): Promise<Response> {
+  try {
+    const file = await readMailboxAssetPreview(await actor(request), id);
+    return new Response(new Uint8Array(file.content), {
+      headers: {
+        "content-type": file.contentType,
+        "cache-control": "private, max-age=60",
+      },
+    });
   } catch (error) {
     return errorResponse(error);
   }

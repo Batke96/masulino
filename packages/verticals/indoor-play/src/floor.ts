@@ -24,3 +24,10 @@ export function floorModules(): Array<{ table: number; module: number; seats: nu
     name: `Tisch ${seat.id}`,
   }));
 }
+
+/** People on a booking divided by the seats of the tables assigned to it. */
+export function seatFill(tables: readonly number[], people: number): { seats: number; ratio: number | null } {
+  const seats = tables.reduce((sum, id) => sum + (floorTables.find((table) => table.id === id)?.seats ?? 0), 0);
+  if (seats <= 0) return { seats: 0, ratio: null };
+  return { seats, ratio: people / seats };
+}

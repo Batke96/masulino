@@ -6,10 +6,10 @@ colors:
   background: "#ffffff"
   foreground: "#242732"
   text: "#252937"
-  text-secondary: "#70798b"
+  text-secondary: "#666e7f"
   primary: "#ef603b"
   primary-foreground: "#ffffff"
-  ring: "#ee714f"
+  ring: "#e06a4a"
   ink: "#2c3040"
   ink-hover: "#151928"
   navy: "#222a44"
@@ -17,9 +17,9 @@ colors:
   destructive-bg: "color-mix(in srgb, #a33b32 18%, white)"
   success: "#33775a"
   success-bg: "#eaf5ef"
-  warning: "#926916"
+  warning: "#8e6615"
   warning-bg: "#fff3d9"
-  status-high: "#a7582c"
+  status-high: "#a2552b"
   status-high-bg: "#fff0e7"
   info: "#496ca4"
   info-bg: "#eaf1fe"
@@ -31,6 +31,8 @@ colors:
   accent: "#f0f1f5"
   accent-foreground: "#262934"
   sidebar-accent: "#fff0ea"
+  sidebar-accent-foreground: "#bb4b2e"
+  ink-foreground: "#ffffff"
 typography:
   display:
     fontFamily: "Inter, Aptos, Segoe UI, Arial, sans-serif"
@@ -133,7 +135,7 @@ components:
 
 Masulino Operate ist eine ruhige, belastbare Arbeitsfläche für deutschsprachige Mitarbeitende am Empfang und im Backoffice. Wie eine gut organisierte Empfangstheke zeigt das System zuerst, was für den heutigen Betrieb zählt: klare Aufgaben, stabile Navigation, lesbare Zustände und eindeutige nächste Schritte.
 
-Kühles Papier, weiße Arbeitsflächen, Haarlinien und eine einzelne korallfarbene Stimme bilden die visuelle Basis. Die Oberfläche ist kompakt, aber nicht gedrängt; Hierarchie entsteht durch Typografie, Einzüge und semantische Zustände, nicht durch Dekoration. Die CSS-Tokens unter `app/styles/tokens/` sind normativ; bei einer Abweichung gewinnt immer der Token.
+Der Arbeitsplatz hat zwei Erscheinungen auf denselben Rollen. Der Tag ist kühles Papier, weiße Flächen, Haarlinien und eine einzelne korallfarbene Stimme. Die Nacht senkt denselben Raum auf Navy und hebt verbindliche Aktionen hell hervor. Die Oberfläche ist kompakt, aber nicht gedrängt; Hierarchie entsteht durch Typografie, Einzüge und semantische Zustände, nicht durch Dekoration. Die CSS-Tokens unter `app/styles/tokens/` sind normativ; bei einer Abweichung gewinnt immer der Token.
 
 **Key Characteristics:**
 - Kühler Arbeitsgrund mit weißen, flachen Flächen und feinen Grenzen.
@@ -147,9 +149,10 @@ Kühles Papier, weiße Arbeitsflächen, Haarlinien und eine einzelne korallfarbe
 Die Palette trennt Marke, Arbeitsmaterial und Betriebszustand klar. Korall ist die einzige warme Akzentstimme; Navy ist eine dunkle Spezialfläche, kein zweiter Akzent.
 
 ### Primary
-- **Masulino-Korall** (`primary`): Marke, aktive Navigation und führende Aktion.
+- **Masulino-Korall** (`primary`): Marke und führende Fläche. Große Korallschrift bleibt auf dieser Rolle.
 - **Korall-Ring** (`ring`): alleinige Quelle des sichtbaren Tastaturfokus und der akzentuierten Hover-Grenze.
 - **Korall-Waschung** (`sidebar-accent`): leiser Hintergrund für aktive Navigation und assistierende Hinweise.
+- **Korallschrift** (`sidebar-accent-foreground`): dunklere Korallstufe für aktive Navigation und kleine Korallbeschriftung am Tag. In der Nacht bleibt die Rolle bei `primary`.
 
 ### Secondary
 - **Theken-Tinte** (`ink`, `ink-hover`): dunkle, hochverbindliche Arbeitsaktionen.
@@ -172,6 +175,11 @@ Die Palette trennt Marke, Arbeitsmaterial und Betriebszustand klar. Korall ist d
 
 ### Named Rules
 **The One Accent Rule.** Neue UI verwendet `primary` als einzige warme Akzentstimme. Navy und Statusfarben bleiben an ihre semantischen Rollen gebunden.
+
+**The Two Appearances Rule.** `:root` ist der Tag, `.dark` die Nacht. Beide belegen dieselben Rollen. `--ink-foreground` ist die Schrift auf einer gefüllten Arbeitsaktion: weiß am Tag, die alte Nachttinte in der Nacht. Der Schalter in der Seitenleiste setzt die Wahl; ohne gespeicherte Wahl gilt die Systemeinstellung.
+
+### Nacht
+Die Nacht ist kein invertiertes Papier. Der Raum (`canvas`) liegt tiefer als Navy, die Arbeitsflächen (`background`) heben sich eine Stufe davon ab. Korall bleibt `#ef603b`. Verbindliche Aktionen (`ink`) werden helles Papier mit dunkler Schrift, Statusfarben werden lesbare Töne auf tiefen Wäschen, und Navy wird zur beleuchteten Sonderfläche, damit Konzepttafel und Diagramme nicht im Raum verschwinden. Saalplanfarben bleiben lokal und wechseln nicht mit.
 
 **The Local Data Color Rule.** Die Saalplanfarben für freie, reservierte und gebuchte Tische sowie Aquarium, Wände und Raumkörper sind lokale Diagrammfarben. Die Berichtskategorien in `components/reports/kasse-tab.tsx` sind ebenfalls lokal; beide Gruppen werden weder zu globalen UI-Tokens noch auf Statusfarben umgedeutet.
 
@@ -279,7 +287,7 @@ Komponenten teilen dieselben Farb-, Typografie-, Zustands-, Elevations- und Bewe
 
 ### Navigation
 - **Style:** Stabile Reihenfolge, 14px Beschriftung, 8px Radius und neutraler Ruhezustand.
-- **State:** Hover verwendet `muted`; aktiv verwendet `sidebar-accent`, `primary` und Gewicht 600. Die Seitenleiste wird auf kompakten Breiten zur Icon-Leiste und auf Mobilgeräten zum Sheet.
+- **State:** Hover verwendet `muted`; aktiv verwendet `sidebar-accent`, `sidebar-accent-foreground` und Gewicht 600. Die Seitenleiste wird auf kompakten Breiten zur Icon-Leiste und auf Mobilgeräten zum Sheet.
 
 ### Dialogs, Menus & Sheets
 - **Depth:** Menüs verwenden `floating`, Dialoge und Sheets `overlay`.

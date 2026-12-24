@@ -193,6 +193,7 @@ export function ViewCard({
   facts,
   people,
   details,
+  mails,
 }: {
   name: string
   birthday: boolean
@@ -205,6 +206,7 @@ export function ViewCard({
   facts: ViewFact[]
   people: ViewFact[]
   details: ViewFact[]
+  mails?: ReactNode
 }) {
   const Kind = birthday ? Cake : School
   const [map, setMap] = useState<MapId>("info")
@@ -228,6 +230,7 @@ export function ViewCard({
         <div className="view-card-actions">{actions}</div>
       </header>
       <DialogDescription className="sr-only">{description}</DialogDescription>
+      {mails ? <div className="view-card-mails">{mails}</div> : null}
       {notice}
       <div className="view-card-maps" role="tablist" aria-label="Karteninhalt">
         {maps.map((item) => (

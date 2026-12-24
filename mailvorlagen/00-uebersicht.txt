@@ -1,0 +1,29 @@
+Automatische Mails von Masulino
+Stand: lokale Datenbank, eine Spielwelt. Der Wortlaut entspricht den eingebauten Vorlagen.
+
+Platzhalter, die beim Versand ersetzt werden:
+{Name}    Name der buchenden Person, bei der Bewerbung der Bewerbername
+{Paket}   Paketname
+{Termin}  Datum und Uhrzeit, zum Beispiel 09.12.2026 um 14:30 Uhr
+{Datum}   Datum, zum Beispiel 09.12.2026
+{Grund}   Ablehnungsgrund. Die Zeile entfällt, wenn keiner erfasst ist.
+{Buchung} Buchungsnummer
+{Link}    Link zum Ändern der Buchung. Die Zeile entfällt, wenn keiner vorliegt.
+{Stelle}  Stellenbezeichnung, nur in der Bewerbungsmail
+
+Gast-Mails (in den Einstellungen änderbar)
+Aktiv
+  annahme.txt        Beim Annehmen einer Anfrage und beim Bestätigen einer Buchung.
+  erinnerung.txt     Einen Tag vor dem Termin, um 09:00 Uhr.
+  ablehnung.txt      Beim Ablehnen einer Anfrage.
+  stornierung.txt    Beim Entfernen einer bestätigten Buchung.
+Vorhanden, Versand aus
+  eingang.txt        Wenn eine Website-Anfrage eingeht.
+  verschiebung.txt   Wenn ein Termin verschoben wird.
+  bewerbung.txt      Wenn eine Bewerbung eingeht.
+
+Konto-Mails (fester Text im Programm, nicht in den Mail-Einstellungen)
+  passwort.txt       Nach „Passwort vergessen“. Der Link gilt 30 Minuten und einmal.
+  einladung.txt      Wenn eine Person zum Arbeitsplatz eingeladen wird. Der Link gilt 7 Tage.
+
+Kampagnen-Vorschläge im Arbeitsplatz versenden nichts. Dafür gibt es keine Versandvorlage.

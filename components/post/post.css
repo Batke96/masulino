@@ -293,6 +293,34 @@
   background: transparent;
 }
 
+.post-promo {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.post-promo-frame {
+  width: 100%;
+  min-height: 36rem;
+  border: 0;
+  background: transparent;
+}
+
+.post-asset-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.post-asset-thumb {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
 .post-meta {
   color: var(--text-secondary);
   font-size: var(--text-meta);

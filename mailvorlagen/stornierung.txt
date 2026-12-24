@@ -1,0 +1,10 @@
+Betreff: Stornierung Ihrer Buchung
+
+Hallo {Name},
+
+Ihre Buchung ({Paket}) am {Termin} wurde storniert.
+
+Stornierungen und Terminänderungen bitte telefonisch oder per E-Mail an info@masulino.de. Bis 7 Tage vor dem Termin ist eine kostenfreie Stornierung möglich. Bei späterer Absage oder Nichterscheinen behalten wir uns vor, die vereinbarte Leistung ganz oder teilweise in Rechnung zu stellen. Umbuchungen auf einen anderen Termin sind nach Verfügbarkeit möglich und gelten als neue Vereinbarung.
+
+Viele Grüße
+Ihr Masulino-Team

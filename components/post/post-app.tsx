@@ -7,12 +7,13 @@ import { ItMails } from "@/components/it/it-mails";
 import { Block } from "@/components/ui/block";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { PostComposeDesk } from "@/components/post/post-compose";
+import { PostPromo } from "@/components/post/post-promo";
 import { Postfach } from "@/components/post/postfach";
 
 const areas = [
   { value: "inbox", label: "Postfach" },
   { value: "automatic", label: "Automatische Mails" },
-  { value: "promo", label: "Werbemails" },
+  { value: "promo", label: "Bilder" },
   { value: "dispatch", label: "Werbeversand" },
 ] as const;
 
@@ -54,15 +55,7 @@ export function PostApp() {
         </>
       ) : null}
       {tab === "automatic" ? <ItMails /> : null}
-      {tab === "promo" ? (
-        <Block title="Werbemails" note="Es wird nichts versendet.">
-          <div className="empty-state">
-            <Mail size={26} strokeWidth={1.8} />
-            <h3>Noch keine Werbemail</h3>
-            <p>Vorlagen für Aktionen stehen hier, sobald ein Versand angebunden ist.</p>
-          </div>
-        </Block>
-      ) : null}
+      {tab === "promo" ? <PostPromo /> : null}
       {tab === "dispatch" ? (
         <Block title="Werbeversand" note="Es wird nichts versendet.">
           <div className="empty-state">

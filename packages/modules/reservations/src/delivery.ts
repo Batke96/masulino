@@ -1,8 +1,10 @@
 import {
   AppError,
   birthdayPackages,
+  confirmationRuleKey,
   formatGermanDate,
   formatReservationMail,
+  isConfirmationMailRule,
   venueCancellationPolicy,
   windowStart,
   type MailRuleEvent,
@@ -25,6 +27,8 @@ import {
   readMailRulesForEvent,
   reminderSchedule,
 } from "./mail-rules";
+import { renderSystemMail } from "./designed-mail";
+import { promisedBookingMinor } from "./report";
 import { readSmtpConfig, sendSmtpMail } from "./smtp";
 import { issueEditToken } from "./guest-edit";
 import { reminderAt } from "./time";
@@ -52,16 +56,46 @@ type ReservationRow = {
   package_name_snapshot: string;
   local_date: string;
   starts_at: Date;
+  ends_at: Date;
   timezone: string;
   cancellation_policy: string | null;
+  honoree_first_name: string | null;
+  honoree_age: number | null;
+  children_count: number;
+  toddler_count: number;
+  adult_count: number;
+  adult_flat_rate: boolean;
+  adult_flat_total_minor: number;
+  price_minor_snapshot: number;
+  notes: string;
 };
+
+function noteValue(notes: string, label: string): string {
+  const match = notes.match(new RegExp(`^${label}:\\s*(.+)$`, "m"));
+  return match?.[1]?.trim() ?? "";
+}
+
+function noteCount(notes: string, label: string): number | undefined {
+  const raw = noteValue(notes, label);
+  if (!/^\d+$/.test(raw)) return undefined;
+  return Number(raw);
+}
+
+function noteEuroMinor(notes: string): number | undefined {
+  const raw = noteValue(notes, "Vorschau der Website");
+  const match = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*€$/.exec(raw);
+  if (!match) return undefined;
+  return Number(match[1]!.replaceAll(".", "")) * 100 + Number(match[2]);
+}
 
 async function loadMailContext(tx: Tx, input: DeliveryInput): Promise<ReservationMailPayload | null> {
   const found = await rows<ReservationRow>(
     tx,
     sql`
       select r.organizer_email, r.organizer_name, r.package_name_snapshot, r.local_date::text as local_date,
-             r.starts_at, l.timezone, v.cancellation_policy
+             r.starts_at, r.ends_at, l.timezone, v.cancellation_policy, r.honoree_first_name, r.honoree_age,
+             r.children_count, r.toddler_count, r.adult_count, r.adult_flat_rate, r.adult_flat_total_minor,
+             r.price_minor_snapshot, r.notes
       from reservations r
       join locations l on l.tenant_id = r.tenant_id and l.id = r.location_id
       left join venue_rules v on v.id = r.rule_id
@@ -74,8 +108,11 @@ async function loadMailContext(tx: Tx, input: DeliveryInput): Promise<Reservatio
   const timezone = input.timezone || row.timezone || "Europe/Berlin";
   const localDate = input.localDate || row.local_date;
   const localTime = reservationLocalTime(row.starts_at, timezone);
+  const notes = row.notes ?? "";
+  const kita = confirmationRuleKey(row.package_name_snapshot) === "confirmation_kita";
+  const websiteTotal = noteEuroMinor(notes);
   return {
-    kind: "confirmation",
+    kind: confirmationRuleKey(row.package_name_snapshot),
     to: row.organizer_email,
     organizerName: row.organizer_name,
     reference: input.reference,
@@ -85,6 +122,20 @@ async function loadMailContext(tx: Tx, input: DeliveryInput): Promise<Reservatio
     cancellationPolicy: row.cancellation_policy || venueCancellationPolicy,
     reservationId: input.reservationId,
     version: input.version,
+    localEndTime: reservationLocalTime(row.ends_at, timezone),
+    honoreeName: row.honoree_first_name?.trim() ?? "",
+    honoreeAge: row.honoree_age,
+    childrenCount: row.children_count,
+    toddlerCount: row.toddler_count,
+    adultCount: row.adult_count,
+    adultFlatRate: row.adult_flat_rate,
+    totalMinor: kita
+      ? websiteTotal ?? promisedBookingMinor(row.price_minor_snapshot, row.children_count, row.adult_flat_total_minor)
+      : promisedBookingMinor(row.price_minor_snapshot, row.children_count, row.adult_flat_total_minor),
+    institution: kita ? noteValue(notes, "Einrichtung") : undefined,
+    institutionKind: kita ? noteValue(notes, "Art") : undefined,
+    educators: kita ? noteCount(notes, "Pädagogen") : undefined,
+    companions: kita ? noteCount(notes, "Begleitpersonen") : undefined,
   };
 }
 
@@ -142,6 +193,7 @@ async function enqueueJob(
       last_error = null,
       locked_at = null,
       locked_by = null
+    where outbox_jobs.status <> 'succeeded'
   `);
 }
 
@@ -159,10 +211,12 @@ async function enqueueForEvent(
     payload: ReservationMailPayload;
     localDate?: string;
     timezone?: string;
+    confirmationKey?: string;
   },
 ): Promise<void> {
   const rules = await readMailRulesForEvent(tx, args.tenantId, args.event);
   for (const rule of rules) {
+    if (args.confirmationKey && isConfirmationMailRule(rule.key) && rule.key !== args.confirmationKey) continue;
     const next = payloadWithRule(rule, { ...args.payload, kind: rule.key });
     if (!next) continue;
     await enqueueJob(tx, {
@@ -185,12 +239,14 @@ export async function enqueueConfirmationAndReminder(tx: Tx, input: DeliveryInpu
   const timezone = input.timezone || "Europe/Berlin";
   const localDate = input.localDate || base.localDate;
   const payload = await withGuestLink(tx, { ...input, localDate, timezone }, base);
+  const confirmationKey = confirmationRuleKey(payload.packageName);
   await enqueueForEvent(tx, {
     tenantId: input.tenantId,
     event: "reservation.confirmed",
-    systemKey: "confirmation",
+    systemKey: confirmationKey,
     idempotencyKey: `reservation.confirmation:${input.reservationId}:v${input.version}`,
-    payload,
+    payload: { ...payload, kind: confirmationKey },
+    confirmationKey,
   });
   await enqueueForEvent(tx, {
     tenantId: input.tenantId,
@@ -342,7 +398,7 @@ export async function enqueueRescheduled(tx: Tx, input: DeliveryInput): Promise<
   });
 }
 
-function parsePayload(raw: unknown): ReservationMailPayload {
+export function parseReservationMailPayload(raw: unknown): ReservationMailPayload {
   if (!raw || typeof raw !== "object") throw new Error("Invalid outbox payload");
   const value = raw as Partial<ReservationMailPayload>;
   const reference = value.reference?.trim() ?? "";
@@ -372,6 +428,18 @@ function parsePayload(raw: unknown): ReservationMailPayload {
     templateSubject: value.templateSubject?.trim() || undefined,
     templateText: value.templateText?.trim() || undefined,
     guestLink: value.guestLink?.trim() || undefined,
+    localEndTime: value.localEndTime?.trim() || undefined,
+    honoreeName: value.honoreeName?.trim() || undefined,
+    honoreeAge: value.honoreeAge ?? undefined,
+    childrenCount: value.childrenCount,
+    toddlerCount: value.toddlerCount,
+    adultCount: value.adultCount,
+    adultFlatRate: value.adultFlatRate,
+    totalMinor: value.totalMinor,
+    institution: value.institution?.trim() || undefined,
+    institutionKind: value.institutionKind?.trim() || undefined,
+    educators: value.educators,
+    companions: value.companions,
   };
 }
 
@@ -382,14 +450,22 @@ export async function handleOutboxJob(job: {
   payload: unknown;
   attempts: number;
   max_attempts: number;
+  idempotency_key?: string;
 }): Promise<void> {
   if (!(mailOutboxTypes as readonly string[]).includes(job.job_type)) {
     return;
   }
-  const payload = parsePayload(job.payload);
+  const payload = parseReservationMailPayload(job.payload);
   const mail = formatReservationMail(payload);
   readSmtpConfig();
-  await sendSmtpMail({ to: payload.to, subject: mail.subject, text: mail.text });
+  const designed = renderSystemMail(payload);
+  await sendSmtpMail({
+    to: payload.to,
+    subject: mail.subject,
+    text: mail.text,
+    html: designed?.html,
+    attachments: designed?.images,
+  });
 }
 
 export type DeliveryRow = {

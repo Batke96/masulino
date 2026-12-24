@@ -83,6 +83,12 @@
   color: var(--ink);
 }
 
+.view-card .view-card-mails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .view-card .view-card-reason {
   margin: 0;
   font-size: var(--text-label);
@@ -112,12 +118,12 @@
 
 .view-card .view-card-map[aria-selected="true"] {
   background: var(--ink);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .view-card .view-card-map[aria-selected="true"]:hover {
   background: var(--ink-hover);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .view-card .view-card-empty {

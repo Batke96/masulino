@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bookingMailExample,
+  confirmationRuleKey,
   defaultMailRule,
   defaultMailRules,
   fillMailTemplate,
@@ -39,7 +40,9 @@ describe("automatic mail placeholders", () => {
   it("starts the new system rules switched off", () => {
     const rules = defaultMailRules();
     expect(rules.map((rule) => rule.key)).toEqual([
-      "confirmation",
+      "confirmation_comfort",
+      "confirmation_deluxe",
+      "confirmation_kita",
       "reminder",
       "rejection",
       "cancellation",
@@ -47,10 +50,18 @@ describe("automatic mail placeholders", () => {
       "reschedule",
       "application",
     ]);
-    expect(defaultMailRule("confirmation").enabled).toBe(true);
+    expect(defaultMailRule("confirmation_deluxe").enabled).toBe(true);
+    expect(defaultMailRule("confirmation_comfort").enabled).toBe(true);
+    expect(defaultMailRule("confirmation_kita").enabled).toBe(true);
     expect(defaultMailRule("intake").enabled).toBe(false);
     expect(defaultMailRule("reschedule").enabled).toBe(false);
     expect(defaultMailRule("application").enabled).toBe(false);
     expect(defaultMailRule("intake").event).toBe("website_request.received");
+  });
+
+  it("picks the Annahme that belongs to the booked package", () => {
+    expect(confirmationRuleKey("Geburtstag Comfort")).toBe("confirmation_comfort");
+    expect(confirmationRuleKey("Geburtstag Deluxe")).toBe("confirmation_deluxe");
+    expect(confirmationRuleKey("Kita- und Schulbesuch")).toBe("confirmation_kita");
   });
 });

@@ -13,10 +13,12 @@ import {
   cancelReservation,
   createStaffBooking,
   dailyView,
+  mailSendsByReservation,
   readBookedValueReport,
   readReservation,
   staffSlotAvailability,
   upcomingView,
+  type MailSendBadge,
 } from "@masulino/reservations";
 import {
   listLocationAvailability,
@@ -46,6 +48,7 @@ export type BookingViewModel = {
   honoreeFirstName: string;
   adultFlatRate: boolean;
   tables: string[];
+  mails: MailSendBadge[];
 };
 
 function bookingColor(packageName: string, status: string): string {
@@ -78,7 +81,21 @@ function toBookingView(row: Awaited<ReturnType<typeof dailyView>>[number]): Book
     honoreeFirstName: row.honoreeFirstName,
     adultFlatRate: row.adultFlatRate,
     tables: row.tables,
+    mails: [],
   };
+}
+
+async function withBookingMails<T extends BookingViewModel>(
+  actor: ActorContext,
+  locationId: string,
+  bookings: T[],
+): Promise<T[]> {
+  const mails = await mailSendsByReservation({
+    actor,
+    locationId,
+    reservationIds: bookings.map((row) => row.id),
+  });
+  return bookings.map((row) => ({ ...row, mails: mails.get(row.id) ?? [] }));
 }
 
 function todayInTimezone(timezone: string): string {
@@ -169,7 +186,7 @@ export async function handleSection(
             source: "live",
             section,
             fromDate: from,
-            bookings: filtered,
+            bookings: await withBookingMails(actor, locationId, filtered),
           });
         }
         const rows = await dailyView({ actor, locationId, localDate });
@@ -182,7 +199,7 @@ export async function handleSection(
           source: "live",
           section,
           localDate,
-          bookings: filtered,
+          bookings: await withBookingMails(actor, locationId, filtered),
         });
       }
       case "team": {

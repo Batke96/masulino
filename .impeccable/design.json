@@ -1,9 +1,84 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-21T18:32:00+01:00",
+  "generatedAt": "2026-12-24T22:07:03.255Z",
   "title": "Design System: Masulino Operate",
   "extensions": {
     "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Kühles Papier",
+        "canonical": "#f6f7fa",
+        "tonalRamp": [
+          "#202126",
+          "#383a41",
+          "#53555e",
+          "#70727b",
+          "#92949c",
+          "#b5b7be",
+          "#d8dae0",
+          "#f6f7fa"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Weiße Fläche",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#595959",
+          "#767676",
+          "#969696",
+          "#b8b8b8",
+          "#dcdcdc",
+          "#ffffff"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Vordergrundtinte",
+        "canonical": "#242732",
+        "tonalRamp": [
+          "#12151c",
+          "#1d212b",
+          "#2b303f",
+          "#424755",
+          "#616570",
+          "#898c95",
+          "#b5b7bd",
+          "#e7e8eb"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Texttinte",
+        "canonical": "#252937",
+        "tonalRamp": [
+          "#12151c",
+          "#1d212b",
+          "#2b303f",
+          "#424755",
+          "#616570",
+          "#898c95",
+          "#b5b7bd",
+          "#e7e8eb"
+        ]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "Sekundärtinte",
+        "canonical": "#666e7f",
+        "tonalRamp": [
+          "#1f232c",
+          "#343944",
+          "#4b525f",
+          "#666e7f",
+          "#979ca8",
+          "#bcbfc7",
+          "#dadce0",
+          "#f3f3f5"
+        ]
+      },
       "primary": {
         "role": "primary",
         "displayName": "Masulino-Korall",
@@ -19,34 +94,34 @@
           "#fee4dc"
         ]
       },
+      "primary-foreground": {
+        "role": "neutral",
+        "displayName": "Helle Schrift auf Korall und Tinte",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#595959",
+          "#767676",
+          "#969696",
+          "#b8b8b8",
+          "#dcdcdc",
+          "#ffffff"
+        ]
+      },
       "ring": {
         "role": "primary",
         "displayName": "Korall-Ring",
-        "canonical": "#ee714f",
+        "canonical": "#e06a4a",
         "tonalRamp": [
-          "#421d13",
-          "#6d3020",
-          "#98432d",
-          "#c4563a",
-          "#ee714f",
-          "#f3987f",
-          "#f9bead",
-          "#fde6de"
-        ]
-      },
-      "sidebar-accent": {
-        "role": "primary",
-        "displayName": "Korall-Waschung",
-        "canonical": "#fff0ea",
-        "tonalRamp": [
-          "#35231d",
-          "#5b3c32",
-          "#825649",
-          "#aa7160",
-          "#d39480",
-          "#e8b6a6",
-          "#f6d5ca",
-          "#fff0ea"
+          "#332323",
+          "#64372e",
+          "#9e4f3b",
+          "#e06a4a",
+          "#ea9a84",
+          "#f1bdaf",
+          "#f8dbd4",
+          "#fdf3f1"
         ]
       },
       "ink": {
@@ -157,16 +232,16 @@
       "warning": {
         "role": "tertiary",
         "displayName": "Warnung",
-        "canonical": "#926916",
+        "canonical": "#8e6615",
         "tonalRamp": [
-          "#2c1f06",
-          "#4a350b",
-          "#684b10",
-          "#926916",
-          "#b48b3b",
-          "#d1ad6b",
-          "#e8d1a6",
-          "#f8efd9"
+          "#26221b",
+          "#443519",
+          "#664c17",
+          "#8e6615",
+          "#b29760",
+          "#cdbc98",
+          "#e4dac7",
+          "#f6f3ec"
         ]
       },
       "warning-bg": {
@@ -187,16 +262,16 @@
       "status-high": {
         "role": "tertiary",
         "displayName": "Hohe Aufmerksamkeit",
-        "canonical": "#a7582c",
+        "canonical": "#a2552b",
         "tonalRamp": [
-          "#32190c",
-          "#542a15",
-          "#783d1e",
-          "#a7582c",
-          "#c77b52",
-          "#dda382",
-          "#edc9b3",
-          "#fae9df"
+          "#291f1e",
+          "#4c2f22",
+          "#744126",
+          "#a2552b",
+          "#c08b6f",
+          "#d6b4a2",
+          "#e9d6cc",
+          "#f8f1ee"
         ]
       },
       "status-high-bg": {
@@ -242,81 +317,6 @@
           "#99aed2",
           "#c3d0e6",
           "#edf2f9"
-        ]
-      },
-      "canvas": {
-        "role": "neutral",
-        "displayName": "Kühles Papier",
-        "canonical": "#f6f7fa",
-        "tonalRamp": [
-          "#202126",
-          "#383a41",
-          "#53555e",
-          "#70727b",
-          "#92949c",
-          "#b5b7be",
-          "#d8dae0",
-          "#f6f7fa"
-        ]
-      },
-      "background": {
-        "role": "neutral",
-        "displayName": "Weiße Fläche",
-        "canonical": "#ffffff",
-        "tonalRamp": [
-          "#242424",
-          "#3d3d3d",
-          "#595959",
-          "#767676",
-          "#969696",
-          "#b8b8b8",
-          "#dcdcdc",
-          "#ffffff"
-        ]
-      },
-      "foreground": {
-        "role": "neutral",
-        "displayName": "Vordergrundtinte",
-        "canonical": "#242732",
-        "tonalRamp": [
-          "#12151c",
-          "#1d212b",
-          "#2b303f",
-          "#424755",
-          "#616570",
-          "#898c95",
-          "#b5b7bd",
-          "#e7e8eb"
-        ]
-      },
-      "text": {
-        "role": "neutral",
-        "displayName": "Texttinte",
-        "canonical": "#252937",
-        "tonalRamp": [
-          "#12151c",
-          "#1d212b",
-          "#2b303f",
-          "#424755",
-          "#616570",
-          "#898c95",
-          "#b5b7bd",
-          "#e7e8eb"
-        ]
-      },
-      "text-secondary": {
-        "role": "neutral",
-        "displayName": "Sekundärtinte",
-        "canonical": "#70798b",
-        "tonalRamp": [
-          "#1d2026",
-          "#30343e",
-          "#464b58",
-          "#606674",
-          "#70798b",
-          "#979daa",
-          "#bdc1c9",
-          "#e9eaed"
         ]
       },
       "border": {
@@ -424,9 +424,39 @@
           "#e7e8eb"
         ]
       },
-      "primary-foreground": {
+      "sidebar-accent": {
+        "role": "primary",
+        "displayName": "Korall-Waschung",
+        "canonical": "#fff0ea",
+        "tonalRamp": [
+          "#35231d",
+          "#5b3c32",
+          "#825649",
+          "#aa7160",
+          "#d39480",
+          "#e8b6a6",
+          "#f6d5ca",
+          "#fff0ea"
+        ]
+      },
+      "sidebar-accent-foreground": {
+        "role": "primary",
+        "displayName": "Korallschrift",
+        "canonical": "#bb4b2e",
+        "tonalRamp": [
+          "#2d1e1f",
+          "#562b23",
+          "#853a28",
+          "#bb4b2e",
+          "#d18571",
+          "#e1b0a3",
+          "#efd4cd",
+          "#faf1ee"
+        ]
+      },
+      "ink-foreground": {
         "role": "neutral",
-        "displayName": "Helle Schrift auf Korall und Tinte",
+        "displayName": "Schrift auf Tinte",
         "canonical": "#ffffff",
         "tonalRamp": [
           "#242424",
@@ -470,22 +500,42 @@
       {
         "name": "control",
         "value": "0 1px 3px color-mix(in srgb, var(--foreground) 8%, transparent)",
-        "purpose": "Leichter Halt für Felder, Outline-Aktionen und kleine eingebettete Elemente."
+        "purpose": "Leichter Halt für Felder, Outline-Aktionen und kleine eingebettete Elemente am Tag."
       },
       {
         "name": "floating",
         "value": "0 8px 24px color-mix(in srgb, var(--foreground) 10%, transparent)",
-        "purpose": "Menüs, Auswahlflächen, Composer und schwebende Vorschauen."
+        "purpose": "Menüs, Auswahlflächen, Composer und schwebende Vorschauen am Tag."
       },
       {
         "name": "overlay",
         "value": "0 18px 48px color-mix(in srgb, var(--foreground) 16%, transparent)",
-        "purpose": "Dialoge und Sheets über dem Arbeitsplatz."
+        "purpose": "Dialoge und Sheets über dem Arbeitsplatz am Tag."
       },
       {
         "name": "card-hover",
         "value": "0 9px 20px color-mix(in srgb, var(--foreground) 6%, transparent)",
-        "purpose": "Ausschließlich als Hover-Reaktion einer interaktiven Karte."
+        "purpose": "Ausschließlich als Hover-Reaktion einer interaktiven Karte am Tag."
+      },
+      {
+        "name": "control-night",
+        "value": "0 1px 3px color-mix(in srgb, black 40%, transparent)",
+        "purpose": "Dieselbe Control-Rolle in der Nacht, mit schwarzer statt tintenbasierter Schattierung."
+      },
+      {
+        "name": "floating-night",
+        "value": "0 12px 32px color-mix(in srgb, black 48%, transparent)",
+        "purpose": "Dieselbe Floating-Rolle in der Nacht."
+      },
+      {
+        "name": "overlay-night",
+        "value": "0 18px 48px color-mix(in srgb, black 58%, transparent)",
+        "purpose": "Dieselbe Overlay-Rolle in der Nacht."
+      },
+      {
+        "name": "card-hover-night",
+        "value": "0 9px 20px color-mix(in srgb, black 36%, transparent)",
+        "purpose": "Dieselbe Card-Hover-Rolle in der Nacht."
       }
     ],
     "motion": [
@@ -508,6 +558,16 @@
         "name": "easing-standard",
         "value": "cubic-bezier(0.2, 0, 0, 1)",
         "purpose": "Einheitliches Easing für alle Bewegungsrollen."
+      },
+      {
+        "name": "undo-window",
+        "value": "4000ms",
+        "purpose": "Sichtbares Rückgängig-Fenster der Jelly-Lunte."
+      },
+      {
+        "name": "fuse-thickness",
+        "value": "1.5px",
+        "purpose": "Stärke des umlaufenden Luntenstrichs."
       },
       {
         "name": "reduced-motion",
@@ -549,7 +609,7 @@
       "refersTo": "button-dark",
       "description": "Führende oder verbindliche Aktion, randlos auf Theken-Tinte.",
       "html": "<button class=\"ds-jelly-dark\">Fertig</button>",
-      "css": ".ds-jelly-dark{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius-surface,16px);background:var(--ink,#2c3040);color:var(--primary-foreground,#fff);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;box-shadow:none;transition:background var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),color var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-jelly-dark:hover{background:var(--ink-hover,#151928);color:var(--primary-foreground,#fff)}.ds-jelly-dark:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#ee714f);outline-offset:var(--focus-ring-offset,2px)}.ds-jelly-dark:disabled{pointer-events:none;opacity:var(--disabled-opacity,.5)}"
+      "css": ".ds-jelly-dark{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius-surface,16px);background:var(--ink,#2c3040);color:var(--primary-foreground,#fff);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;box-shadow:none;transition:background var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),color var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-jelly-dark:hover{background:var(--ink-hover,#151928);color:var(--primary-foreground,#fff)}.ds-jelly-dark:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#e06a4a);outline-offset:var(--focus-ring-offset,2px)}.ds-jelly-dark:disabled{pointer-events:none;opacity:var(--disabled-opacity,.5)}"
     },
     {
       "name": "JellyButton Soft",
@@ -557,7 +617,7 @@
       "refersTo": "button-secondary",
       "description": "Sekundäre oder umkehrbare Aktion als dunklere Tintenmischung ohne Rand.",
       "html": "<button class=\"ds-jelly-soft\">Abbrechen</button>",
-      "css": ".ds-jelly-soft{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius-surface,16px);background:color-mix(in srgb,var(--ink,#2c3040) 14%,var(--background,#fff));color:var(--ink,#2c3040);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;box-shadow:none;transition:background var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-jelly-soft:hover{background:color-mix(in srgb,var(--ink,#2c3040) 22%,var(--background,#fff));color:var(--ink,#2c3040)}.ds-jelly-soft:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#ee714f);outline-offset:var(--focus-ring-offset,2px)}.ds-jelly-soft:disabled{pointer-events:none;opacity:var(--disabled-opacity,.5)}"
+      "css": ".ds-jelly-soft{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius-surface,16px);background:color-mix(in srgb,var(--ink,#2c3040) 14%,var(--background,#fff));color:var(--ink,#2c3040);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;box-shadow:none;transition:background var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-jelly-soft:hover{background:color-mix(in srgb,var(--ink,#2c3040) 22%,var(--background,#fff));color:var(--ink,#2c3040)}.ds-jelly-soft:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#e06a4a);outline-offset:var(--focus-ring-offset,2px)}.ds-jelly-soft:disabled{pointer-events:none;opacity:var(--disabled-opacity,.5)}"
     },
     {
       "name": "Text Field",
@@ -565,7 +625,7 @@
       "refersTo": "input",
       "description": "Operatives Feld mit gemeinsamem Fokus-, Invalid- und Disabled-Vertrag.",
       "html": "<label class=\"ds-field\">E-Mail<input type=\"email\" placeholder=\"name@masulino.de\" aria-invalid=\"false\"></label>",
-      "css": ".ds-field{display:grid;gap:8px;color:var(--text-secondary,#70798b);font:600 14px/1.4 Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-field input{width:100%;height:36px;padding:8px 12px;border:1px solid var(--input,#e0e2e8);border-radius:var(--radius-control,8px);background:var(--background,#fff);color:var(--text,#252937);box-shadow:var(--elevation-control,0 1px 3px rgb(36 39 50/.08));font:400 14px/1.4 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;transition:border-color var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-field input:focus-visible{border-color:var(--ring,#ee714f);outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#ee714f);outline-offset:var(--focus-ring-offset,2px)}.ds-field input[aria-invalid=true]{border-color:var(--destructive,#a33b32);box-shadow:0 0 0 var(--focus-ring-width,2px) var(--invalid-ring-color,color-mix(in srgb,#a33b32 24%,transparent))}.ds-field input:disabled{pointer-events:none;opacity:var(--disabled-opacity,.5)}"
+      "css": ".ds-field{display:grid;gap:8px;color:var(--text-secondary,#666e7f);font:600 14px/1.4 Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-field input{width:100%;height:36px;padding:8px 12px;border:1px solid var(--input,#e0e2e8);border-radius:var(--radius-control,8px);background:var(--background,#fff);color:var(--text,#252937);box-shadow:var(--elevation-control,0 1px 3px rgb(36 39 50/.08));font:400 14px/1.4 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;transition:border-color var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-field input:focus-visible{border-color:var(--ring,#e06a4a);outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#e06a4a);outline-offset:var(--focus-ring-offset,2px)}.ds-field input[aria-invalid=true]{border-color:var(--destructive,#a33b32);box-shadow:0 0 0 var(--focus-ring-width,2px) var(--invalid-ring-color,color-mix(in srgb,#a33b32 24%,transparent))}.ds-field input:disabled{pointer-events:none;opacity:var(--disabled-opacity,.5)}"
     },
     {
       "name": "Working Surface",
@@ -573,7 +633,7 @@
       "refersTo": "surface",
       "description": "Flache weiße Arbeitsfläche mit identischem Radius und Innenabstand.",
       "html": "<section class=\"ds-surface\"><h2>Heute</h2><p>Nächste Buchung um 14:00.</p></section>",
-      "css": ".ds-surface{padding:16px;border:1px solid var(--border,#e6e7ec);border-radius:var(--radius-surface,16px);background:var(--background,#fff);color:var(--text,#252937);box-shadow:none;font-family:Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-surface h2{margin:0;font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.035em}.ds-surface p{margin:8px 0 0;color:var(--text-secondary,#70798b);font-size:16px;line-height:1.65}"
+      "css": ".ds-surface{padding:16px;border:1px solid var(--border,#e6e7ec);border-radius:var(--radius-surface,16px);background:var(--background,#fff);color:var(--text,#252937);box-shadow:none;font-family:Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-surface h2{margin:0;font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.035em}.ds-surface p{margin:8px 0 0;color:var(--text-secondary,#666e7f);font-size:16px;line-height:1.65}"
     },
     {
       "name": "JellyRadio",
@@ -581,7 +641,7 @@
       "refersTo": "overview",
       "description": "Kompakte Auswahl von zwei bis fünf Optionen auf einer Zeile.",
       "html": "<div class=\"ds-jelly-radio\" role=\"radiogroup\" aria-label=\"Zeitraum\"><button role=\"radio\" aria-checked=\"true\">7 Tage</button><button role=\"radio\" aria-checked=\"false\">14 Tage</button><button role=\"radio\" aria-checked=\"false\">Monat</button></div>",
-      "css": ".ds-jelly-radio{display:inline-flex;align-items:center;gap:8px;padding:4px;border:1px solid var(--border,#e6e7ec);border-radius:20px;background:var(--background,#fff)}.ds-jelly-radio button{height:36px;padding:0 16px;border:0;border-radius:16px;background:var(--muted,#f2f3f6);color:var(--text-secondary,#70798b);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-jelly-radio button[aria-checked=true]{background:var(--ink,#2c3040);color:var(--primary-foreground,#fff)}.ds-jelly-radio button:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#ee714f);outline-offset:var(--focus-ring-offset,2px)}"
+      "css": ".ds-jelly-radio{display:inline-flex;align-items:center;gap:8px;padding:4px;border:1px solid var(--border,#e6e7ec);border-radius:20px;background:var(--background,#fff)}.ds-jelly-radio button{height:36px;padding:0 16px;border:0;border-radius:16px;background:var(--muted,#f2f3f6);color:var(--text-secondary,#666e7f);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-jelly-radio button[aria-checked=true]{background:var(--ink,#2c3040);color:var(--primary-foreground,#fff)}.ds-jelly-radio button:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#e06a4a);outline-offset:var(--focus-ring-offset,2px)}"
     },
     {
       "name": "GlideSelect",
@@ -589,7 +649,7 @@
       "refersTo": "overview",
       "description": "Dropdown für Filter, lange Labels und Phone unter 768px.",
       "html": "<div class=\"ds-glide\"><button class=\"ds-glide-trigger\" role=\"combobox\" aria-expanded=\"false\" aria-label=\"Zeitraum\">7 Tage<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"m6 9 6 6 6-6\"/></svg></button></div>",
-      "css": ".ds-glide{display:inline-block}.ds-glide-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius-surface,16px);background:var(--ink,#2c3040);color:var(--primary-foreground,#fff);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-glide-trigger:hover{background:var(--ink-hover,#151928)}.ds-glide-trigger:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#ee714f);outline-offset:var(--focus-ring-offset,2px)}"
+      "css": ".ds-glide{display:inline-block}.ds-glide-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius-surface,16px);background:var(--ink,#2c3040);color:var(--primary-foreground,#fff);font:600 14px/1 Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-glide-trigger:hover{background:var(--ink-hover,#151928)}.ds-glide-trigger:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#e06a4a);outline-offset:var(--focus-ring-offset,2px)}"
     },
     {
       "name": "Active Navigation Item",
@@ -597,7 +657,7 @@
       "refersTo": "nav-active",
       "description": "Ausgewählte Zeile der stabilen Arbeitsnavigation.",
       "html": "<a class=\"ds-nav-active\" href=\"#\" aria-current=\"page\">Buchungen</a>",
-      "css": ".ds-nav-active{display:flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:var(--radius-control,8px);background:var(--sidebar-accent,#fff0ea);color:var(--primary,#ef603b);font:600 14px/1.4 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;text-decoration:none;transition:background var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),color var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-nav-active:hover{background:color-mix(in srgb,var(--sidebar-accent,#fff0ea) 88%,var(--primary,#ef603b))}.ds-nav-active:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#ee714f);outline-offset:var(--focus-ring-offset,2px)}"
+      "css": ".ds-nav-active{display:flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:var(--radius-control,8px);background:var(--sidebar-accent,#fff0ea);color:var(--sidebar-accent-foreground,#bb4b2e);font:600 14px/1.4 Inter,Aptos,\"Segoe UI\",Arial,sans-serif;text-decoration:none;transition:background var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),color var(--motion-duration-fast,150ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-nav-active:hover{background:color-mix(in srgb,var(--sidebar-accent,#fff0ea) 88%,var(--primary,#ef603b))}.ds-nav-active:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#e06a4a);outline-offset:var(--focus-ring-offset,2px)}"
     },
     {
       "name": "Status Pill",
@@ -613,7 +673,7 @@
       "refersTo": "surface",
       "description": "Kennzahl mit 16px Padding, 16px Radius, Haarlinie und ohne Ruheschatten.",
       "html": "<article class=\"ds-kpi-card\"><span>Buchungen heute</span><strong>0</strong><small>Gegen gestern</small></article>",
-      "css": ".ds-kpi-card{display:grid;gap:8px;padding:16px;border:1px solid var(--border,#e6e7ec);border-radius:var(--radius-surface,16px);background:var(--background,#fff);box-shadow:none;font-family:Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-kpi-card span,.ds-kpi-card small{color:var(--text-secondary,#70798b);font-size:12px;line-height:1.4}.ds-kpi-card strong{font-size:24px;font-weight:600;line-height:1.2;letter-spacing:-.035em}"
+      "css": ".ds-kpi-card{display:grid;gap:8px;padding:16px;border:1px solid var(--border,#e6e7ec);border-radius:var(--radius-surface,16px);background:var(--background,#fff);box-shadow:none;font-family:Inter,Aptos,\"Segoe UI\",Arial,sans-serif}.ds-kpi-card span,.ds-kpi-card small{color:var(--text-secondary,#666e7f);font-size:12px;line-height:1.4}.ds-kpi-card strong{font-size:24px;font-weight:600;line-height:1.2;letter-spacing:-.035em}"
     },
     {
       "name": "App Card",
@@ -621,12 +681,12 @@
       "refersTo": "app-card",
       "description": "Signatur-Einstieg in eine operative Arbeitsfläche.",
       "html": "<button class=\"ds-app-card\"><span class=\"ds-app-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M3 6h18v12H3z\"></path><path d=\"M8 6V4h8v2M7 10h10M7 14h6\"></path></svg></span><span><strong>Buchungen</strong><small>Heute und kommende Besuche</small></span></button>",
-      "css": ".ds-app-card{display:flex;align-items:center;gap:12px;width:100%;padding:16px;border:1px solid var(--border,#e6e7ec);border-radius:var(--radius-surface,16px);background:var(--background,#fff);color:var(--text,#252937);text-align:left;font-family:Inter,Aptos,\"Segoe UI\",Arial,sans-serif;transition:transform var(--motion-duration-standard,200ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),border-color var(--motion-duration-standard,200ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),box-shadow var(--motion-duration-standard,200ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-app-card:hover{transform:translateY(-4px);border-color:var(--ring,#ee714f);box-shadow:var(--elevation-card-hover,0 9px 20px rgb(36 39 50/.06))}.ds-app-card:active{transform:translateY(-1px)}.ds-app-card:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#ee714f);outline-offset:var(--focus-ring-offset,2px)}.ds-app-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border:1px solid rgb(0 0 0/.02);border-radius:var(--radius-control,8px);background:#ffebe2;color:#e7784d}.ds-app-card strong{display:block;font-size:14px;font-weight:600;line-height:1.4}.ds-app-card small{display:block;margin-top:4px;color:var(--text-secondary,#70798b);font-size:12px;line-height:1.5}@media(prefers-reduced-motion:reduce){.ds-app-card{transition-duration:.01ms}.ds-app-card:hover,.ds-app-card:active{transform:none}}"
+      "css": ".ds-app-card{display:flex;align-items:center;gap:12px;width:100%;padding:16px;border:1px solid var(--border,#e6e7ec);border-radius:var(--radius-surface,16px);background:var(--background,#fff);color:var(--text,#252937);text-align:left;font-family:Inter,Aptos,\"Segoe UI\",Arial,sans-serif;transition:transform var(--motion-duration-standard,200ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),border-color var(--motion-duration-standard,200ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1)),box-shadow var(--motion-duration-standard,200ms) var(--motion-easing-standard,cubic-bezier(.2,0,0,1))}.ds-app-card:hover{transform:translateY(-4px);border-color:var(--ring,#e06a4a);box-shadow:var(--elevation-card-hover,0 9px 20px rgb(36 39 50/.06))}.ds-app-card:active{transform:translateY(-1px)}.ds-app-card:focus-visible{outline:var(--focus-ring-width,2px) solid var(--focus-ring-color,#e06a4a);outline-offset:var(--focus-ring-offset,2px)}.ds-app-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border:1px solid rgb(0 0 0/.02);border-radius:var(--radius-control,8px);background:#ffebe2;color:#cd6a44}.ds-app-card strong{display:block;font-size:14px;font-weight:600;line-height:1.4}.ds-app-card small{display:block;margin-top:4px;color:var(--text-secondary,#666e7f);font-size:12px;line-height:1.5}@media(prefers-reduced-motion:reduce){.ds-app-card{transition-duration:.01ms}.ds-app-card:hover,.ds-app-card:active{transform:none}}"
     }
   ],
   "narrative": {
     "northStar": "Die Empfangstheke",
-    "overview": "Masulino Operate ist eine ruhige, belastbare Arbeitsfläche für deutschsprachige Mitarbeitende am Empfang und im Backoffice. Wie eine gut organisierte Empfangstheke zeigt das System zuerst, was für den heutigen Betrieb zählt: klare Aufgaben, stabile Navigation, lesbare Zustände und eindeutige nächste Schritte.\n\nKühles Papier, weiße Arbeitsflächen, Haarlinien und eine einzelne korallfarbene Stimme bilden die visuelle Basis. Die Oberfläche ist kompakt, aber nicht gedrängt; Hierarchie entsteht durch Typografie, Einzüge und semantische Zustände, nicht durch Dekoration. Die CSS-Tokens unter `app/styles/tokens/` sind normativ; bei einer Abweichung gewinnt immer der Token.",
+    "overview": "Masulino Operate ist eine ruhige, belastbare Arbeitsfläche für deutschsprachige Mitarbeitende am Empfang und im Backoffice. Wie eine gut organisierte Empfangstheke zeigt das System zuerst, was für den heutigen Betrieb zählt: klare Aufgaben, stabile Navigation, lesbare Zustände und eindeutige nächste Schritte.\n\nDer Arbeitsplatz hat zwei Erscheinungen auf denselben Rollen. Der Tag ist kühles Papier, weiße Flächen, Haarlinien und eine einzelne korallfarbene Stimme. Die Nacht senkt denselben Raum auf Navy und hebt verbindliche Aktionen hell hervor. Die Oberfläche ist kompakt, aber nicht gedrängt; Hierarchie entsteht durch Typografie, Einzüge und semantische Zustände, nicht durch Dekoration. Die CSS-Tokens unter `app/styles/tokens/` sind normativ; bei einer Abweichung gewinnt immer der Token.",
     "keyCharacteristics": [
       "Kühler Arbeitsgrund mit weißen, flachen Flächen und feinen Grenzen.",
       "Ein selten eingesetzter Korallakzent für Marke, aktive Navigation und führende Aktion.",
@@ -639,6 +699,11 @@
         "name": "The One Accent Rule",
         "section": "colors",
         "body": "Neue UI verwendet `primary` als einzige warme Akzentstimme. Navy und Statusfarben bleiben an ihre semantischen Rollen gebunden."
+      },
+      {
+        "name": "The Two Appearances Rule",
+        "section": "colors",
+        "body": "`:root` ist der Tag, `.dark` die Nacht. Beide belegen dieselben Rollen. `--ink-foreground` ist die Schrift auf einer gefüllten Arbeitsaktion: weiß am Tag, die alte Nachttinte in der Nacht. Der Schalter in der Seitenleiste setzt die Wahl; ohne gespeicherte Wahl gilt die Systemeinstellung."
       },
       {
         "name": "The Local Data Color Rule",

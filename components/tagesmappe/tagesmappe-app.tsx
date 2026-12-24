@@ -1,22 +1,46 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Info } from "lucide-react";
+import {
+  Armchair,
+  Baby,
+  Cake,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Download,
+  Hash,
+  Info,
+  Package,
+  Ticket,
+  User,
+  UserRound,
+  Users,
+  Utensils,
+  type LucideIcon,
+} from "lucide-react";
 import { JellyButton } from "@/components/ui/jelly-button";
 import { addDays } from "@/lib/booking/period";
 import {
+  adultFlatRateLabel,
   buildTagesmappe,
   folderBookingFromView,
   folderFileName,
   folderFootnote,
   folderMeta,
   formatGeneratedAt,
+  peopleLabel,
+  type PartyPage,
+  type TablePlanRow,
   type Tagesmappe,
 } from "@/lib/tagesmappe/folder";
 import { renderTagesmappePdf } from "@/lib/tagesmappe/pdf";
 import { fetchFolderFreeze, fetchSectionBookings, refreshFolderFreeze } from "@/lib/workspace/client";
 
 import "./tagesmappe.css";
+
+const factIcon = { size: 18, strokeWidth: 1.8, "aria-hidden": true as const };
+const rowIcon = { size: 16, strokeWidth: 1.8, "aria-hidden": true as const };
 
 function previewFolder(anchorDate: string | null): Tagesmappe {
   const dateIso = anchorDate && /^\d{4}-\d{2}-\d{2}$/.test(anchorDate) ? anchorDate : "2026-10-29";
@@ -201,7 +225,12 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
               <article className="surface tagesmappe-page" key={`${page.kind}-${index}`} aria-label={page.title}>
                 <header className="tagesmappe-page-head">
                   <h3>{page.title}</h3>
-                  {page.kind === "party" ? <span className="tagesmappe-ref">{page.reference}</span> : null}
+                  {page.kind === "party" ? (
+                    <span className="tagesmappe-ref">
+                      <Hash size={16} strokeWidth={1.8} aria-hidden="true" />
+                      {page.reference}
+                    </span>
+                  ) : null}
                 </header>
                 {page.kind === "tables" ? (
                   page.emptyLabel ? (
@@ -209,29 +238,12 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
                   ) : (
                     <ul className="tagesmappe-rows">
                       {page.rows.map((row, rowIndex) => (
-                        <li key={`${row.table}-${row.honoree}-${rowIndex}`}>
-                          <span>
-                            {row.table} · {row.honoree} · {row.packageName}
-                          </span>
-                          <span>
-                            {row.counts} · {row.extra}
-                          </span>
-                        </li>
+                        <TablePlanItem key={`${row.table}-${row.name}-${rowIndex}`} row={row} />
                       ))}
                     </ul>
                   )
                 ) : page.kind === "party" ? (
-                  <div className="tagesmappe-party">
-                    <p>{page.when}</p>
-                    <p>{page.party}</p>
-                    {page.details.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                    {page.coupons ? <p>{page.coupons}</p> : null}
-                    <p>Gäste abhaken: {page.guests}</p>
-                    <p>Zusätzliche Leistungen: ________</p>
-                    <p className="tagesmappe-note">{page.note}</p>
-                  </div>
+                  <PartySheet page={page} />
                 ) : page.emptyLabel ? (
                   <p className="tagesmappe-empty">{page.emptyLabel}</p>
                 ) : (
@@ -252,6 +264,112 @@ export function TagesmappeApp({ live, anchorDate }: { live: boolean; anchorDate:
           <p className="fine-print">{folderFootnote(folder.source)}</p>
         </>
       ) : null}
+    </div>
+  );
+}
+
+function TablePlanItem({ row }: { row: TablePlanRow }) {
+  return (
+    <li>
+      <span className="tagesmappe-row-main">
+        <span>
+          <Armchair {...rowIcon} />
+          {row.table}
+        </span>
+        <span>
+          <User {...rowIcon} />
+          {row.name}
+        </span>
+        <span>
+          <Package {...rowIcon} />
+          {row.packageName}
+        </span>
+      </span>
+      <span className="tagesmappe-row-counts">
+        <span aria-label={peopleLabel(row.children, "Kind", "Kinder")}>
+          <Users {...rowIcon} />
+          <span aria-hidden="true">{row.children}</span>
+        </span>
+        <span aria-label={peopleLabel(row.toddlers, "Kleinkind", "Kleinkinder")}>
+          <Baby {...rowIcon} />
+          <span aria-hidden="true">{row.toddlers}</span>
+        </span>
+        <span aria-label={peopleLabel(row.adults, "Erwachsener", "Erwachsene")}>
+          <UserRound {...rowIcon} />
+          <span aria-hidden="true">{row.adults}</span>
+        </span>
+        {row.adultFlatRate ? (
+          <span aria-label="Erwachsenenzusatz">
+            <Utensils {...rowIcon} />
+            <span aria-hidden="true">Zusatz</span>
+          </span>
+        ) : null}
+      </span>
+    </li>
+  );
+}
+
+function PartySheet({ page }: { page: PartyPage }) {
+  return (
+    <div className="tagesmappe-party">
+      <FactGrid
+        facts={[
+          { label: "Zeitfenster", value: page.window, icon: Clock3 },
+          { label: "Tisch", value: page.table, icon: Armchair },
+        ]}
+      />
+      <section className="tagesmappe-cluster">
+        <h4>Paket</h4>
+        <FactGrid
+          facts={[
+            { label: "Paket", value: page.packageName, icon: Package },
+            { label: "Erwachsenenzusatz", value: adultFlatRateLabel(page.adultFlatRate), icon: Utensils },
+          ]}
+        />
+      </section>
+      {page.coupons ? (
+        <section className="tagesmappe-cluster">
+          <h4>Inhalt</h4>
+          <FactGrid facts={[{ label: "Essenscoupons", value: page.coupons, icon: Ticket, wide: true }]} />
+        </section>
+      ) : null}
+      <section className="tagesmappe-cluster">
+        <h4>Gästezahlen</h4>
+        <FactGrid
+          facts={[
+            { label: "Kinder", value: peopleLabel(page.children, "Kind", "Kinder"), icon: Users },
+            { label: "Kleinkinder", value: peopleLabel(page.toddlers, "Kleinkind", "Kleinkinder"), icon: Baby },
+            { label: "Erwachsene", value: peopleLabel(page.adults, "Erwachsener", "Erwachsene"), icon: UserRound },
+            ...(page.honoree ? [{ label: "Geburtstagskind", value: page.honoree, icon: Cake }] : []),
+          ]}
+        />
+      </section>
+      <p>Gäste abhaken: {page.guests}</p>
+      <p>Zusätzliche Leistungen: ________</p>
+      <p className="tagesmappe-note">{page.note}</p>
+    </div>
+  );
+}
+
+function FactGrid({
+  facts,
+}: {
+  facts: { label: string; value: string; icon: LucideIcon; wide?: boolean }[];
+}) {
+  return (
+    <div className="tagesmappe-facts">
+      {facts.map((fact) => {
+        const Icon = fact.icon;
+        return (
+          <p key={fact.label} className={fact.wide ? "is-wide" : undefined}>
+            <Icon {...factIcon} />
+            <span>
+              <span className="tagesmappe-fact-label">{fact.label}</span>
+              <strong>{fact.value}</strong>
+            </span>
+          </p>
+        );
+      })}
     </div>
   );
 }

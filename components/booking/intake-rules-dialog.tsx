@@ -22,7 +22,7 @@ const jellyTone = {
   chipColor: "var(--muted)",
   activeColor: "var(--ink)",
   textColor: "var(--text-secondary)",
-  activeTextColor: "var(--primary-foreground)",
+  activeTextColor: "var(--ink-foreground)",
 };
 
 function sameRules(left: IntakeSettings, right: IntakeSettings): boolean {
@@ -143,7 +143,7 @@ export function IntakeRulesDialog({
             />
             <p className="intake-rules-note">
               {draft.acceptOpen
-                ? "Beim Speichern prüft das System offene Anfragen. Freie Fenster werden angenommen, volle bleiben stehen."
+                ? "Beim Speichern zeigt das System die Zuordnung. Nach Ja werden freie Fenster angenommen, volle bleiben stehen."
                 : "Bereits gespeicherte Anfragen bleiben liegen, bis Personal sie annimmt."}
             </p>
           </div>

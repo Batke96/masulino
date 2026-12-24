@@ -41,24 +41,31 @@ describe("example Tagesmappe", () => {
 
   it("lists the three parties on the table plan", () => {
     expect(tables(folder.pages).rows).toEqual([
-      { table: "Tisch 3", honoree: "Ben", packageName: "Comfort", counts: "8 K · 0 KK · 4 E", extra: "—" },
-      { table: "Tisch 7", honoree: "Mia", packageName: "Deluxe", counts: "10 K · 1 KK · 6 E", extra: "Zusatz" },
-      { table: "Tisch 10", honoree: "Lea", packageName: "Deluxe", counts: "12 K · 2 KK · 5 E", extra: "—" },
+      { table: "Tisch 3", name: "Familie Schmidt", packageName: "Comfort", children: 8, toddlers: 0, adults: 4, adultFlatRate: false },
+      { table: "Tisch 7", name: "Familie Müller", packageName: "Deluxe", children: 10, toddlers: 1, adults: 6, adultFlatRate: true },
+      { table: "Tisch 10", name: "Familie Weber", packageName: "Deluxe", children: 12, toddlers: 2, adults: 5, adultFlatRate: false },
     ]);
   });
 
   it("prints the birthday window, the table and Deluxe coupons", () => {
     const mueller = party(folder.pages, "Familie Müller");
     expect(mueller.reference).toBe("B-1024");
-    expect(mueller.when).toBe("14:30–19:00 · Tisch 7");
-    expect(mueller.party).toBe("10 Kinder · 1 Kleinkind · 6 Erwachsene · Deluxe");
+    expect(mueller.window).toBe("14:30–19:00");
+    expect(mueller.table).toBe("Tisch 7");
+    expect(mueller.packageName).toBe("Deluxe");
+    expect(mueller.adultFlatRate).toBe(true);
+    expect(mueller.children).toBe(10);
+    expect(mueller.toddlers).toBe(1);
+    expect(mueller.adults).toBe(6);
+    expect(mueller.honoree).toBe("Mia");
     expect(mueller.guests).toBe(17);
     expect(mueller.coupons).toBe("10 Essenscoupons vorgesehen · Auswahl vor Ort");
 
     const schmidt = party(folder.pages, "Familie Schmidt");
     expect(schmidt.reference).toBe("B-1025");
-    expect(schmidt.when).toBe("14:30–19:00 · Tisch 3");
-    expect(schmidt.party).toBe("8 Kinder · 4 Erwachsene · Comfort");
+    expect(schmidt.window).toBe("14:30–19:00");
+    expect(schmidt.table).toBe("Tisch 3");
+    expect(schmidt.packageName).toBe("Comfort");
     expect(schmidt.coupons).toBeNull();
 
     const weber = party(folder.pages, "Familie Weber");
@@ -97,7 +104,7 @@ describe("buildTagesmappe", () => {
     expect(folderFootnote("live")).toContain("Buchungen dieses Tages");
     const plan = folder.pages.find((page) => page.kind === "tables" && page.title.includes("09:00"));
     if (plan?.kind !== "tables") throw new Error("tables");
-    expect(plan.rows.map((row) => row.honoree)).toEqual(["Früh", "Spät"]);
+    expect(plan.rows.map((row) => row.name)).toEqual(["Früh", "Spät"]);
     const sheets = folder.pages.filter((page) => page.kind === "party");
     expect(sheets.map((page) => page.kind === "party" && page.title)).toEqual([
       "Seite 3 – Früh",
@@ -113,8 +120,11 @@ describe("buildTagesmappe", () => {
     });
     const sheet = folder.pages.find((page) => page.kind === "party");
     if (sheet?.kind !== "party") throw new Error("party");
-    expect(sheet.when).toBe("15:00–19:00 · ohne Tisch");
-    expect(sheet.party).toBe("1 Kind · 1 Erwachsener · Deluxe");
+    expect(sheet.window).toBe("15:00–19:00");
+    expect(sheet.table).toBe("ohne Tisch");
+    expect(sheet.packageName).toBe("Deluxe");
+    expect(sheet.children).toBe(1);
+    expect(sheet.adults).toBe(1);
     expect(sheet.coupons).toBe("1 Essenscoupon vorgesehen · Auswahl vor Ort");
   });
 

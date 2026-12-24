@@ -21,7 +21,7 @@ const groupColor: Record<string, string> = {
   gastro: "var(--navy)",
   geburtstag: "#c9862a",
   chips: "#7a7e8b",
-  sonstiges: "#b9bcc6",
+  sonstiges: "#91939b",
 }
 
 function shortMonth(month: string): string {
@@ -148,7 +148,7 @@ export function KasseTab({
                     }}
                   >
                     {report.mix.map((item) => (
-                      <Cell key={item.key} fill={groupColor[item.key] ?? "#b9bcc6"} fillOpacity={!group || group === item.key ? 1 : 0.18} />
+                      <Cell key={item.key} fill={groupColor[item.key] ?? "#91939b"} fillOpacity={!group || group === item.key ? 1 : 0.18} />
                     ))}
                   </Pie>
                 </PieChart>
@@ -169,7 +169,7 @@ export function KasseTab({
                   onClick={() => { setGroup((current) => current === item.key ? null : item.key); setCategory(null) }}
                 >
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full" style={{ background: groupColor[item.key] ?? "#b9bcc6" }} />
+                    <span className="size-2.5 rounded-full" style={{ background: groupColor[item.key] ?? "#91939b" }} />
                     <strong className="tabular-nums font-semibold">{percent(mixTotal > 0 ? item.gross / mixTotal : 0)}</strong>
                   </span>
                   {item.label}
@@ -296,7 +296,7 @@ export function KasseTab({
               chipColor="var(--muted)"
               activeColor="var(--ink)"
               textColor="var(--text-secondary)"
-              activeTextColor="var(--primary-foreground)"
+              activeTextColor="var(--ink-foreground)"
               size="md"
               gap={8}
               radius={18}

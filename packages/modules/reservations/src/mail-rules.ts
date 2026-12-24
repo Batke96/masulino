@@ -17,6 +17,9 @@ import { reminderAt } from "./time";
 
 export const mailJobType: Record<string, string> = {
   confirmation: "reservation.confirmation",
+  confirmation_comfort: "reservation.confirmation",
+  confirmation_deluxe: "reservation.confirmation",
+  confirmation_kita: "reservation.confirmation",
   reminder: "reservation.reminder",
   rejection: "website_request.rejection",
   cancellation: "reservation.cancellation",
@@ -109,14 +112,16 @@ async function selectRules(tx: Tx, tenantId: string): Promise<MailRuleRow[]> {
       from mail_rules
       where tenant_id = ${tenantId}
       order by case key
-        when 'confirmation' then 1
-        when 'reminder' then 2
-        when 'rejection' then 3
-        when 'cancellation' then 4
-        when 'intake' then 5
-        when 'reschedule' then 6
-        when 'application' then 7
-        else 8
+        when 'confirmation_comfort' then 1
+        when 'confirmation_deluxe' then 2
+        when 'confirmation_kita' then 3
+        when 'reminder' then 4
+        when 'rejection' then 5
+        when 'cancellation' then 6
+        when 'intake' then 7
+        when 'reschedule' then 8
+        when 'application' then 9
+        else 10
       end, label
     `,
   );

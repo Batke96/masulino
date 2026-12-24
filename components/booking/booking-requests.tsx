@@ -5,6 +5,7 @@ import { Cake, Info, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { ListSearch } from "@/components/booking/booking-lists";
+import { IntakePreviewDialog } from "@/components/booking/intake-preview-dialog";
 import { IntakeRulesDialog } from "@/components/booking/intake-rules-dialog";
 import { Block } from "@/components/ui/block";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -15,13 +16,17 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { actionIcon } from "@/lib/ui/actions";
 import { bookingFacts, dayLabel, detailFacts, euro, focusViewCardTitle, personFacts, ViewCard } from "./view-card";
+import { MailSendPills } from "./mail-send-pills";
 import { formatDayLabel, periodCovers, type BookingPeriod } from "@/lib/booking/period";
 import {
+  acceptOpenIntake,
   decideWebsiteRequest,
   deleteWebsiteRequest,
+  fetchIntakePreview,
   fetchIntakeSettings,
   fetchWebsiteRequests,
   saveIntakeSettings,
+  type IntakePreviewRow,
   type IntakeSettings,
   type WebsiteRequestRow,
   type WebsiteRequestStatus,
@@ -39,8 +44,8 @@ function intakeNote(settings: IntakeSettings): string {
   if (!settings.autoAccept) return "Eingang von der Website. Annehmen prüft den Platz und legt daraus eine Buchung an.";
   if (settings.acceptOpen) {
     return settings.keepFull
-      ? "Freie neue und offene Anfragen werden angenommen. Ist das Fenster voll, bleibt die Anfrage hier."
-      : "Freie neue und offene Anfragen werden angenommen. Volle Fenster lehnt die Website ab.";
+      ? "Freie neue Anfragen werden angenommen. Offene Anfragen zeigt das Speichern zuerst in einer Übersicht. Ist das Fenster voll, bleibt die Anfrage hier."
+      : "Freie neue Anfragen werden angenommen. Offene Anfragen zeigt das Speichern zuerst in einer Übersicht. Volle Fenster lehnt die Website ab.";
   }
   return settings.keepFull
     ? "Ist das Fenster frei, wird die Anfrage sofort zur Buchung. Ist es voll, bleibt sie hier."
@@ -142,6 +147,14 @@ const requestColumns: DataColumn<WebsiteRequestRow>[] = [
     text: (row) => statusLabel[row.status],
     render: (row) => <span className={"pill " + statusTone(row.status)}>{statusLabel[row.status]}</span>,
   },
+  {
+    id: "mail",
+    label: "Mail",
+    kind: "text",
+    raw: (row) => (row.mails ?? []).map((mail) => mail.label).join(" "),
+    text: (row) => (row.mails ?? []).map((mail) => mail.label).join(", ") || "—",
+    render: (row) => <MailSendPills mails={row.mails} />,
+  },
 ];
 
 function requestName(row: WebsiteRequestRow): string {
@@ -221,6 +234,8 @@ export function BookingRequests({
   const [intake, setIntake] = useState<IntakeSettings>(defaultIntake);
   const [settingsReady, setSettingsReady] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [previewRows, setPreviewRows] = useState<IntakePreviewRow[] | null>(null);
+  const [previewStored, setPreviewStored] = useState(false);
   const pendingReason = useRef<Record<string, string>>({});
 
   const fromDate = period === "all" ? anchorDate ?? "" : "";
@@ -348,25 +363,51 @@ export function BookingRequests({
     if (busy) return;
     setBusy(true);
     const result = await saveIntakeSettings(next);
+    if (!result.ok) {
+      setBusy(false);
+      toast(result.reason);
+      return;
+    }
+    setIntake(result.settings);
+    setRulesOpen(false);
+    const includeStored = result.turnedOn;
+    const reviewStored = result.settings.autoAccept && (result.settings.acceptOpen || includeStored);
+    if (!reviewStored) {
+      setBusy(false);
+      toast(done);
+      return;
+    }
+    const preview = await fetchIntakePreview(includeStored);
+    setBusy(false);
+    if (!preview) {
+      toast("Die Zuordnung konnte nicht geladen werden.");
+      return;
+    }
+    if (preview.length === 0) {
+      toast(done);
+      return;
+    }
+    setPreviewStored(includeStored);
+    setPreviewRows(preview);
+  }
+
+  async function confirmPreview() {
+    if (busy) return;
+    setBusy(true);
+    const result = await acceptOpenIntake(previewStored);
     setBusy(false);
     if (!result.ok) {
       toast(result.reason);
       return;
     }
-    setIntake(result.settings);
-    if (result.acceptedOpen > 0) {
-      toast(done, {
-        description:
-          result.acceptedOpen === 1
-            ? "1 offene Anfrage wurde angenommen."
-            : `${result.acceptedOpen} offene Anfragen wurden angenommen.`,
-      });
-      onChanged();
-      await load();
-    } else {
-      toast(done);
-    }
-    setRulesOpen(false);
+    setPreviewRows(null);
+    toast(
+      result.acceptedOpen === 1
+        ? "1 offene Anfrage wurde angenommen."
+        : `${result.acceptedOpen} offene Anfragen wurden angenommen.`,
+    );
+    onChanged();
+    await load();
   }
 
   async function refresh() {
@@ -505,6 +546,17 @@ export function BookingRequests({
         onOpenChange={setRulesOpen}
         onSave={(next) => persistIntake({ ...next, autoAccept: intake.autoAccept }, "Regeln gespeichert")}
       />
+      <IntakePreviewDialog
+        open={previewRows !== null}
+        rows={previewRows ?? []}
+        busy={busy}
+        onOpenChange={(open) => {
+          if (!open) setPreviewRows(null);
+        }}
+        onConfirm={() => {
+          void confirmPreview();
+        }}
+      />
       <Dialog open={selected !== null} onOpenChange={(openDialog) => { if (!openDialog) closeRequest(); }}>
         <DialogContent showCloseButton={false} className="view-card sm:max-w-none" onOpenAutoFocus={focusViewCardTitle}>
           {selected ? (
@@ -518,6 +570,7 @@ export function BookingRequests({
               facts={bookingFacts(selected)}
               people={personFacts(selected)}
               details={detailFacts(selected)}
+              mails={selected.mails && selected.mails.length > 0 ? <MailSendPills mails={selected.mails} empty="none" /> : undefined}
               notice={
                 <>
                   {rejecting && decidable ? (

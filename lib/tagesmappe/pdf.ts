@@ -1,4 +1,11 @@
-import type { FolderPage, Tagesmappe } from "./folder";
+import {
+  adultFlatRateLabel,
+  peopleLabel,
+  tablePlanCounts,
+  type FolderPage,
+  type PartyPage,
+  type Tagesmappe,
+} from "./folder";
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -37,7 +44,7 @@ function drawPage(folder: Tagesmappe, page: FolderPage, generatedLabel: string):
   if (page.kind === "party") {
     commands.push(textRight(right, top + 1, page.reference, 12, "F2", MUTED));
     top += 28;
-    for (const line of [page.when, page.party, ...page.details, page.coupons].filter((line): line is string => Boolean(line))) {
+    for (const line of partyPrintLines(page)) {
       commands.push(text(MARGIN, top, line, 11, "F1", INK));
       top += 18;
     }
@@ -85,10 +92,15 @@ function drawPage(folder: Tagesmappe, page: FolderPage, generatedLabel: string):
       top += 24;
       for (const row of page.rows) {
         commands.push(text(MARGIN, top, row.table, 11, "F2", INK));
-        commands.push(text(MARGIN + 90, top, row.honoree, 11, "F1", INK));
-        commands.push(text(MARGIN + 220, top, row.packageName, 11, "F1", MUTED));
-        commands.push(textRight(right, top, `${row.counts} · ${row.extra}`, 11, "F1", INK));
-        top += 22;
+        const nameWidth = 168;
+        const nameLines = wrap(row.name, 11, false, nameWidth);
+        nameLines.forEach((line, index) => {
+          commands.push(text(MARGIN + 88, top + index * 15, line, 11, "F1", INK));
+        });
+        commands.push(text(MARGIN + 264, top, row.packageName, 11, "F1", MUTED));
+        const counts = row.adultFlatRate ? `${tablePlanCounts(row)} · Zusatz` : tablePlanCounts(row);
+        commands.push(textRight(right, top, counts, 11, "F1", INK));
+        top += Math.max(22, nameLines.length * 15 + 6);
       }
     }
   } else if (page.emptyLabel) {
@@ -113,6 +125,21 @@ function drawPage(folder: Tagesmappe, page: FolderPage, generatedLabel: string):
   commands.push(text(MARGIN, PAGE_HEIGHT - 46, footer, 9, "F1", MUTED));
   commands.push(textRight(right, PAGE_HEIGHT - 46, `Stand ${generatedLabel}`, 9, "F1", MUTED));
   return commands.join("\n");
+}
+
+function partyPrintLines(page: PartyPage): string[] {
+  const guests = [
+    peopleLabel(page.children, "Kind", "Kinder"),
+    peopleLabel(page.toddlers, "Kleinkind", "Kleinkinder"),
+    peopleLabel(page.adults, "Erwachsener", "Erwachsene"),
+  ].join(" · ");
+  return [
+    `Zeitfenster ${page.window} · ${page.table}`,
+    `Paket ${page.packageName} · Erwachsenenzusatz ${adultFlatRateLabel(page.adultFlatRate)}`,
+    page.coupons ? `Inhalt ${page.coupons}` : "",
+    `Gästezahlen ${guests}`,
+    page.honoree ? `Geburtstagskind ${page.honoree}` : "",
+  ].filter((line) => line.length > 0);
 }
 
 function pageNumber(page: FolderPage): number {

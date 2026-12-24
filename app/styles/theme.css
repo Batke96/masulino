@@ -27,6 +27,7 @@
   --color-focus-ring: var(--focus-ring-color);
   --color-invalid-ring: var(--invalid-ring-color);
   --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
   --color-navy: var(--navy);
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);

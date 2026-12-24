@@ -7,6 +7,8 @@ export type SeatParty = {
   end: string;
   modules: SeatModule[];
   revise: boolean;
+  /** Stable key for seating ties. Website requests keep the request id after they become bookings. */
+  seatKey?: string;
 };
 
 export type SeatCorner = "T6–T7" | "T1–T14";

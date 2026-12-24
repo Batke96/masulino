@@ -299,7 +299,7 @@ span.personal-issue-text {
 .personal-weekday[data-selected="true"] {
   background: var(--ink);
   border-color: var(--ink);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 .personal-day[data-state="ok"] {
   background: var(--personal-day-ok, var(--success-bg));
@@ -349,7 +349,7 @@ span.personal-issue-text {
 .personal-day[data-selected="true"] {
   background: var(--ink);
   border-color: var(--ink);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 .personal-day[data-selected="true"]:hover {
   background: var(--ink-hover);
@@ -446,7 +446,7 @@ span.personal-issue-text {
 .personal-day[data-selected="true"] .personal-day-date,
 .personal-day[data-selected="true"] .personal-day-weather,
 .personal-day[data-selected="true"] .personal-day-marks {
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 /* Day detail */
@@ -1017,7 +1017,7 @@ span.personal-issue-text {
   color: var(--text-secondary);
 }
 .personal-weekday[data-selected="true"][data-available="false"] {
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 .personal-weekday-name {
   font-size: var(--text-label);
@@ -1355,7 +1355,7 @@ span.personal-issue-text {
 }
 .personal-tester-result > div[data-strong="true"] {
   background: var(--ink);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 .personal-tester-result dt {
   font-size: var(--text-label);
@@ -1620,7 +1620,7 @@ span.personal-issue-text {
 }
 .personal-timeline-stroke[data-kind="shift"] {
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--timeline-role) 34%, white);
+  background: color-mix(in srgb, var(--timeline-role) 34%, var(--background));
   color: var(--timeline-role);
 }
 .personal-timeline-stroke[data-role="leitung"] {
@@ -1662,7 +1662,7 @@ span.personal-issue-text {
 }
 .personal-timeline-stroke[data-kind="shift"]:hover,
 .personal-timeline-stroke[data-kind="shift"]:focus-visible {
-  background: color-mix(in srgb, var(--timeline-role) 28%, white);
+  background: color-mix(in srgb, var(--timeline-role) 28%, var(--background));
 }
 .personal-timeline-mark {
   display: flex;
@@ -1674,7 +1674,7 @@ span.personal-issue-text {
   margin-top: var(--space-1);
   border-radius: 50%;
   background: var(--timeline-role);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
   font-size: var(--text-label);
   font-weight: var(--font-weight-heading);
   line-height: 1;

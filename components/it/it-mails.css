@@ -77,7 +77,7 @@
 
 .mail-list button[aria-selected="true"] {
   background: var(--ink);
-  color: var(--primary-foreground);
+  color: var(--ink-foreground);
 }
 
 .mail-list button[aria-selected="true"]:hover {
@@ -91,7 +91,7 @@
 }
 
 .mail-list button[aria-selected="true"] span {
-  color: color-mix(in srgb, var(--primary-foreground) 72%, transparent);
+  color: color-mix(in srgb, var(--ink-foreground) 72%, transparent);
 }
 
 .mail-stage-body {
@@ -123,6 +123,19 @@
 
 .mail-template-body {
   white-space: pre-wrap;
+}
+
+.mail-html-frame {
+  width: 100%;
+  min-height: 32rem;
+  border: 0;
+  background: transparent;
+}
+
+.mail-desk > .work-block + .work-block {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border);
 }
 
 .mail-placeholder-field {
@@ -205,6 +218,10 @@
 @container (min-width: 40rem) {
   .mail-board {
     grid-template-columns: auto minmax(calc(var(--space-1) * 52), calc(var(--space-1) * 72)) minmax(0, 1fr);
+  }
+
+  .mail-board-pair {
+    grid-template-columns: minmax(calc(var(--space-1) * 52), calc(var(--space-1) * 72)) minmax(0, 1fr);
   }
 
   .mail-stage {

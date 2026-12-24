@@ -3,7 +3,7 @@ import { defaultMailRule, type ReservationMailPayload } from "@masulino/contract
 import { payloadWithRule } from "./mail-rules";
 
 const sample: ReservationMailPayload = {
-  kind: "confirmation",
+  kind: "confirmation_deluxe",
   to: "gast@example.test",
   organizerName: "Anna Beispiel",
   reference: "MS-TEST1",
@@ -17,12 +17,12 @@ const sample: ReservationMailPayload = {
 
 describe("mail rule payload", () => {
   it("skips the job when the rule is off", () => {
-    const rule = { ...defaultMailRule("confirmation"), enabled: false };
+    const rule = { ...defaultMailRule("confirmation_deluxe"), enabled: false };
     expect(payloadWithRule(rule, sample)).toBeNull();
   });
 
   it("copies the saved wording onto the job", () => {
-    const rule = { ...defaultMailRule("confirmation"), subject: "Betreff {Name}", text: "Text {Buchung}" };
+    const rule = { ...defaultMailRule("confirmation_deluxe"), subject: "Betreff {Name}", text: "Text {Buchung}" };
     expect(payloadWithRule(rule, sample)).toMatchObject({
       templateSubject: "Betreff {Name}",
       templateText: "Text {Buchung}",

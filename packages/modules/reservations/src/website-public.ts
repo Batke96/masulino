@@ -21,7 +21,7 @@ import { pgCode, rows, withTenant, type Tx } from "@masulino/database";
 import { sql } from "drizzle-orm";
 import { bumpRate, loadBookingContext } from "./context";
 import { enqueueApplicationReceived, enqueueWebsiteRequestReceived } from "./delivery";
-import { prepareSeating, type PlanFloor } from "./floor-seat";
+import { prepareSeating, seatLabel, type PlanFloor, type SeatParty, type SeatPlan } from "./floor-seat";
 import { readIntakeRules, readIntakeSettings } from "./intake-settings";
 import { parseVenueLocal } from "./time";
 import {
@@ -127,6 +127,68 @@ async function packageIdFor(
   return found[0]?.id ?? null;
 }
 
+type WindowSeat =
+  | { free: true; party: SeatParty | null; plan: SeatPlan | null }
+  | { free: false };
+
+async function windowSeat(args: {
+  tx: Tx;
+  locationId: string;
+  packageId: string;
+  localDate: string;
+  zeitfenster: string;
+  kinder: number;
+  kleinkinder: number;
+  erwachsene: number;
+  planFloor: PlanFloor;
+  focusId?: string;
+  held?: SeatParty[];
+}): Promise<WindowSeat> {
+  try {
+    const loaded = await loadBookingContext(args.tx, args.locationId, args.packageId, args.localDate);
+    if (loaded.closed) return { free: false };
+    const localTime = windowStart(args.zeitfenster);
+    const start = parseVenueLocal(args.localDate, localTime, loaded.rule.timezone);
+    const end = start.plus({ minutes: windowMinutes(args.zeitfenster) });
+    if (end.toISODate() !== start.toISODate()) return { free: false };
+    const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
+    const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
+    const focus: SeatParty = {
+      id: args.focusId ?? randomUUID(),
+      seatKey: args.focusId,
+      children: args.kinder + args.kleinkinder + args.erwachsene,
+      start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
+      end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
+      modules: [],
+      revise: false,
+    };
+    const prepared = await prepareSeating({
+      tx: args.tx,
+      locationId: args.locationId,
+      serviceDate: args.localDate,
+      timeZone: loaded.rule.timezone,
+      now: new Date(),
+      plan: args.planFloor,
+      focus,
+      held: args.held,
+      anchorStart: occupancyStart.toJSDate(),
+      anchorEnd: occupancyEnd.toJSDate(),
+    });
+    if (!prepared.ok) return { free: false };
+    const assignment = prepared.prepared.plan.assignments.find((row) => row.id === focus.id);
+    return {
+      free: true,
+      party: { ...focus, modules: assignment?.modules ?? [] },
+      plan: prepared.prepared.plan,
+    };
+  } catch (error) {
+    if (error instanceof AppError && (error.code === "not_found" || error.code === "incomplete_rules")) {
+      return { free: true, party: null, plan: null };
+    }
+    throw error;
+  }
+}
+
 async function windowHasTable(args: {
   tx: Tx;
   locationId: string;
@@ -138,40 +200,7 @@ async function windowHasTable(args: {
   erwachsene: number;
   planFloor: PlanFloor;
 }): Promise<boolean> {
-  try {
-    const loaded = await loadBookingContext(args.tx, args.locationId, args.packageId, args.localDate);
-    if (loaded.closed) return false;
-    const localTime = windowStart(args.zeitfenster);
-    const start = parseVenueLocal(args.localDate, localTime, loaded.rule.timezone);
-    const end = start.plus({ minutes: windowMinutes(args.zeitfenster) });
-    if (end.toISODate() !== start.toISODate()) return false;
-    const occupancyStart = start.minus({ minutes: loaded.rule.bufferBefore });
-    const occupancyEnd = end.plus({ minutes: loaded.rule.bufferAfter });
-    const prepared = await prepareSeating({
-      tx: args.tx,
-      locationId: args.locationId,
-      serviceDate: args.localDate,
-      timeZone: loaded.rule.timezone,
-      now: new Date(),
-      plan: args.planFloor,
-      focus: {
-        id: randomUUID(),
-        children: args.kinder + args.kleinkinder + args.erwachsene,
-        start: occupancyStart.toUTC().toISO() ?? occupancyStart.toJSDate().toISOString(),
-        end: occupancyEnd.toUTC().toISO() ?? occupancyEnd.toJSDate().toISOString(),
-        modules: [],
-        revise: false,
-      },
-      anchorStart: occupancyStart.toJSDate(),
-      anchorEnd: occupancyEnd.toJSDate(),
-    });
-    return prepared.ok;
-  } catch (error) {
-    if (error instanceof AppError && (error.code === "not_found" || error.code === "incomplete_rules")) {
-      return true;
-    }
-    throw error;
-  }
+  return (await windowSeat(args)).free;
 }
 
 export async function readBirthdayWindows(args: {
@@ -891,9 +920,11 @@ export async function acceptOpenWebsiteRequests(args: {
   locationId: string;
   planFloor: PlanFloor;
   preparationTasks: string[];
+  /** When the switch has just been turned on, stored requests are checked even if the open-request rule is off. */
+  includeStored?: boolean;
 }): Promise<{ accepted: number; kept: number }> {
   const rules = await readIntakeSettings({ actor: args.actor, locationId: args.locationId });
-  if (!rules.autoAccept || !rules.acceptOpen) return { accepted: 0, kept: 0 };
+  if (!rules.autoAccept || (!rules.acceptOpen && !args.includeStored)) return { accepted: 0, kept: 0 };
   const open = (await listWebsiteRequests({
     actor: args.actor,
     locationId: args.locationId,
@@ -983,4 +1014,188 @@ async function requestHasTable(args: {
       planFloor: args.planFloor,
     });
   });
+}
+
+export type IntakePreviewRow = {
+  id: string;
+  kind: "geburtstag" | "kita";
+  name: string;
+  date: string;
+  window: string;
+  people: number;
+  outcome: "buchung" | "anfrage";
+  tables: number[];
+  tableLabel: string;
+};
+
+function previewFacts(payload: WebsiteBirthday | WebsiteKita): {
+  name: string;
+  date: string;
+  window: string;
+  people: number;
+} {
+  if (payload.buchung === "geburtstag") {
+    return {
+      name: `${payload.vorname} ${payload.nachname}`,
+      date: payload.datum,
+      window: payload.zeitfenster,
+      people: payload.kinder + payload.kleinkinder + payload.erwachsene,
+    };
+  }
+  return {
+    name: payload.einrichtung,
+    date: payload.wunschtermin,
+    window: payload.zeitfenster,
+    people: payload.kinder + payload.paedagogen + payload.begleitpersonen,
+  };
+}
+
+function tablesOf(modules: readonly { table: number }[]): number[] {
+  const tables: number[] = [];
+  for (const module of modules) {
+    if (!tables.includes(module.table)) tables.push(module.table);
+  }
+  return tables;
+}
+
+function refreshHeld(held: SeatParty[], plan: SeatPlan | null): void {
+  if (!plan) return;
+  for (const party of held) {
+    const assignment = plan.assignments.find((row) => row.id === party.id);
+    if (assignment) party.modules = assignment.modules;
+  }
+}
+
+/** Plans stored open requests without writing bookings or table allocations. */
+export async function previewOpenWebsiteRequests(args: {
+  actor: ActorContext;
+  locationId: string;
+  planFloor: PlanFloor;
+  includeStored?: boolean;
+}): Promise<IntakePreviewRow[]> {
+  const rules = await readIntakeSettings({ actor: args.actor, locationId: args.locationId });
+  if (!rules.autoAccept || (!rules.acceptOpen && !args.includeStored)) return [];
+  const open = (
+    await listWebsiteRequests({
+      actor: args.actor,
+      locationId: args.locationId,
+      scope: "open",
+    })
+  )
+    .filter((row) => row.status === "angefragt" || row.status === "bearbeitet")
+    .slice()
+    .reverse();
+
+  const heldByDate = new Map<string, SeatParty[]>();
+  const planByDate = new Map<string, SeatPlan>();
+  const rowsOut: IntakePreviewRow[] = [];
+
+  for (const row of open) {
+    if (!row.payload) {
+      rowsOut.push({
+        id: row.id,
+        kind: row.kind,
+        name: "Unvollständige Anfrage",
+        date: "",
+        window: "",
+        people: 0,
+        outcome: "anfrage",
+        tables: [],
+        tableLabel: "",
+      });
+      continue;
+    }
+    const facts = previewFacts(row.payload);
+    const blocked =
+      (row.payload.buchung === "geburtstag" && !rules.acceptBirthday) ||
+      (row.payload.buchung === "kita" && !rules.acceptKita);
+    if (blocked) {
+      rowsOut.push({
+        id: row.id,
+        kind: row.kind,
+        ...facts,
+        outcome: "anfrage",
+        tables: [],
+        tableLabel: "",
+      });
+      continue;
+    }
+
+    const payload = row.payload;
+    const seated = await withTenant(args.actor.tenantId, async (tx) => {
+      const held = heldByDate.get(facts.date) ?? [];
+      if (payload.buchung === "geburtstag") {
+        const packageId = await packageIdFor(tx, args.locationId, payload.paket);
+        if (!packageId) return { free: true as const, party: null, plan: null };
+        return windowSeat({
+          tx,
+          locationId: args.locationId,
+          packageId,
+          localDate: payload.datum,
+          zeitfenster: payload.zeitfenster,
+          kinder: payload.kinder,
+          kleinkinder: payload.kleinkinder,
+          erwachsene: payload.erwachsene,
+          planFloor: args.planFloor,
+          focusId: row.id,
+          held,
+        });
+      }
+      const packageId = await groupPackageId(tx, args.locationId);
+      if (!packageId) return { free: true as const, party: null, plan: null };
+      return windowSeat({
+        tx,
+        locationId: args.locationId,
+        packageId,
+        localDate: payload.wunschtermin,
+        zeitfenster: kitaTimeWindow,
+        kinder: payload.kinder,
+        kleinkinder: 0,
+        erwachsene: payload.paedagogen + payload.begleitpersonen,
+        planFloor: args.planFloor,
+        focusId: row.id,
+        held,
+      });
+    });
+
+    if (!seated.free) {
+      rowsOut.push({
+        id: row.id,
+        kind: row.kind,
+        ...facts,
+        outcome: "anfrage",
+        tables: [],
+        tableLabel: "",
+      });
+      continue;
+    }
+
+    const held = heldByDate.get(facts.date) ?? [];
+    if (seated.party) {
+      refreshHeld(held, seated.plan);
+      held.push(seated.party);
+      heldByDate.set(facts.date, held);
+      if (seated.plan) planByDate.set(facts.date, seated.plan);
+    }
+    const tables = tablesOf(seated.party?.modules ?? []);
+    rowsOut.push({
+      id: row.id,
+      kind: row.kind,
+      ...facts,
+      outcome: "buchung",
+      tables,
+      tableLabel: seated.party ? seatLabel(seated.party.modules) : "",
+    });
+  }
+
+  for (const row of rowsOut) {
+    if (row.outcome !== "buchung") continue;
+    const plan = planByDate.get(row.date);
+    const assignment = plan?.assignments.find((item) => item.id === row.id);
+    if (!assignment) continue;
+    row.tables = tablesOf(assignment.modules);
+    row.tableLabel = seatLabel(assignment.modules);
+  }
+
+  return rowsOut;
 }

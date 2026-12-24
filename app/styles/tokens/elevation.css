@@ -6,3 +6,10 @@
   --elevation-overlay: 0 18px 48px color-mix(in srgb, var(--foreground) 16%, transparent);
   --elevation-card-hover: 0 9px 20px color-mix(in srgb, var(--foreground) 6%, transparent);
 }
+
+.dark {
+  --elevation-control: 0 1px 3px color-mix(in srgb, black 40%, transparent);
+  --elevation-floating: 0 12px 32px color-mix(in srgb, black 48%, transparent);
+  --elevation-overlay: 0 18px 48px color-mix(in srgb, black 58%, transparent);
+  --elevation-card-hover: 0 9px 20px color-mix(in srgb, black 36%, transparent);
+}

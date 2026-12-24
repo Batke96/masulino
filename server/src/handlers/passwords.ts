@@ -15,7 +15,7 @@ import {
   resetStaffPassword,
   setPasswordMustChange,
 } from "@masulino/core";
-import { readSmtpConfig, sendSmtpMail } from "@masulino/reservations";
+import { readSmtpConfig, renderAccountMail, sendSmtpMail } from "@masulino/reservations";
 import { getAuth } from "../auth";
 import { env } from "../env";
 import { errorResponse, json } from "../errors";
@@ -67,18 +67,14 @@ function resetLink(token: string): string {
 async function deliverReset(email: string, token: string): Promise<void> {
   const link = resetLink(token);
   const config = readSmtpConfig();
+  const mail = renderAccountMail("passwort", { link });
   await sendSmtpMail(
     {
       to: email,
-      subject: "Neues Passwort für Masulino",
-      text: [
-        "Jemand hat ein neues Passwort für dieses Konto angefordert.",
-        "Der Link gilt 30 Minuten und nur einmal.",
-        "",
-        link,
-        "",
-        "Wenn du das nicht warst, ignoriere diese Mail. Das bisherige Passwort bleibt gültig.",
-      ].join("\n"),
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+      attachments: mail.images,
     },
     config,
   );

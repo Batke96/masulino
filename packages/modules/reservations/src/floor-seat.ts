@@ -60,15 +60,17 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
     occ_start: Date | null;
     occ_end: Date | null;
     name: string | null;
+    request_id: string | null;
   }>(
     tx,
     sql`
       select r.id, r.children_count, r.toddler_count, r.adult_count, r.starts_at, r.ends_at,
              lower(a.occupancy) as occ_start, upper(a.occupancy) as occ_end,
-             res.name
+             res.name, wr.id::text as request_id
       from reservations r
       left join allocations a on a.reservation_id = r.id
       left join resources res on res.id = a.resource_id
+      left join website_booking_requests wr on wr.reservation_id = r.id
       where r.location_id = ${locationId}
         and r.local_date = ${serviceDate}::date
         and r.status = 'confirmed'
@@ -87,6 +89,7 @@ async function loadSeated(tx: Tx, locationId: string, serviceDate: string): Prom
       endMs: end.getTime(),
       modules: [],
       revise: false,
+      seatKey: row.request_id ?? row.id,
     };
     if (row.occ_start && row.occ_end) {
       const occStart = new Date(row.occ_start);
@@ -133,11 +136,23 @@ export async function prepareSeating(args: {
   plan: PlanFloor;
   focus?: SeatParty;
   omitId?: string;
+  /** Parties already planned in memory. They occupy tables without being stored. */
+  held?: SeatParty[];
   anchorStart: Date;
   anchorEnd: Date;
 }): Promise<{ ok: true; prepared: PreparedSeat } | { ok: false; suggestions: SeatCorner[] }> {
   const stored = await loadSeated(args.tx, args.locationId, args.serviceDate);
   const parties = stored.filter((party) => party.id !== args.omitId && party.id !== args.focus?.id);
+  const seen = new Set(parties.map((party) => party.id));
+  for (const party of args.held ?? []) {
+    if (party.id === args.omitId || party.id === args.focus?.id || seen.has(party.id)) continue;
+    seen.add(party.id);
+    parties.push({
+      ...party,
+      startMs: new Date(party.start).getTime(),
+      endMs: new Date(party.end).getTime(),
+    });
+  }
   if (args.focus) {
     parties.push({
       ...args.focus,

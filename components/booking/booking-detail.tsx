@@ -4,9 +4,10 @@ import { useEffect, useState } from "react"
 import { Armchair, Baby, Cake, CalendarDays, Clock3, Package, School, User, X } from "lucide-react"
 import { DialogClose } from "@/components/ui/dialog"
 import { RowAction } from "@/components/ui/row-action"
-import { fetchWebsiteRequests, type WebsiteRequestRow } from "@/lib/workspace/client"
+import { fetchWebsiteRequests, type MailSendBadge, type WebsiteRequestRow } from "@/lib/workspace/client"
 
 import { bookingFacts, detailFacts, personFacts, ViewCard, withTableFact, type ViewFact } from "./view-card"
+import { MailSendPills } from "./mail-send-pills"
 
 export type BookingCardSource = {
   id: string
@@ -24,6 +25,7 @@ export type BookingCardSource = {
   adultFlatRate?: boolean
   reference?: string
   tables?: string[]
+  mails?: MailSendBadge[]
 }
 
 export function bookingStatusLabel(status: string | undefined): string {
@@ -137,6 +139,7 @@ export function BookingDetail({
       facts={facts}
       people={people}
       details={details}
+      mails={booking.mails && booking.mails.length > 0 ? <MailSendPills mails={booking.mails} empty="none" /> : undefined}
       actions={
         <>
           <RowAction action="checkIn" rowName={booking.name} pressed={checkedIn} onClick={onCheckIn} />

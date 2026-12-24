@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { isCalendarDate, websiteRequestDecisionSchema } from "@masulino/contracts";
-import { defaultPreparationTasks, planSeating } from "@masulino/indoor-play";
+import { defaultPreparationTasks, planSeating, seatFill } from "@masulino/indoor-play";
 import {
   acceptOpenWebsiteRequests,
   acceptWebsiteRequest,
   deleteWebsiteRequest,
   listWebsiteRequests,
+  previewOpenWebsiteRequests,
+  readMailSendPreview,
   readIntakeSettings,
   rejectWebsiteRequest,
   reviewWebsiteRequest,
@@ -45,6 +47,21 @@ async function deliverReadyMail(): Promise<void> {
     await sendReadyMail();
   } catch {
     // The booking is already stored. The daily cron retries the mail.
+  }
+}
+
+export async function handleMailSendPreview(request: Request): Promise<Response> {
+  try {
+    const id = new URL(request.url).searchParams.get("id") ?? "";
+    const resolved = await resolveDefaultScope(request);
+    const mail = await readMailSendPreview({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+      id,
+    });
+    return json({ source: "live", mail });
+  } catch (error) {
+    return errorResponse(error);
   }
 }
 
@@ -131,23 +148,60 @@ export async function handleSaveIntakeSettings(request: Request): Promise<Respon
     const parsed = parseIntakeBody(body);
     if (!parsed) return json({ ok: false, reason: "Die Angaben sind unvollständig." }, 400);
     const resolved = await resolveDefaultScope(request);
+    const previous = await readIntakeSettings({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+    });
     const settings = await saveIntakeSettings({
       actor: resolved.actor,
       locationId: resolved.locationId,
       ...parsed,
       correlationId: randomUUID(),
     });
-    const processed =
-      settings.autoAccept && settings.acceptOpen
-        ? await acceptOpenWebsiteRequests({
-            actor: resolved.actor,
-            locationId: resolved.locationId,
-            planFloor: planSeating,
-            preparationTasks: defaultPreparationTasks(),
-          })
-        : { accepted: 0, kept: 0 };
+    const turnedOn = !previous.autoAccept && settings.autoAccept;
+    return json({ ok: true, ...settings, acceptedOpen: 0, turnedOn });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handlePreviewIntake(request: Request): Promise<Response> {
+  try {
+    const includeStored = new URL(request.url).searchParams.get("includeStored") === "1";
+    const resolved = await resolveDefaultScope(request);
+    const rows = await previewOpenWebsiteRequests({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+      planFloor: planSeating,
+      includeStored,
+    });
+    return json({
+      source: "live",
+      rows: rows.map((row) => {
+        const fill = seatFill(row.tables, row.people);
+        return { ...row, seats: fill.seats, ratio: fill.ratio };
+      }),
+    });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handleAcceptOpenIntake(request: Request): Promise<Response> {
+  try {
+    const body: unknown = await request.json().catch(() => ({}));
+    const includeStored =
+      Boolean(body && typeof body === "object" && "includeStored" in body && (body as { includeStored?: unknown }).includeStored === true);
+    const resolved = await resolveDefaultScope(request);
+    const processed = await acceptOpenWebsiteRequests({
+      actor: resolved.actor,
+      locationId: resolved.locationId,
+      planFloor: planSeating,
+      preparationTasks: defaultPreparationTasks(),
+      includeStored,
+    });
     if (processed.accepted > 0) await deliverReadyMail();
-    return json({ ok: true, ...settings, acceptedOpen: processed.accepted });
+    return json({ ok: true, acceptedOpen: processed.accepted, kept: processed.kept });
   } catch (error) {
     return errorResponse(error);
   }

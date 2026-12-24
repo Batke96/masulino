@@ -98,7 +98,7 @@ export function KpiSlots({
             chipColor="var(--muted)"
             activeColor="var(--ink)"
             textColor="var(--text-secondary)"
-            activeTextColor="var(--primary-foreground)"
+            activeTextColor="var(--ink-foreground)"
             size="md"
             gap={8}
             radius={18}

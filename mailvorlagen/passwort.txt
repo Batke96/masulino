@@ -1,0 +1,8 @@
+Betreff: Neues Passwort für Masulino
+
+Jemand hat ein neues Passwort für dieses Konto angefordert.
+Der Link gilt 30 Minuten und nur einmal.
+
+{Link}
+
+Wenn du das nicht warst, ignoriere diese Mail. Das bisherige Passwort bleibt gültig.

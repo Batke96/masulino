@@ -1,4 +1,4 @@
-import type { SeatCorner, SeatModule, SeatParty, SeatPlan, SeatPlanInput } from "@masulino/contracts";
+import { birthdayWindows, twoSlotBirthdayDay, type SeatCorner, type SeatModule, type SeatParty, type SeatPlan, type SeatPlanInput } from "@masulino/contracts";
 import { floorTables } from "./floor";
 
 type Mod = SeatModule & { seats: number; key: string };
@@ -180,29 +180,65 @@ function largestFree(blocked: Set<string>): number {
   return best;
 }
 
-type OpenParty = { id: string; children: number; tableLimit: Set<number> | null };
+type OpenParty = { id: string; seatKey: string; children: number; tableLimit: Set<number> | null };
+
+function seatKeyOf(party: { id: string; seatKey?: string }): string {
+  return party.seatKey ?? party.id;
+}
 
 function signature(parties: OpenParty[], chosen: Array<Slice | null>): string {
   return parties
-    .map((party, index) => ({ id: party.id, keys: chosen[index]?.keys ?? [] }))
+    .map((party, index) => ({ id: party.seatKey, keys: chosen[index]?.keys ?? [] }))
     .sort((left, right) => left.id.localeCompare(right.id))
     .map((party) => `${party.id}:${party.keys.join(",")}`)
     .join("|");
 }
 
-function solve(parties: OpenParty[], blocked: Set<string>, lines: Mod[][], wrap: boolean, stopAtFirst: boolean): {
+function reuseOf(slice: Slice, discouraged: Set<number>): number {
+  if (discouraged.size === 0) return 0;
+  return new Set(slice.modules.filter((module) => discouraged.has(module.table)).map((module) => module.table)).size;
+}
+
+function solve(
+  parties: OpenParty[],
+  blocked: Set<string>,
+  lines: Mod[][],
+  wrap: boolean,
+  stopAtFirst: boolean,
+  discouraged: Set<number> = new Set(),
+): {
   assignments: Map<string, SeatModule[]>;
   unplaced: string[];
 } {
-  const options = parties.map((party) => slices(lines, party.children, blocked, party.tableLimit, wrap));
+  const raw = parties.map((party) => slices(lines, party.children, blocked, party.tableLimit, wrap));
+  const options = raw.map((found) =>
+    discouraged.size === 0
+      ? found
+      : [...found].sort(
+          (left, right) =>
+            reuseOf(left, discouraged) - reuseOf(right, discouraged) ||
+            left.tables - right.tables ||
+            left.waste - right.waste ||
+            left.row - right.row ||
+            left.start - right.start ||
+            left.keys[0]!.localeCompare(right.keys[0]!),
+        ),
+  );
   const order = parties
-    .map((party, index) => ({ index, children: party.children, id: party.id, minTables: options[index]?.[0]?.tables ?? 99, minWaste: options[index]?.[0]?.waste ?? 99 }))
-    .sort((left, right) => right.children - left.children || left.id.localeCompare(right.id));
+    .map((party, index) => ({
+      index,
+      children: party.children,
+      id: party.id,
+      seatKey: party.seatKey,
+      minTables: raw[index]?.[0]?.tables ?? 99,
+      minWaste: raw[index]?.[0]?.waste ?? 99,
+    }))
+    .sort((left, right) => right.children - left.children || left.seatKey.localeCompare(right.seatKey));
   const chosen: Array<Slice | null> = parties.map(() => null);
-  let best: { unplaced: number; groups: number; waste: number; free: number; signature: string; chosen: Array<Slice | null> } | null = null;
+  let best: { unplaced: number; reuse: number; groups: number; waste: number; free: number; signature: string; chosen: Array<Slice | null> } | null = null;
   let nodes = 0;
 
-  const consider = (unplaced: number, groups: number, waste: number) => {
+  const consider = (unplaced: number, reuse: number, groups: number, waste: number) => {
     const occupied = new Set(blocked);
     for (const slice of chosen) {
       if (!slice) continue;
@@ -210,6 +246,7 @@ function solve(parties: OpenParty[], blocked: Set<string>, lines: Mod[][], wrap:
     }
     const score = {
       unplaced,
+      reuse,
       groups,
       waste,
       free: largestFree(occupied),
@@ -219,31 +256,38 @@ function solve(parties: OpenParty[], blocked: Set<string>, lines: Mod[][], wrap:
     if (
       !best ||
       score.unplaced < best.unplaced ||
-      (score.unplaced === best.unplaced && score.groups < best.groups) ||
-      (score.unplaced === best.unplaced && score.groups === best.groups && score.waste < best.waste) ||
-      (score.unplaced === best.unplaced && score.groups === best.groups && score.waste === best.waste && score.free > best.free) ||
-      (score.unplaced === best.unplaced && score.groups === best.groups && score.waste === best.waste && score.free === best.free && score.signature < best.signature)
+      (score.unplaced === best.unplaced && score.reuse < best.reuse) ||
+      (score.unplaced === best.unplaced && score.reuse === best.reuse && score.groups < best.groups) ||
+      (score.unplaced === best.unplaced && score.reuse === best.reuse && score.groups === best.groups && score.waste < best.waste) ||
+      (score.unplaced === best.unplaced && score.reuse === best.reuse && score.groups === best.groups && score.waste === best.waste && score.free > best.free) ||
+      (score.unplaced === best.unplaced &&
+        score.reuse === best.reuse &&
+        score.groups === best.groups &&
+        score.waste === best.waste &&
+        score.free === best.free &&
+        score.signature < best.signature)
     ) {
       best = score;
     }
   };
 
-  const walk = (step: number, groups: number, waste: number, unplaced: number) => {
+  const walk = (step: number, reuse: number, groups: number, waste: number, unplaced: number) => {
     nodes += 1;
     if (nodes > 80_000) return;
     if (best && unplaced > best.unplaced) return;
+    if (best && unplaced === best.unplaced && reuse > best.reuse) return;
     if (step === order.length) {
-      consider(unplaced, groups, waste);
+      consider(unplaced, reuse, groups, waste);
       return;
     }
     const partyIndex = order[step]!.index;
     const partyOptions = options[partyIndex] ?? [];
     const remaining = order.slice(step);
-    if (best && best.unplaced === 0 && unplaced === 0) {
-      const minGroups = groups + remaining.reduce((sum, item) => sum + (options[item.index]?.[0]?.tables ?? 0), 0);
+    if (best && best.unplaced === 0 && unplaced === 0 && reuse === best.reuse) {
+      const minGroups = groups + remaining.reduce((sum, item) => sum + item.minTables, 0);
       if (minGroups > best.groups) return;
       if (minGroups === best.groups) {
-        const minWaste = waste + remaining.reduce((sum, item) => sum + (options[item.index]?.[0]?.waste ?? 0), 0);
+        const minWaste = waste + remaining.reduce((sum, item) => sum + item.minWaste, 0);
         if (minWaste > best.waste) return;
       }
     }
@@ -252,17 +296,17 @@ function solve(parties: OpenParty[], blocked: Set<string>, lines: Mod[][], wrap:
       if (option.keys.some((key) => chosen.some((slice) => slice?.keys.includes(key)))) continue;
       chosen[partyIndex] = option;
       placedOne = true;
-      walk(step + 1, groups + option.tables, waste + option.waste, unplaced);
+      walk(step + 1, reuse + reuseOf(option, discouraged), groups + option.tables, waste + option.waste, unplaced);
       chosen[partyIndex] = null;
       if (stopAtFirst && best && best.unplaced === 0) return;
     }
     if (!placedOne) {
       chosen[partyIndex] = null;
-      walk(step + 1, groups, waste, unplaced + 1);
+      walk(step + 1, reuse, groups, waste, unplaced + 1);
     }
   };
 
-  walk(0, 0, 0, 0);
+  walk(0, 0, 0, 0, 0);
   const assignments = new Map<string, SeatModule[]>();
   const unplaced: string[] = [];
   parties.forEach((party, index) => {
@@ -279,7 +323,7 @@ function cornerLines(corner: SeatCorner | "both"): { lines: Mod[][]; wrap: boole
   return { lines: [upperLine.concat([...lowerLine].reverse())], wrap: true };
 }
 
-function smallestCorner(parties: OpenParty[], blocked: Set<string>): SeatCorner[] {
+function smallestCorner(parties: OpenParty[], blocked: Set<string>, discouraged: Set<number>): SeatCorner[] {
   const attempts: Array<{ corners: SeatCorner[]; line: SeatCorner | "both" }> = [
     { corners: ["T6–T7"], line: "T6–T7" },
     { corners: ["T1–T14"], line: "T1–T14" },
@@ -287,16 +331,63 @@ function smallestCorner(parties: OpenParty[], blocked: Set<string>): SeatCorner[
   ];
   for (const attempt of attempts) {
     const { lines, wrap } = cornerLines(attempt.line);
-    const result = solve(parties, blocked, lines, wrap, true);
+    const result = solve(parties, blocked, lines, wrap, true, discouraged);
     if (result.unplaced.length === 0) return attempt.corners;
   }
   return [];
 }
 
+function slotBounds(serviceDate: string, timeZone: string): Array<{ start: number; end: number }> | null {
+  if (!twoSlotBirthdayDay(serviceDate)) return null;
+  const [year, month, day] = serviceDate.split("-").map(Number);
+  return birthdayWindows(serviceDate).map((window) => {
+    const [startHour, startMinute] = window.start.split(":").map(Number);
+    const [endHour, endMinute] = window.end.split(":").map(Number);
+    return {
+      start: zoned(year!, month!, day!, startHour!, startMinute!, timeZone).getTime(),
+      end: zoned(year!, month!, day!, endHour!, endMinute!, timeZone).getTime(),
+    };
+  });
+}
+
+function slotOf(party: TimedParty, windows: Array<{ start: number; end: number }>): number | null {
+  let slot: number | null = null;
+  let bestOverlap = 0;
+  for (let index = 0; index < windows.length; index += 1) {
+    const window = windows[index]!;
+    const overlap = Math.min(party.endMs, window.end) - Math.max(party.startMs, window.start);
+    if (overlap <= bestOverlap) continue;
+    bestOverlap = overlap;
+    slot = index;
+  }
+  return slot;
+}
+
+function discouragedTables(
+  group: TimedParty[],
+  parties: TimedParty[],
+  assignments: Map<string, SeatModule[]>,
+  windows: Array<{ start: number; end: number }> | null,
+): Set<number> {
+  const discouraged = new Set<number>();
+  if (!windows || windows.length < 2) return discouraged;
+  const slots = new Set(group.map((party) => slotOf(party, windows)).filter((slot): slot is number => slot !== null));
+  if (slots.size === 0) return discouraged;
+  const ids = new Set(group.map((party) => party.id));
+  for (const party of parties) {
+    if (ids.has(party.id)) continue;
+    const slot = slotOf(party, windows);
+    if (slot === null || slots.has(slot)) continue;
+    const modules = assignments.get(party.id) ?? party.modules;
+    for (const module of modules) discouraged.add(module.table);
+  }
+  return discouraged;
+}
+
 type TimedParty = SeatParty & { startMs: number; endMs: number };
 
 function clusters(parties: TimedParty[]): TimedParty[][] {
-  const sorted = [...parties].sort((left, right) => left.startMs - right.startMs || left.id.localeCompare(right.id));
+  const sorted = [...parties].sort((left, right) => left.startMs - right.startMs || seatKeyOf(left).localeCompare(seatKeyOf(right)));
   const groups: TimedParty[][] = [];
   let current: TimedParty[] = [];
   let end = Number.NEGATIVE_INFINITY;
@@ -323,6 +414,7 @@ export function planSeating(input: SeatPlanInput): SeatPlan {
   const assignments = new Map<string, SeatModule[]>();
   const unplaced: string[] = [];
   const suggestions: SeatCorner[] = [];
+  const windows = slotBounds(input.serviceDate, input.timeZone);
 
   for (const group of clusters(timed)) {
     const blocked = new Set<string>();
@@ -338,13 +430,14 @@ export function planSeating(input: SeatPlanInput): SeatPlan {
       const limit = frozen && party.revise && party.modules.length > 0
         ? new Set(party.modules.map((module) => module.table))
         : null;
-      const open = { id: party.id, children: party.children, tableLimit: limit };
+      const open = { id: party.id, seatKey: seatKeyOf(party), children: party.children, tableLimit: limit };
       if (limit) revise.push(open);
       else fresh.push(open);
     }
-    revise.sort((left, right) => right.children - left.children || left.id.localeCompare(right.id));
+    const discouraged = discouragedTables(group, timed, assignments, windows);
+    revise.sort((left, right) => right.children - left.children || left.seatKey.localeCompare(right.seatKey));
     for (const party of revise) {
-      const result = solve([party], blocked, [upperLine, lowerLine], false, false);
+      const result = solve([party], blocked, [upperLine, lowerLine], false, false, discouraged);
       const modules = result.assignments.get(party.id);
       if (!modules) {
         unplaced.push(party.id);
@@ -353,7 +446,7 @@ export function planSeating(input: SeatPlanInput): SeatPlan {
       assignments.set(party.id, modules);
       for (const module of modules) blocked.add(moduleKey(module));
     }
-    const placed = solve(fresh, blocked, [upperLine, lowerLine], false, false);
+    const placed = solve(fresh, blocked, [upperLine, lowerLine], false, false, discouraged);
     for (const [id, modules] of placed.assignments) {
       assignments.set(id, modules);
       for (const module of modules) blocked.add(moduleKey(module));
@@ -361,7 +454,7 @@ export function planSeating(input: SeatPlanInput): SeatPlan {
     unplaced.push(...placed.unplaced);
     const missed = fresh.filter((party) => placed.unplaced.includes(party.id));
     if (missed.length > 0) {
-      for (const corner of smallestCorner(missed, blocked)) {
+      for (const corner of smallestCorner(missed, blocked, discouraged)) {
         if (!suggestions.includes(corner)) suggestions.push(corner);
       }
     }

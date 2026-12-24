@@ -30,6 +30,9 @@ import {
   listCatalog,
   createMailRule,
   listMailRules,
+  previewPayload,
+  renderAccountMail,
+  renderSystemMail,
   listStaffReservations,
   readBookedValueReport,
   readReservationActivity,
@@ -283,6 +286,25 @@ export async function handleItMails(request: Request): Promise<Response> {
     const resolved = await resolveDefaultScope(request);
     const rules = await listMailRules(resolved.actor);
     return json({ source: "live", rules });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handleItMailPreview(request: Request): Promise<Response> {
+  try {
+    const resolved = await resolveDefaultScope(request);
+    await listMailRules(resolved.actor);
+    const key = new URL(request.url).searchParams.get("key") ?? "";
+    if (key === "passwort" || key === "einladung") {
+      const mail = renderAccountMail(key, {
+        name: "Anna Beispiel",
+        link: "https://indoorspielplatz-wiesbaden.de/?beispiel=1",
+      }, "preview");
+      return json({ html: mail.html, subject: mail.subject });
+    }
+    const designed = renderSystemMail(previewPayload(key), "preview");
+    return json({ html: designed?.html ?? null, subject: designed?.subject ?? "" });
   } catch (error) {
     return errorResponse(error);
   }

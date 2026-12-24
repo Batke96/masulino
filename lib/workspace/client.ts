@@ -24,6 +24,24 @@ export type BookingViewModel = {
   honoreeFirstName?: string;
   adultFlatRate?: boolean;
   tables: string[];
+  mails?: MailSendBadge[];
+};
+
+export type MailSendBadge = {
+  id: string;
+  kind: string;
+  label: string;
+  sentAt: string;
+};
+
+export type MailSendPreview = {
+  id: string;
+  label: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string | null;
+  sentAt: string;
 };
 
 export type WorkspaceBootstrap = {
@@ -608,6 +626,7 @@ export type WebsiteRequestRow = {
   reference: string | null;
   rejectionReason: string;
   payload: WebsiteBirthdayPayload | WebsiteKitaPayload | null;
+  mails?: MailSendBadge[];
 };
 
 export type IntakeSettings = {
@@ -638,7 +657,7 @@ export async function fetchIntakeSettings(): Promise<IntakeSettings | null> {
 
 export async function saveIntakeSettings(
   settings: Partial<IntakeSettings> & { autoAccept: boolean },
-): Promise<{ ok: true; settings: IntakeSettings; acceptedOpen: number } | { ok: false; reason: string }> {
+): Promise<{ ok: true; settings: IntakeSettings; turnedOn: boolean } | { ok: false; reason: string }> {
   try {
     const response = await fetch("/api/buchungen/annahme", {
       method: "POST",
@@ -648,7 +667,7 @@ export async function saveIntakeSettings(
     });
     const data = (await response.json()) as Partial<IntakeSettings> & {
       ok?: boolean;
-      acceptedOpen?: number;
+      turnedOn?: boolean;
       reason?: string;
       error?: string;
     };
@@ -658,9 +677,53 @@ export async function saveIntakeSettings(
       if (data.error === "unauthenticated") return { ok: false, reason: "Die Anmeldung ist abgelaufen." };
       return { ok: false, reason: data.reason ?? "Das hat nicht geklappt." };
     }
-    return { ok: true, settings: next, acceptedOpen: typeof data.acceptedOpen === "number" ? data.acceptedOpen : 0 };
+    return { ok: true, settings: next, turnedOn: data.turnedOn === true };
   } catch {
     return { ok: false, reason: "Die Einstellung ist gerade nicht erreichbar." };
+  }
+}
+
+export type IntakePreviewRow = {
+  id: string;
+  kind: "geburtstag" | "kita";
+  name: string;
+  date: string;
+  window: string;
+  people: number;
+  outcome: "buchung" | "anfrage";
+  tables: number[];
+  tableLabel: string;
+  seats: number;
+  ratio: number | null;
+};
+
+export async function fetchIntakePreview(includeStored: boolean): Promise<IntakePreviewRow[] | null> {
+  if (!isWorkspaceMode()) return null;
+  const params = includeStored ? "?includeStored=1" : "";
+  const data = await getJson<{ source: string; rows: IntakePreviewRow[] }>(`/api/buchungen/annahme/vorschau${params}`);
+  if (!data || data.source !== "live" || !Array.isArray(data.rows)) return null;
+  return data.rows;
+}
+
+export async function acceptOpenIntake(
+  includeStored: boolean,
+): Promise<{ ok: true; acceptedOpen: number } | { ok: false; reason: string }> {
+  try {
+    const response = await fetch("/api/buchungen/annahme/offene", {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ includeStored }),
+    });
+    const data = (await response.json()) as { ok?: boolean; acceptedOpen?: number; reason?: string; error?: string };
+    if (!response.ok || data.ok === false) {
+      if (data.error === "forbidden") return { ok: false, reason: "Dafür fehlt die Berechtigung." };
+      if (data.error === "unauthenticated") return { ok: false, reason: "Die Anmeldung ist abgelaufen." };
+      return { ok: false, reason: data.reason ?? "Das hat nicht geklappt." };
+    }
+    return { ok: true, acceptedOpen: typeof data.acceptedOpen === "number" ? data.acceptedOpen : 0 };
+  } catch {
+    return { ok: false, reason: "Die Annahme ist gerade nicht erreichbar." };
   }
 }
 
@@ -676,6 +739,15 @@ export async function fetchWebsiteRequests(
   );
   if (!data || data.source !== "live" || !Array.isArray(data.requests)) return null;
   return data.requests;
+}
+
+export async function fetchMailSendPreview(id: string): Promise<MailSendPreview | null> {
+  if (!isWorkspaceMode()) return null;
+  const data = await getJson<{ source: string; mail: MailSendPreview }>(
+    `/api/buchungen/mail?id=${encodeURIComponent(id)}`,
+  );
+  if (!data || data.source !== "live" || !data.mail || typeof data.mail.id !== "string") return null;
+  return data.mail;
 }
 
 export async function deleteWebsiteRequest(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {

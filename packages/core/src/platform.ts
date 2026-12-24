@@ -302,6 +302,7 @@ export type OutboxJob = {
   payload: unknown;
   attempts: number;
   max_attempts: number;
+  idempotency_key: string;
 };
 
 export async function drainOutbox(
@@ -327,7 +328,7 @@ export async function drainOutbox(
         set status = 'claimed', locked_at = now(), locked_by = ${workerId}, attempts = job.attempts + 1
         from picked
         where job.id = picked.id
-        returning job.id, job.tenant_id, job.job_type, job.payload, job.attempts, job.max_attempts
+        returning job.id, job.tenant_id, job.job_type, job.payload, job.attempts, job.max_attempts, job.idempotency_key
       `,
     ),
   );

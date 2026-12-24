@@ -8,6 +8,7 @@ vi.mock("@masulino/core", () => ({
 
 vi.mock("@masulino/reservations", () => ({
   handleOutboxJob: vi.fn(),
+  recordMailSend: vi.fn(),
 }));
 
 import { sendReadyMail } from "./outbox";

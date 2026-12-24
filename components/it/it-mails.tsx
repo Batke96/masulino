@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
 import {
-  bookingMailExample,
+  bookingMailExampleFor,
   defaultMailRule,
   defaultMailRules,
   fillMailTemplate,
@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import {
   createItMail,
   describeItFailure,
+  fetchItMailPreview,
   fetchItMails,
   removeItMail,
   saveItMail,
@@ -123,7 +124,7 @@ function MailPlaceholders({
 
 export function ItMails() {
   const [rules, setRules] = useState<MailRule[]>(defaultMailRules());
-  const [selected, setSelected] = useState("confirmation");
+  const [selected, setSelected] = useState("confirmation_comfort");
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Die Regeln werden geladen.");
@@ -132,7 +133,8 @@ export function ItMails() {
   const [creating, setCreating] = useState(false);
   const [createDraft, setCreateDraft] = useState<CreateDraft>(emptyCreate);
   const [focusField, setFocusField] = useState<"subject" | "text">("text");
-  const current = rules.find((rule) => rule.key === selected) ?? rules[0] ?? defaultMailRule("confirmation");
+  const [htmlPreview, setHtmlPreview] = useState("");
+  const current = rules.find((rule) => rule.key === selected) ?? rules[0] ?? defaultMailRule("confirmation_comfort");
   const shown = editing && editDraft ? editDraft : current;
   const builtin = isSystemMailRule(current.key) ? defaultMailRule(current.key) : current;
   const changed = isSystemMailRule(current.key) && !sameRule(current, builtin);
@@ -140,9 +142,8 @@ export function ItMails() {
   const preview = fillMailTemplate(
     creating ? { subject: createDraft.subject, text: createDraft.text } : { subject: shown.subject, text: shown.text },
     {
-      ...bookingMailExample,
+      ...bookingMailExampleFor(creating ? "custom" : shown.key),
       kind: creating ? "custom" : shown.key,
-      position: bookingMailExample.position,
     },
   );
   const placeholders = placeholdersForEvent(previewEvent);
@@ -156,7 +157,7 @@ export function ItMails() {
         return;
       }
       setRules(result.data.rules);
-      setSelected(result.data.rules[0]?.key ?? "confirmation");
+      setSelected(result.data.rules[0]?.key ?? "confirmation_comfort");
       setLoaded(true);
       setNotice("");
     });
@@ -164,6 +165,22 @@ export function ItMails() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const key = creating ? "" : selected;
+    if (!key) {
+      setHtmlPreview("");
+      return;
+    }
+    void fetchItMailPreview(key).then((result) => {
+      if (!active) return;
+      setHtmlPreview(result.ok ? result.data.html ?? "" : "");
+    });
+    return () => {
+      active = false;
+    };
+  }, [creating, selected]);
 
   function choose(key: string) {
     if (key === selected) return;
@@ -296,7 +313,7 @@ export function ItMails() {
     }
     const next = rules.filter((item) => item.key !== current.key);
     setRules(next);
-    setSelected(next[0]?.key ?? "confirmation");
+    setSelected(next[0]?.key ?? "confirmation_comfort");
     setNotice("Regel entfernt.");
   }
 
@@ -328,7 +345,7 @@ export function ItMails() {
         }
         note={
           loaded
-            ? "Die Vorschau setzt Anna Beispiel, Deluxe, 09.12.2026, 14:30 Uhr ein. Der Versand nutzt die gespeicherte Vorlage."
+            ? "Die Vorschau setzt Beispieldaten zum gewählten Paket ein. Der Versand nutzt die gespeicherte Vorlage."
             : notice || "Die Regeln werden geladen."
         }
       >
@@ -518,6 +535,15 @@ export function ItMails() {
               <div className="mail-view">
                 <p className="mail-template-subject">{preview.subject}</p>
                 <p className="mail-template-body">{preview.text}</p>
+                {htmlPreview ? (
+                  <iframe
+                    className="mail-html-frame"
+                    title="HTML-Vorschau"
+                    sandbox="allow-popups allow-popups-to-escape-sandbox"
+                    referrerPolicy="no-referrer"
+                    srcDoc={htmlPreview}
+                  />
+                ) : null}
                 {changed ? (
                   <ActionButton action="reset" onClick={() => void persist(builtin)} disabled={!loaded || busy} />
                 ) : null}
@@ -531,6 +557,73 @@ export function ItMails() {
           </section>
         </div>
       </Block>
+      <AccountMailPreview />
     </div>
+  );
+}
+
+function AccountMailPreview() {
+  const [selected, setSelected] = useState<"passwort" | "einladung">("passwort");
+  const [html, setHtml] = useState("");
+  const items = [
+    { key: "passwort" as const, label: "Passwort", when: "Nach „Passwort vergessen“." },
+    { key: "einladung" as const, label: "Einladung", when: "Nur Anzeige. Die Einladung sendet weiter den bisherigen Text." },
+  ];
+
+  useEffect(() => {
+    let active = true;
+    void fetchItMailPreview(selected).then((result) => {
+      if (!active) return;
+      setHtml(result.ok ? result.data.html ?? "" : "");
+    });
+    return () => {
+      active = false;
+    };
+  }, [selected]);
+
+  return (
+    <Block
+      className="mail-bookings"
+      title="Konto"
+      count={items.length}
+      note="Passwort geht als HTML und Klartext hinaus. Die Einladung bleibt ohne diese HTML-Fassung."
+    >
+      <div className="mail-board mail-board-pair">
+        <section className="mail-column" aria-labelledby="mail-konto">
+          <h3 id="mail-konto" className="mail-column-title">Vorlage</h3>
+          <ul className="mail-list" role="listbox" aria-label="Konto-Mails">
+            {items.map((item) => (
+              <li key={item.key}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected === item.key}
+                  onClick={() => setSelected(item.key)}
+                >
+                  <strong>{item.label}</strong>
+                  <span>{item.when}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="mail-stage" aria-labelledby="mail-konto-vorschau">
+          <h3 id="mail-konto-vorschau" className="mail-column-title">Vorschau</h3>
+          <div className="mail-stage-body">
+            {html ? (
+              <iframe
+                className="mail-html-frame"
+                title="HTML-Vorschau"
+                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                referrerPolicy="no-referrer"
+                srcDoc={html}
+              />
+            ) : (
+              <p className="fine-print">Die Vorschau wird geladen.</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </Block>
   );
 }

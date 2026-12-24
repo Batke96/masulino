@@ -20,9 +20,11 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   Settings,
   Sparkles,
   Trash2,
+  Upload,
   Undo2,
   UserCheck,
   UserPlus,
@@ -61,6 +63,8 @@ export type ActionId =
   | "reply"
   | "showImages"
   | "settings"
+  | "sendMail"
+  | "upload"
 
 export type ActionDefinition = {
   verb: string
@@ -101,6 +105,8 @@ export const actionCatalog: Record<ActionId, ActionDefinition> = {
   reply: { verb: "Antworten", icon: "Reply", label: "Antworten", tone: "neutral", unambiguous: true },
   showImages: { verb: "Bilder laden", icon: "ImagePlus", label: "Bilder laden", tone: "neutral", unambiguous: true },
   settings: { verb: "Regeln", icon: "Settings", label: "Regeln zur automatischen Annahme", tone: "neutral", unambiguous: true },
+  sendMail: { verb: "Senden", icon: "Send", label: "Senden", tone: "neutral", unambiguous: true },
+  upload: { verb: "Hochladen", icon: "Upload", label: "Hochladen", tone: "neutral", unambiguous: true },
 }
 
 const icons: Record<ActionDefinition["icon"], LucideIcon> = {
@@ -132,6 +138,8 @@ const icons: Record<ActionDefinition["icon"], LucideIcon> = {
   ImagePlus,
   Mail,
   Reply,
+  Send,
+  Upload,
 }
 
 export function actionIcon(id: ActionId): LucideIcon {

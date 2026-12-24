@@ -19,6 +19,7 @@ import {
   handleItCombination,
   handleItDirectory,
   handleItMailCreate,
+  handleItMailPreview,
   handleItMailRemove,
   handleItMailSave,
   handleItMails,
@@ -55,6 +56,10 @@ import {
   handlePersonalShifts,
 } from "./handlers/personal";
 import {
+  handlePostAssetPreview,
+  handlePostAssetRemove,
+  handlePostAssetSave,
+  handlePostAssets,
   handlePostAttachment,
   handlePostCompose,
   handlePostFolderCreate,
@@ -62,6 +67,8 @@ import {
   handlePostMessage,
   handlePostMessages,
   handlePostMove,
+  handlePostPromoPreview,
+  handlePostPromoSend,
   handlePostReply,
   handlePostSend,
   handlePostSignatureSave,
@@ -70,8 +77,11 @@ import {
 } from "./handlers/post";
 import { handlePosReport, handlePosSync } from "./handlers/pos";
 import {
+  handleAcceptOpenIntake,
   handleDeleteWebsiteRequest,
   handleListWebsiteRequests,
+  handleMailSendPreview,
+  handlePreviewIntake,
   handleReadIntakeSettings,
   handleSaveIntakeSettings,
   handleWebsiteDecision,
@@ -266,12 +276,24 @@ export async function route(request: Request): Promise<Response> {
     return handleListWebsiteRequests(request);
   }
 
+  if (pathname === "/api/buchungen/mail" && request.method === "GET") {
+    return handleMailSendPreview(request);
+  }
+
   if (pathname === "/api/buchungen/annahme" && request.method === "GET") {
     return handleReadIntakeSettings(request);
   }
 
   if (pathname === "/api/buchungen/annahme" && request.method === "POST") {
     return handleSaveIntakeSettings(request);
+  }
+
+  if (pathname === "/api/buchungen/annahme/vorschau" && request.method === "GET") {
+    return handlePreviewIntake(request);
+  }
+
+  if (pathname === "/api/buchungen/annahme/offene" && request.method === "POST") {
+    return handleAcceptOpenIntake(request);
   }
 
   if (pathname === "/api/buchungen/bearbeitet" && request.method === "POST") {
@@ -402,6 +424,10 @@ export async function route(request: Request): Promise<Response> {
     return handleItMails(request);
   }
 
+  if (pathname === "/api/it/mails/preview" && request.method === "GET") {
+    return handleItMailPreview(request);
+  }
+
   if (pathname === "/api/it/mails" && request.method === "PUT") {
     return handleItMailSave(request);
   }
@@ -462,6 +488,31 @@ export async function route(request: Request): Promise<Response> {
 
   if (pathname === "/api/post/templates" && request.method === "DELETE") {
     return handlePostTemplateRemove(request);
+  }
+
+  if (pathname === "/api/post/promo" && request.method === "GET") {
+    return handlePostPromoPreview(request);
+  }
+
+  if (pathname === "/api/post/promo" && request.method === "POST") {
+    return handlePostPromoSend(request);
+  }
+
+  if (pathname === "/api/post/assets" && request.method === "GET") {
+    return handlePostAssets(request);
+  }
+
+  if (pathname === "/api/post/assets" && request.method === "PUT") {
+    return handlePostAssetSave(request);
+  }
+
+  if (pathname === "/api/post/assets" && request.method === "DELETE") {
+    return handlePostAssetRemove(request);
+  }
+
+  const postAsset = pathname.match(/^\/api\/post\/assets\/([0-9a-f-]{36})$/);
+  if (postAsset && request.method === "GET") {
+    return handlePostAssetPreview(request, postAsset[1] ?? "");
   }
 
   if (pathname === "/api/feedback" && request.method === "POST") {

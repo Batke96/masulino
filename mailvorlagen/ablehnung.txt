@@ -1,0 +1,12 @@
+Betreff: Ihre Anfrage für den {Datum}
+
+Hallo {Name},
+
+wir können Ihre Anfrage für den {Termin} ({Paket}) leider nicht annehmen.
+
+Grund: {Grund}
+
+Wenn Sie einen anderen Termin wünschen, senden Sie uns gern eine neue Anfrage.
+
+Viele Grüße
+Ihr Masulino-Team

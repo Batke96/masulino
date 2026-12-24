@@ -1,12 +1,29 @@
 import { z } from "zod";
 import { venueCancellationPolicy } from "./venue-policy";
 
-export const mailRuleKeys = ["confirmation", "reminder", "rejection", "cancellation"] as const;
+export const confirmationMailRuleKeys = [
+  "confirmation_comfort",
+  "confirmation_deluxe",
+  "confirmation_kita",
+] as const;
+
+export type ConfirmationMailRuleKey = (typeof confirmationMailRuleKeys)[number];
+
+export const mailRuleKeys = [
+  "confirmation_comfort",
+  "confirmation_deluxe",
+  "confirmation_kita",
+  "reminder",
+  "rejection",
+  "cancellation",
+] as const;
 
 export type MailRuleKey = (typeof mailRuleKeys)[number];
 
 export const systemMailRuleKeys = [
-  "confirmation",
+  "confirmation_comfort",
+  "confirmation_deluxe",
+  "confirmation_kita",
   "reminder",
   "rejection",
   "cancellation",
@@ -63,6 +80,18 @@ export type ReservationMailPayload = {
   /** Wording copied from the saved rule when the job was queued. */
   templateSubject?: string;
   templateText?: string;
+  localEndTime?: string;
+  honoreeName?: string;
+  honoreeAge?: number | null;
+  childrenCount?: number;
+  toddlerCount?: number;
+  adultCount?: number;
+  adultFlatRate?: boolean;
+  totalMinor?: number;
+  institution?: string;
+  institutionKind?: string;
+  educators?: number;
+  companions?: number;
 };
 
 /** Guest-facing calendar date: `yyyy-mm-dd` → `dd.mm.yyyy`. */
@@ -84,8 +113,22 @@ export const mailRuleCatalog: Record<
     scheduleMinuteOfDay: number | null;
   }
 > = {
-  confirmation: {
-    label: "Annahme",
+  confirmation_comfort: {
+    label: "Annahme Comfort",
+    event: "reservation.confirmed",
+    enabled: true,
+    scheduleDaysBefore: null,
+    scheduleMinuteOfDay: null,
+  },
+  confirmation_deluxe: {
+    label: "Annahme Deluxe",
+    event: "reservation.confirmed",
+    enabled: true,
+    scheduleDaysBefore: null,
+    scheduleMinuteOfDay: null,
+  },
+  confirmation_kita: {
+    label: "Annahme Kita",
     event: "reservation.confirmed",
     enabled: true,
     scheduleDaysBefore: null,
@@ -177,29 +220,45 @@ export function isSystemMailRule(key: string): key is SystemMailRuleKey {
   return (systemMailRuleKeys as readonly string[]).includes(key);
 }
 
+export function isConfirmationMailRule(key: string): boolean {
+  return key === "confirmation" || (confirmationMailRuleKeys as readonly string[]).includes(key);
+}
+
+/** Picks the Annahme that belongs to the booked package. */
+export function confirmationRuleKey(packageName: string): ConfirmationMailRuleKey {
+  const name = packageName.toLowerCase();
+  if (name.includes("comfort")) return "confirmation_comfort";
+  if (name.includes("kita") || name.includes("schul")) return "confirmation_kita";
+  return "confirmation_deluxe";
+}
+
 export function isOriginalMailRule(key: string): key is MailRuleKey {
   return (mailRuleKeys as readonly string[]).includes(key);
 }
 
+const confirmationDraft: MailDraft = {
+  subject: "Bestätigung Ihrer Buchung",
+  text: [
+    "Hallo {Name},",
+    "",
+    "wir bestätigen Ihre Buchung.",
+    "Paket: {Paket}",
+    "Termin: {Termin}",
+    "",
+    "Buchung ändern: {Link}",
+    "",
+    venueCancellationPolicy,
+    "",
+    "Viele Grüße",
+    "Ihr Masulino-Team",
+  ].join("\n"),
+};
+
 /** Built-in wording. `{Name}` and the other tokens are filled per booking. */
 export const bookingMailTemplates: Record<SystemMailRuleKey, MailDraft> = {
-  confirmation: {
-    subject: "Bestätigung Ihrer Buchung",
-    text: [
-      "Hallo {Name},",
-      "",
-      "wir bestätigen Ihre Buchung.",
-      "Paket: {Paket}",
-      "Termin: {Termin}",
-      "",
-      "Buchung ändern: {Link}",
-      "",
-      venueCancellationPolicy,
-      "",
-      "Viele Grüße",
-      "Ihr Masulino-Team",
-    ].join("\n"),
-  },
+  confirmation_comfort: confirmationDraft,
+  confirmation_deluxe: confirmationDraft,
+  confirmation_kita: confirmationDraft,
   reminder: {
     subject: "Erinnerung an Ihre Buchung",
     text: [
@@ -386,23 +445,69 @@ export const mailRuleRemoveSchema = z.object({
 export function formatReservationMail(payload: ReservationMailPayload): { subject: string; text: string } {
   const subject = payload.templateSubject?.trim() ?? "";
   const text = payload.templateText?.trim() ?? "";
-  const fallback = isSystemMailRule(payload.kind) ? bookingMailTemplates[payload.kind] : { subject: "", text: "" };
+  const fallback = isSystemMailRule(payload.kind)
+    ? bookingMailTemplates[payload.kind]
+    : payload.kind === "confirmation"
+      ? confirmationDraft
+      : { subject: "", text: "" };
   const template = subject && text ? { subject, text } : fallback;
   return fillMailTemplate(template, payload);
 }
 
 /** Example the settings screen shows. The sender fills the same fields from the booking. */
 export const bookingMailExample: ReservationMailPayload = {
-  kind: "confirmation",
+  kind: "confirmation_deluxe",
   to: "gast@example.test",
   organizerName: "Anna Beispiel",
   reference: "MS-BEISPIEL",
   localDate: "2026-12-09",
   localTime: "14:30",
-  packageName: "Deluxe",
+  packageName: "Geburtstag Deluxe",
   cancellationPolicy: venueCancellationPolicy,
   reservationId: "",
   version: 1,
   reason: "Kein Tisch frei.",
   position: "Service, Kasse & Spielbereich",
+  localEndTime: "17:30",
+  honoreeName: "Mia",
+  honoreeAge: 7,
+  childrenCount: 10,
+  toddlerCount: 1,
+  adultCount: 8,
+  adultFlatRate: true,
+  totalMinor: 23800,
 };
+
+export function bookingMailExampleFor(kind: string): ReservationMailPayload {
+  if (kind === "confirmation_comfort") {
+    return {
+      ...bookingMailExample,
+      kind,
+      packageName: "Geburtstag Comfort",
+      adultFlatRate: false,
+      totalMinor: 14800,
+    };
+  }
+  if (kind === "confirmation_kita") {
+    return {
+      ...bookingMailExample,
+      kind,
+      organizerName: "Anna Beispiel",
+      localTime: "09:00",
+      localEndTime: "13:00",
+      packageName: "Kita- und Schulbesuch",
+      honoreeName: "",
+      honoreeAge: null,
+      childrenCount: 18,
+      toddlerCount: 0,
+      adultCount: 4,
+      adultFlatRate: false,
+      totalMinor: 21420,
+      institution: "Kita Beispiel",
+      institutionKind: "Kita",
+      educators: 3,
+      companions: 1,
+    };
+  }
+  return { ...bookingMailExample, kind };
+}

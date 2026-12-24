@@ -208,6 +208,10 @@ export function fetchItMails() {
   return request<{ rules: MailRule[] }>("/api/it/mails");
 }
 
+export function fetchItMailPreview(key: string) {
+  return request<{ html: string | null; subject: string }>(`/api/it/mails/preview?key=${encodeURIComponent(key)}`);
+}
+
 export function saveItMail(body: MailRuleUpdate) {
   return put<{ rule: MailRule }>("/api/it/mails", body);
 }

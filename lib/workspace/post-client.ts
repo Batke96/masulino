@@ -137,3 +137,41 @@ export function removePostTemplate(id: string) {
     body: JSON.stringify({ id }),
   });
 }
+
+export type PostAsset = {
+  id: string;
+  name: string;
+  contentType: "image/png" | "image/jpeg" | "image/svg+xml";
+};
+
+export function fetchPostPromo(kind: "birthday" | "kita", paket: "Comfort" | "Deluxe") {
+  return request<{ html: string; subject: string; text: string }>(
+    `/api/post/promo?kind=${kind}&paket=${paket}`,
+  );
+}
+
+export function sendPostPromo(body: { kind: "birthday" | "kita"; to: string; paket: "Comfort" | "Deluxe" }) {
+  return post<{ ok: true }>("/api/post/promo", body);
+}
+
+export function fetchPostAssets() {
+  return request<{ assets: PostAsset[] }>("/api/post/assets");
+}
+
+export function savePostAsset(body: { name: string; contentType: string; data: string }) {
+  return request<{ asset: PostAsset }>("/api/post/assets", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function removePostAsset(id: string) {
+  return request<{ ok: true }>("/api/post/assets", {
+    method: "DELETE",
+    body: JSON.stringify({ id }),
+  });
+}
+
+export function postAssetHref(id: string): string {
+  return `/api/post/assets/${id}`;
+}

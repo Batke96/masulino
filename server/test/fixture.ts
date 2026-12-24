@@ -51,7 +51,7 @@ export async function reset(): Promise<void> {
       time_effective_entries, time_correction_requests, time_punches, schedule_shifts, schedule_plans,
       leave_entries, availability_windows, availability_revisions, workforce_settings,
       allocations, reservation_tasks, reservations, reservation_intake_settings, idempotency_keys,
-      notification_previews, rate_buckets, outbox_jobs, mail_rules, mailbox_templates, mailbox_signature, combination_resources, combinations,
+      notification_previews, rate_buckets, mail_sends, outbox_jobs, mail_rules, mailbox_assets, mailbox_templates, mailbox_signature, combination_resources, combinations,
       packages, venue_rules, closures, resources, staff_invitations, grants, memberships,
       module_entitlements, locations, audit_events, security_events, principals, tenants
     restart identity cascade

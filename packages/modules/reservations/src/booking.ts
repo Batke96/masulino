@@ -74,6 +74,8 @@ export async function createStaffBooking(args: {
   visitMinutes?: number;
   /** When set, the insert joins this transaction instead of opening its own. */
   tx?: Tx;
+  /** Stable seating key. Website requests pass the request id. */
+  seatKey?: string;
 }): Promise<BookingResult> {
   requirePermission(args.actor, "reservations.booking.create", args.input.locationId);
   return createReservation({ ...args, caller: { kind: "staff", actor: args.actor } });
@@ -115,6 +117,7 @@ async function createReservation(args: {
   guestCreateLimit?: number;
   visitMinutes?: number;
   tx?: Tx;
+  seatKey?: string;
 }): Promise<BookingResult> {
   const tenantId = tenantOf(args.caller);
   const payloadHash = hashPayload(args.input);
@@ -168,6 +171,7 @@ async function createReservation(args: {
           plan: args.planFloor,
           focus: {
             id,
+            seatKey: args.seatKey ?? id,
             children: partySeats(args.input.childrenCount, args.input.toddlerCount ?? 0, args.input.adultCount),
             start: instant(occupancyStart),
             end: instant(occupancyEnd),

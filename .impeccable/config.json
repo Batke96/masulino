@@ -34,6 +34,87 @@
         "value": "inherit\",",
         "createdAt": "2026-11-19T18:17:52.668Z",
         "reason": "Measurement probe inherits the page font so the closed label matches the button; it does not introduce a typeface."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "nunito",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-comfort.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.631Z",
+        "reason": "Guest mail HTML follows the established Farbkarte frame shared with the other automatic mails."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "source sans 3",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-comfort.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.660Z",
+        "reason": "Guest mail HTML follows the established Farbkarte frame shared with the other automatic mails."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-comfort.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.687Z",
+        "reason": "Guest mail HTML keeps the Farbkarte cream page used by the other automatic mails."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "nunito",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-deluxe.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.714Z",
+        "reason": "Guest mail HTML follows the established Farbkarte frame shared with the other automatic mails."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "source sans 3",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-deluxe.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.743Z",
+        "reason": "Guest mail HTML follows the established Farbkarte frame shared with the other automatic mails."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-deluxe.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.770Z",
+        "reason": "Guest mail HTML keeps the Farbkarte cream page used by the other automatic mails."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "nunito",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-kita.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.797Z",
+        "reason": "Guest mail HTML follows the established Farbkarte frame shared with the other automatic mails."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "source sans 3",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-kita.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.836Z",
+        "reason": "Guest mail HTML follows the established Farbkarte frame shared with the other automatic mails."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "packages/modules/reservations/design/system/annahme-kita.html"
+        ],
+        "createdAt": "2026-12-23T19:44:04.866Z",
+        "reason": "Guest mail HTML keeps the Farbkarte cream page used by the other automatic mails."
       }
     ]
   }

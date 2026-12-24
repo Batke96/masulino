@@ -1,10 +1,19 @@
 import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer/index.js";
 
+export type SmtpInline = {
+  cid: string;
+  filename: string;
+  contentType: string;
+  content: Buffer;
+};
+
 export type SmtpMessage = {
   to: string;
   subject: string;
   text: string;
+  html?: string;
+  attachments?: SmtpInline[];
   inReplyTo?: string;
   references?: string[];
 };
@@ -51,6 +60,14 @@ export async function compileSmtpMail(
     to: message.to,
     subject: message.subject,
     text: message.text,
+    html: message.html,
+    attachments: message.attachments?.map((item) => ({
+      filename: item.filename,
+      content: item.content,
+      cid: item.cid,
+      contentType: item.contentType,
+      contentDisposition: "inline" as const,
+    })),
     inReplyTo: message.inReplyTo,
     references: message.references,
   });
