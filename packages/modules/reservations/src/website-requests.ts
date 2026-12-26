@@ -205,7 +205,7 @@ export async function listWebsiteRequests(args: {
       `
     : sql``;
   const limit = fromDate ? 500 : 200;
-  return withTenant(args.actor.tenantId, async (tx) => {
+  const views = await withTenant(args.actor.tenantId, async (tx) => {
     const found = await rows<RequestRow>(
       tx,
       args.scope === "open"
@@ -225,14 +225,14 @@ export async function listWebsiteRequests(args: {
             limit ${limit}
           `,
     );
-    const views = found.map(toView);
-    const mails = await mailSendsForRequests({
-      actor: args.actor,
-      locationId: args.locationId,
-      requests: views.map((row) => ({ id: row.id, reservationId: row.reservationId })),
-    });
-    return views.map((row) => ({ ...row, mails: mails.get(row.id) ?? [] }));
+    return found.map(toView);
   });
+  const mails = await mailSendsForRequests({
+    actor: args.actor,
+    locationId: args.locationId,
+    requests: views.map((row) => ({ id: row.id, reservationId: row.reservationId })),
+  });
+  return views.map((row) => ({ ...row, mails: mails.get(row.id) ?? [] }));
 }
 
 export async function deleteWebsiteRequest(args: {
