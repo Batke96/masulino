@@ -151,7 +151,11 @@ Tisch voll, Schalter aus:
 
 Status `409`. Ist die automatische Annahme an und die Regel „volles Fenster“ auf Anfrage behalten, bleibt ein volles Fenster `status: "angefragt"` ohne `409`. Steht die Regel auf Website ablehnen, antwortet das ERP wieder mit `409`.
 
-Die automatische Annahme gilt für neu eingehende Anfragen. Wird der Schalter Automatisch annehmen eingeschaltet, zeigt das ERP zuerst die Zuordnung der bereits gespeicherten offenen Anfragen. Ja nimmt freie Fenster an, Nein behält die Anfragen. Danach bleiben gespeicherte Anfragen liegen, außer die Regel „Offene Anfragen mitprüfen“ ist an. Dann zeigt das Speichern der Regeln dieselbe Übersicht, bevor freie Fenster angenommen werden.
+Die automatische Annahme gilt für neu eingehende Anfragen. Solange der Schalter Automatisch annehmen an ist, nimmt das ERP freie neue Anfragen sofort an.
+
+Gespeicherte offene Anfragen werden nicht sofort angenommen. Beim Einschalten des Schalters und beim Speichern der Regeln mit „Offene Anfragen mitprüfen“ zeigt das ERP zuerst eine Übersicht, nach Tag: Name, Fenster, Tische und Platzauslastung. Ja nimmt die freien Fenster an. Nein und Schließen behalten die Anfragen. Der Schalter und die gespeicherten Regeln bleiben. Ohne offene Anfragen entfällt die Übersicht.
+
+Das Regelfenster fragt beim Schließen ohne Speichern weiter, ob die Änderungen übernommen werden sollen.
 
 ## Kita speichern
 
