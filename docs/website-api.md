@@ -153,7 +153,7 @@ Status `409`. Ist die automatische Annahme an und die Regel „volles Fenster“
 
 Die automatische Annahme gilt für neu eingehende Anfragen. Solange der Schalter Automatisch annehmen an ist, nimmt das ERP freie neue Anfragen sofort an.
 
-Gespeicherte offene Anfragen werden nicht sofort angenommen. Beim Einschalten des Schalters und beim Speichern der Regeln mit „Offene Anfragen mitprüfen“ zeigt das ERP zuerst eine Übersicht, nach Tag: Name, Fenster, Tische und Platzauslastung. Ja nimmt die freien Fenster an. Nein und Schließen behalten die Anfragen. Der Schalter und die gespeicherten Regeln bleiben. Ohne offene Anfragen entfällt die Übersicht.
+Gespeicherte offene Anfragen werden nicht sofort angenommen. Beim Einschalten des Schalters und beim Speichern der Regeln mit „Offene Anfragen mitprüfen“ zeigt das ERP zuerst eine Übersicht, nach Tag: Name, Zeitfenster, Tische und Platzauslastung. Ja nimmt die freien Zeitfenster an. Nein und Schließen behalten die Anfragen. Der Schalter und die gespeicherten Regeln bleiben. Ohne offene Anfragen entfällt die Übersicht.
 
 Das Regelfenster fragt beim Schließen ohne Speichern weiter, ob die Änderungen übernommen werden sollen.
 

@@ -1,6 +1,7 @@
 export { readMailboxConfig } from "./config";
 export {
   createFolder,
+  deleteLetter,
   listFolders,
   listLetters,
   moveLetter,
@@ -8,6 +9,7 @@ export {
   readLetter,
   replyLetter,
   sendLetter,
+  setLetterSeen,
 } from "./store";
 export type { MailLetter } from "./store";
 export type { MailAttachment, MailFolder, MailSummary } from "./letters";

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Info, X } from "lucide-react";
+import { CircleHelp, Info, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { JellyRadio } from "@/components/ui/jelly-radio";
 import { ActionButton } from "@/components/ui/row-action";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { IntakeSettings } from "@/lib/workspace/client";
 
 const fullItems = [
@@ -31,6 +32,23 @@ function sameRules(left: IntakeSettings, right: IntakeSettings): boolean {
     left.acceptKita === right.acceptKita &&
     left.keepFull === right.keepFull &&
     left.acceptOpen === right.acceptOpen
+  );
+}
+
+function RuleHelp({ label, text }: { label: string; text: string }) {
+  return (
+    <TooltipProvider delayDuration={400}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" className="intake-rules-help" aria-label={label}>
+            <CircleHelp size={16} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={8} className="intake-rules-help-text">
+          {text}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -94,7 +112,7 @@ export function IntakeRulesDialog({
           </button>
         </div>
         <DialogDescription>
-          Der Schalter Automatisch annehmen bleibt die Hauptschaltung. Diese Regeln gelten, sobald er an ist.
+          Diese Regeln gelten, sobald Automatisch annehmen an ist. Ein Zeitfenster ist ein fester Block an einem Tag, zum Beispiel Samstag 10:00–14:00 Uhr. Voll heißt: für diese Personenzahl ist in diesem Zeitfenster kein Tisch mehr frei.
         </DialogDescription>
         <div className="intake-rules">
           <label className="intake-auto">
@@ -116,9 +134,15 @@ export function IntakeRulesDialog({
             <span>Kita automatisch annehmen</span>
           </label>
           <div className="intake-rules-choice">
-            <p>Volles Fenster</p>
+            <div className="intake-rules-choice-head">
+              <p>Was passiert mit Anfragen bei vollen Zeitfenstern?</p>
+              <RuleHelp
+                label="Volle Zeitfenster erklären"
+                text="Die Website schickt die Anfrage an das ERP. Ist in diesem Zeitfenster kein Tisch frei, entscheidet diese Wahl."
+              />
+            </div>
             <JellyRadio
-              ariaLabel="Volles Fenster"
+              ariaLabel="Was passiert mit Anfragen bei vollen Zeitfenstern?"
               items={fullItems}
               value={draft.keepFull ? "keep" : "reject"}
               disabled={!canSave || busy}
@@ -127,14 +151,20 @@ export function IntakeRulesDialog({
             />
             <p className="intake-rules-note">
               {draft.keepFull
-                ? "Ist das Fenster voll, bleibt die Anfrage unter Anfragen."
-                : "Ist das Fenster voll, lehnt die Website die Anfrage ab."}
+                ? "Das Zeitfenster ist voll. Die Anfrage bleibt unter Anfragen."
+                : "Das Zeitfenster ist voll. Die Anfrage wird nicht angenommen."}
             </p>
           </div>
           <div className="intake-rules-choice">
-            <p>Gespeicherte Anfragen</p>
+            <div className="intake-rules-choice-head">
+              <p>Was passiert mit offenen Anfragen?</p>
+              <RuleHelp
+                label="Offene Anfragen erklären"
+                text="Offen heißt: die Anfrage liegt schon unter Anfragen und ist noch keine Buchung."
+              />
+            </div>
             <JellyRadio
-              ariaLabel="Gespeicherte Anfragen"
+              ariaLabel="Was passiert mit offenen Anfragen?"
               items={openItems}
               value={draft.acceptOpen ? "open" : "new"}
               disabled={!canSave || busy}
@@ -143,8 +173,8 @@ export function IntakeRulesDialog({
             />
             <p className="intake-rules-note">
               {draft.acceptOpen
-                ? "Beim Speichern zeigt das System die Zuordnung. Nach Ja werden freie Fenster angenommen, volle bleiben stehen."
-                : "Bereits gespeicherte Anfragen bleiben liegen, bis Personal sie annimmt."}
+                ? "Beim Speichern siehst du zuerst die Zuordnung. Nach Ja werden freie Zeitfenster angenommen."
+                : "Schon offene Anfragen bleiben liegen, bis Personal sie annimmt."}
             </p>
           </div>
         </div>

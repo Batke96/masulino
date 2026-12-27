@@ -28,7 +28,7 @@ const previewColumns: DataColumn<IntakePreviewRow>[] = [
   },
   {
     id: "window",
-    label: "Fenster",
+    label: "Zeitfenster",
     kind: "text",
     raw: (row) => row.window,
     text: (row) => row.window || "—",
@@ -91,7 +91,7 @@ export function IntakePreviewDialog({
           </button>
         </div>
         <DialogDescription>
-          Freie Fenster können so zu Buchungen werden. Volle Fenster bleiben Anfragen.
+          Freie Zeitfenster können so zu Buchungen werden. Volle Zeitfenster bleiben Anfragen.
         </DialogDescription>
         <div className="intake-preview">
           {days.map((day) => (
@@ -111,7 +111,7 @@ export function IntakePreviewDialog({
         <div className="intake-rules-ask callout blue" role="group" aria-labelledby="intake-assign-question">
           <div>
             <strong id="intake-assign-question">Sollen die Anfragen so eingetragen werden?</strong>
-            <p>Ja legt die freien Fenster als Buchungen an. Nein behält die Anfragen.</p>
+            <p>Ja legt die freien Zeitfenster als Buchungen an. Nein behält die Anfragen.</p>
             <div className="intake-rules-actions">
               <ActionButton action="cancel" variant="soft" label="Nein" disabled={busy} onClick={() => onOpenChange(false)} />
               <ActionButton action="save" variant="dark" label="Ja" disabled={busy} onClick={onConfirm} />

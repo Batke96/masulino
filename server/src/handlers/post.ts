@@ -1,5 +1,6 @@
 import {
   createFolder,
+  deleteLetter,
   listFolders,
   listLetters,
   moveLetter,
@@ -7,6 +8,7 @@ import {
   readLetter,
   replyLetter,
   sendLetter,
+  setLetterSeen,
 } from "@masulino/mailbox";
 import {
   listMailboxAssets,
@@ -85,7 +87,12 @@ export async function handlePostMessages(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
     const page = await listLetters(await actor(request), folderOf(url), beforeOf(url));
-    return json({ messages: page.letters, nextBefore: page.nextBefore });
+    return json({
+      messages: page.letters,
+      nextBefore: page.nextBefore,
+      total: page.total,
+      unseen: page.unseen,
+    });
   } catch (error) {
     return mailboxError(error);
   }
@@ -123,6 +130,27 @@ export async function handlePostMove(request: Request, uidValue: string): Promis
   try {
     const body = await request.json() as { folder?: string; target?: string };
     await moveLetter(await actor(request), body.folder ?? "", uidOf(uidValue), body.target ?? "");
+    return json({ ok: true });
+  } catch (error) {
+    return mailboxError(error);
+  }
+}
+
+export async function handlePostSeen(request: Request, uidValue: string): Promise<Response> {
+  try {
+    const body = await request.json() as { folder?: string; seen?: boolean };
+    if (typeof body.seen !== "boolean") throw new Error("Bitte die Angaben prüfen.");
+    await setLetterSeen(await actor(request), body.folder ?? "", uidOf(uidValue), body.seen);
+    return json({ ok: true });
+  } catch (error) {
+    return mailboxError(error);
+  }
+}
+
+export async function handlePostDelete(request: Request, uidValue: string): Promise<Response> {
+  try {
+    const body = await request.json() as { folder?: string };
+    await deleteLetter(await actor(request), body.folder ?? "", uidOf(uidValue));
     return json({ ok: true });
   } catch (error) {
     return mailboxError(error);

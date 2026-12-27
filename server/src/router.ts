@@ -62,11 +62,13 @@ import {
   handlePostAssets,
   handlePostAttachment,
   handlePostCompose,
+  handlePostDelete,
   handlePostFolderCreate,
   handlePostFolders,
   handlePostMessage,
   handlePostMessages,
   handlePostMove,
+  handlePostSeen,
   handlePostPromoPreview,
   handlePostPromoSend,
   handlePostReply,
@@ -458,6 +460,16 @@ export async function route(request: Request): Promise<Response> {
   }
   if (postMessage && request.method === "POST") {
     return handlePostMove(request, postMessage[1] ?? "");
+  }
+
+  const postSeen = pathname.match(/^\/api\/post\/messages\/(\d+)\/seen$/);
+  if (postSeen && request.method === "POST") {
+    return handlePostSeen(request, postSeen[1] ?? "");
+  }
+
+  const postDelete = pathname.match(/^\/api\/post\/messages\/(\d+)\/delete$/);
+  if (postDelete && request.method === "POST") {
+    return handlePostDelete(request, postDelete[1] ?? "");
   }
 
   const postReply = pathname.match(/^\/api\/post\/messages\/(\d+)\/reply$/);

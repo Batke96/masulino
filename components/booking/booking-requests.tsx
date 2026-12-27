@@ -44,12 +44,12 @@ function intakeNote(settings: IntakeSettings): string {
   if (!settings.autoAccept) return "Eingang von der Website. Annehmen prüft den Platz und legt daraus eine Buchung an.";
   if (settings.acceptOpen) {
     return settings.keepFull
-      ? "Freie neue Anfragen werden angenommen. Offene Anfragen zeigt das Speichern zuerst in einer Übersicht. Ist das Fenster voll, bleibt die Anfrage hier."
-      : "Freie neue Anfragen werden angenommen. Offene Anfragen zeigt das Speichern zuerst in einer Übersicht. Volle Fenster lehnt die Website ab.";
+      ? "Freie neue Anfragen werden angenommen. Offene Anfragen zeigt das Speichern zuerst in einer Übersicht. Ist das Zeitfenster voll, bleibt die Anfrage hier."
+      : "Freie neue Anfragen werden angenommen. Offene Anfragen zeigt das Speichern zuerst in einer Übersicht. Volle Zeitfenster lehnt die Website ab.";
   }
   return settings.keepFull
-    ? "Ist das Fenster frei, wird die Anfrage sofort zur Buchung. Ist es voll, bleibt sie hier."
-    : "Ist das Fenster frei, wird die Anfrage sofort zur Buchung. Ist es voll, lehnt die Website sie ab.";
+    ? "Ist das Zeitfenster frei, wird die Anfrage sofort zur Buchung. Ist es voll, bleibt sie hier."
+    : "Ist das Zeitfenster frei, wird die Anfrage sofort zur Buchung. Ist es voll, lehnt die Website sie ab.";
 }
 
 const statusLabel: Record<WebsiteRequestStatus, string> = {

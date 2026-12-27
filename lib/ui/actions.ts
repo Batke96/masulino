@@ -14,6 +14,7 @@ import {
   LockOpen,
   ImagePlus,
   Mail,
+  MailOpen,
   Plus,
   Reply,
   RefreshCcw,
@@ -60,6 +61,7 @@ export type ActionId =
   | "reschedule"
   | "cancelReservation"
   | "compose"
+  | "markRead"
   | "reply"
   | "showImages"
   | "settings"
@@ -102,6 +104,7 @@ export const actionCatalog: Record<ActionId, ActionDefinition> = {
   reschedule: { verb: "Verschieben", icon: "CalendarClock", label: "Verschieben", tone: "neutral", unambiguous: false },
   cancelReservation: { verb: "Stornieren", icon: "CalendarOff", label: "Stornieren", tone: "danger", undo: "fuse", unambiguous: true },
   compose: { verb: "Schreiben", icon: "Mail", label: "Schreiben", tone: "neutral", unambiguous: true },
+  markRead: { verb: "Gelesen", icon: "MailOpen", label: "Gelesen", pressedLabel: "Ungelesen", tone: "neutral", unambiguous: true },
   reply: { verb: "Antworten", icon: "Reply", label: "Antworten", tone: "neutral", unambiguous: true },
   showImages: { verb: "Bilder laden", icon: "ImagePlus", label: "Bilder laden", tone: "neutral", unambiguous: true },
   settings: { verb: "Regeln", icon: "Settings", label: "Regeln zur automatischen Annahme", tone: "neutral", unambiguous: true },
@@ -137,6 +140,7 @@ const icons: Record<ActionDefinition["icon"], LucideIcon> = {
   UserPlus,
   ImagePlus,
   Mail,
+  MailOpen,
   Reply,
   Send,
   Upload,

@@ -5,10 +5,11 @@ import { FileText, Folder, Inbox, Mail, Paperclip, Send, ShieldAlert, Trash2, ty
 import { Block } from "@/components/ui/block";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { JellyButton } from "@/components/ui/jelly-button";
-import { ActionButton } from "@/components/ui/row-action";
+import { ActionButton, RowAction } from "@/components/ui/row-action";
 import { toast } from "sonner";
 import {
   createPostFolder,
+  deletePostMessage,
   describePostFailure,
   fetchPostCompose,
   fetchPostFolders,
@@ -18,6 +19,7 @@ import {
   postAttachmentHref,
   replyPostMessage,
   sendPostMessage,
+  setPostMessageSeen,
   type PostAttachment,
   type PostFolder,
   type PostLetter,
@@ -176,6 +178,10 @@ export function Postfach() {
   const [folder, setFolder] = useState("");
   const [letters, setLetters] = useState<PostSummary[]>([]);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
+  const [total, setTotal] = useState(0);
+  const [unseen, setUnseen] = useState(0);
+  const [armedUid, setArmedUid] = useState<number | null>(null);
+  const [armSeq, setArmSeq] = useState(0);
   const [letter, setLetter] = useState<PostLetter | null>(null);
   const [imagesOn, setImagesOn] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -234,7 +240,11 @@ export function Postfach() {
       if (gen !== loadGen.current) return;
       if (!result.ok) {
         setNotice(describePostFailure(result.error, result.details));
-        if (!before) setLetters([]);
+        if (!before) {
+          setLetters([]);
+          setTotal(0);
+          setUnseen(0);
+        }
         nextBeforeRef.current = null;
         setNextBefore(null);
         return;
@@ -248,6 +258,8 @@ export function Postfach() {
       });
       nextBeforeRef.current = result.data.nextBefore;
       setNextBefore(result.data.nextBefore);
+      setTotal(result.data.total);
+      setUnseen(result.data.unseen);
     } finally {
       if (fresh && gen === loadGen.current) hold.current = false;
     }
@@ -389,7 +401,40 @@ export function Postfach() {
     }
     setDraft(null);
     setLetter(result.data.message);
+    const current = letters.find((row) => row.uid === uid);
+    if (current && !current.seen) setUnseen((count) => Math.max(0, count - 1));
     setLetters((rows) => rows.map((row) => (row.uid === uid ? { ...row, seen: true } : row)));
+  }
+
+  async function markLetter(row: PostSummary, seen: boolean) {
+    setBusy(true);
+    const result = await setPostMessageSeen(folder, row.uid, seen);
+    setBusy(false);
+    if (!result.ok) {
+      toast(describePostFailure(result.error, result.details));
+      return;
+    }
+    setLetters((rows) => rows.map((item) => (item.uid === row.uid ? { ...item, seen } : item)));
+    if (row.seen !== seen) setUnseen((count) => Math.max(0, count + (seen ? -1 : 1)));
+  }
+
+  async function removeLetter(uid: number) {
+    setBusy(true);
+    const result = await deletePostMessage(folder, uid);
+    setBusy(false);
+    setArmedUid(null);
+    if (!result.ok) {
+      toast(describePostFailure(result.error, result.details));
+      return;
+    }
+    toast("Entfernt.");
+    if (letter?.uid === uid) setLetter(null);
+    await loadLetters(folder);
+  }
+
+  function armRemove(uid: number) {
+    setArmedUid(uid);
+    setArmSeq((value) => value + 1);
   }
 
   async function fileLetter(target: string, uid = letter?.uid) {
@@ -491,7 +536,12 @@ export function Postfach() {
 
   const note = [
     "Das Postfach ist info@masulino.de. Briefe bleiben beim Anbieter.",
-    nextBefore != null ? "Ältere Briefe laden am Ende der Liste." : "",
+    nextBefore != null
+      ? `Ältere Briefe laden am Ende der Liste. ${letters.length} von ${total}.`
+      : loaded && !notice && total > 0
+        ? "Dieser Ordner ist vollständig geladen."
+        : "",
+    unseen > 0 ? `${unseen} ungelesen.` : "",
   ].filter(Boolean).join(" ");
 
   const splitStyle = { "--post-list": `${listWidth}px` } as CSSProperties;
@@ -721,33 +771,60 @@ export function Postfach() {
                 {shown.length === 0 ? (
                   <div className="empty-state"><h3>Kein Brief passt.</h3></div>
                 ) : shown.map((row) => (
-                  <button
+                  <div
                     key={row.uid}
-                    type="button"
-                    draggable
-                    aria-current={letter?.uid === row.uid ? "true" : undefined}
                     className={row.seen ? "post-tile" : "post-tile post-unread"}
-                    onClick={() => void openLetter(row.uid)}
-                    onDragStart={(event) => {
-                      dragUid.current = row.uid;
-                      event.dataTransfer.setData("text/plain", String(row.uid));
-                      event.dataTransfer.effectAllowed = "move";
-                    }}
-                    onDragEnd={() => {
-                      dragUid.current = null;
-                      setDropPath("");
-                    }}
+                    aria-current={letter?.uid === row.uid ? "true" : undefined}
                   >
-                    <span className="post-mark" aria-hidden="true">{senderMark(row.from)}</span>
-                    <span className="post-tile-copy">
-                      <span className="post-tile-from">{senderName(row.from)}</span>
-                      <span className="post-tile-subject">{row.subject || "Ohne Betreff"}</span>
-                    </span>
-                    <span className="post-tile-end">
-                      {row.hasAttachment ? <Paperclip size={16} strokeWidth={1.8} aria-hidden="true" /> : null}
-                      <time className="post-tile-when" dateTime={row.date}>{stamp(row.date)}</time>
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      className="post-tile-open"
+                      draggable
+                      aria-label={`${senderName(row.from)}, ${row.subject || "Ohne Betreff"}${row.seen ? "" : ", ungelesen"}`}
+                      onClick={() => void openLetter(row.uid)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Delete" && event.key !== "Backspace") return;
+                        event.preventDefault();
+                        armRemove(row.uid);
+                      }}
+                      onDragStart={(event) => {
+                        dragUid.current = row.uid;
+                        event.dataTransfer.setData("text/plain", String(row.uid));
+                        event.dataTransfer.effectAllowed = "move";
+                      }}
+                      onDragEnd={() => {
+                        dragUid.current = null;
+                        setDropPath("");
+                      }}
+                    >
+                      <span className="post-unread-dot" aria-hidden="true" />
+                      <span className="post-mark" aria-hidden="true">{senderMark(row.from)}</span>
+                      <span className="post-tile-copy">
+                        <span className="post-tile-from">{senderName(row.from)}</span>
+                        <span className="post-tile-subject">{row.subject || "Ohne Betreff"}</span>
+                      </span>
+                      <span className="post-tile-end">
+                        {row.hasAttachment ? <Paperclip size={16} strokeWidth={1.8} aria-hidden="true" /> : null}
+                        <time className="post-tile-when" dateTime={row.date}>{stamp(row.date)}</time>
+                      </span>
+                    </button>
+                    <div className="post-tile-actions">
+                      <RowAction
+                        action="markRead"
+                        rowName={row.subject || senderName(row.from)}
+                        pressed={row.seen}
+                        disabled={busy}
+                        onClick={() => void markLetter(row, !row.seen)}
+                      />
+                      <RowAction
+                        action="remove"
+                        rowName={row.subject || senderName(row.from)}
+                        disabled={busy}
+                        armToken={armedUid === row.uid ? armSeq : undefined}
+                        onClick={() => void removeLetter(row.uid)}
+                      />
+                    </div>
+                  </div>
                 ))}
                 {nextBefore != null ? (
                   <div ref={sentinelRef} className="post-more">

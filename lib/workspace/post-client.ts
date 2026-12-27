@@ -79,7 +79,7 @@ export function createPostFolder(name: string) {
 export function fetchPostMessages(folder: string, before?: number | null) {
   const params = new URLSearchParams({ folder });
   if (before) params.set("before", String(before));
-  return request<{ messages: PostSummary[]; nextBefore: number | null }>(
+  return request<{ messages: PostSummary[]; nextBefore: number | null; total: number; unseen: number }>(
     `/api/post/messages?${params.toString()}`,
   );
 }
@@ -92,6 +92,14 @@ export function fetchPostMessage(folder: string, uid: number) {
 
 export function movePostMessage(folder: string, uid: number, target: string) {
   return post<{ ok: true }>(`/api/post/messages/${uid}`, { folder, target });
+}
+
+export function setPostMessageSeen(folder: string, uid: number, seen: boolean) {
+  return post<{ ok: true }>(`/api/post/messages/${uid}/seen`, { folder, seen });
+}
+
+export function deletePostMessage(folder: string, uid: number) {
+  return post<{ ok: true }>(`/api/post/messages/${uid}/delete`, { folder });
 }
 
 export function sendPostMessage(input: { to: string; subject: string; text: string }) {

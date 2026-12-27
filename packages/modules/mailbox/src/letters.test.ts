@@ -8,6 +8,8 @@ import {
   assertNewFolderName,
   presentFolder,
   sentFolder,
+  folderMessageCount,
+  isTrashPath,
   sequenceWindow,
   showRemoteImages,
   sortFolders,
@@ -33,6 +35,23 @@ describe("mailbox letters", () => {
     expect(sequenceWindow(100, 60)).toEqual({ start: 21, end: 60 });
     expect(sequenceWindow(100, 20)).toEqual({ start: 1, end: 20 });
     expect(nextSequenceBefore(sequenceWindow(100, 20))).toBeNull();
+  });
+
+  it("uses mailbox exists when STATUS disagrees", () => {
+    expect(folderMessageCount(14, 14)).toBe(14);
+    expect(folderMessageCount(14, 40)).toBe(40);
+    expect(folderMessageCount(undefined, 8)).toBe(8);
+    expect(folderMessageCount(3, undefined)).toBe(3);
+  });
+
+  it("treats the trash folder and its nested paths as trash", () => {
+    const folders = [
+      { path: "INBOX", name: "Posteingang", special: "inbox" as const },
+      { path: "Papierkorb", name: "Papierkorb", special: "trash" as const },
+    ];
+    expect(isTrashPath("Papierkorb", folders)).toBe(true);
+    expect(isTrashPath("Papierkorb/Personal", folders)).toBe(true);
+    expect(isTrashPath("INBOX", folders)).toBe(false);
   });
 
   it("recognises reservation subjects", () => {

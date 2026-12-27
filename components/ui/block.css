@@ -148,11 +148,40 @@
   gap: var(--space-2);
 }
 
+.intake-rules-choice-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .intake-rules-choice p,
 .intake-rules-note {
   margin: 0;
   font-size: var(--text-label);
   color: var(--text);
+}
+
+.intake-rules-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-7);
+  height: var(--space-7);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.intake-rules-help:hover {
+  background: var(--muted);
+  color: var(--text);
+}
+
+.intake-rules-help-text {
+  max-width: calc(var(--space-1) * 64);
 }
 
 .intake-rules-note {

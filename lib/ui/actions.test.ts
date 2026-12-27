@@ -48,6 +48,9 @@ describe("action catalog", () => {
     expect(actionCatalog.cancelReservation.icon).toBe("CalendarOff")
     expect(actionCatalog.cancelReservation.tone).toBe("danger")
     expect(actionCatalog.cancelReservation.undo).toBe("fuse")
+    expect(actionCatalog.markRead.verb).toBe("Gelesen")
+    expect(actionCatalog.markRead.icon).toBe("MailOpen")
+    expect(actionCatalog.markRead.pressedLabel).toBe("Ungelesen")
   })
 
   it("binds button tones to the color tokens", () => {

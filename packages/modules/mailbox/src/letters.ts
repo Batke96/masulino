@@ -38,6 +38,24 @@ export type MailAttachment = {
 /** How many letters one scroll step loads. Newest first. */
 export const letterPageSize = 40;
 
+/** Prefer SELECT exists when STATUS reports a different message count. */
+export function folderMessageCount(statusMessages: number | undefined, exists: number | undefined): number {
+  if (typeof exists === "number" && Number.isInteger(exists) && exists >= 0) {
+    if (statusMessages !== exists) return exists;
+    return exists;
+  }
+  return typeof statusMessages === "number" && Number.isInteger(statusMessages) && statusMessages >= 0
+    ? statusMessages
+    : 0;
+}
+
+export function isTrashPath(path: string, folders: MailFolder[]): boolean {
+  const trash = folders.find((folder) => folder.special === "trash");
+  if (!trash) return false;
+  if (path === trash.path) return true;
+  return path.startsWith(`${trash.path}/`) || path.startsWith(`${trash.path}.`) || path.startsWith(`${trash.path}\\`);
+}
+
 export function sortLetters<T extends { date: string; uid?: number }>(letters: T[]): T[] {
   return [...letters].sort((left, right) => {
     const byDate = right.date.localeCompare(left.date);

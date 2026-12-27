@@ -7,6 +7,8 @@ import {
   assertAddress,
   assertFolder,
   assertNewFolderName,
+  folderMessageCount,
+  isTrashPath,
   nextSequenceBefore,
   plainText,
   prepareLetterHtml,
@@ -82,19 +84,23 @@ function guard(actor: ActorContext): void {
   requirePermission(actor, "core.records.manage");
 }
 
+function foldersFromList(listed: Awaited<ReturnType<ImapFlow["list"]>>): MailFolder[] {
+  return sortFolders(
+    listed
+      .filter((box) => !box.flags?.has("\\Noselect"))
+      .map((box) => ({
+        path: box.path,
+        name: box.name || box.path,
+        special: specialUse(box.specialUse),
+      })),
+  );
+}
+
 export async function listFolders(actor: ActorContext): Promise<MailFolder[]> {
   guard(actor);
   return withClient(async (client) => {
     const listed = await client.list();
-    return sortFolders(
-      listed
-        .filter((box) => !box.flags?.has("\\Noselect"))
-        .map((box) => ({
-          path: box.path,
-          name: box.name || box.path,
-          special: specialUse(box.specialUse),
-        })),
-    );
+    return foldersFromList(listed);
   });
 }
 
@@ -102,27 +108,11 @@ export async function createFolder(actor: ActorContext, nameValue: string): Prom
   guard(actor);
   return withClient(async (client) => {
     const listed = await client.list();
-    const existing = sortFolders(
-      listed
-        .filter((box) => !box.flags?.has("\\Noselect"))
-        .map((box) => ({
-          path: box.path,
-          name: box.name || box.path,
-          special: specialUse(box.specialUse),
-        })),
-    );
+    const existing = foldersFromList(listed);
     const name = assertNewFolderName(nameValue, existing);
     await client.mailboxCreate(name);
     const next = await client.list();
-    return sortFolders(
-      next
-        .filter((box) => !box.flags?.has("\\Noselect"))
-        .map((box) => ({
-          path: box.path,
-          name: box.name || box.path,
-          special: specialUse(box.specialUse),
-        })),
-    );
+    return foldersFromList(next);
   });
 }
 
@@ -130,16 +120,18 @@ export async function listLetters(
   actor: ActorContext,
   folderPath: string,
   before: number | null = null,
-): Promise<{ letters: MailSummary[]; nextBefore: number | null }> {
+): Promise<{ letters: MailSummary[]; nextBefore: number | null; total: number; unseen: number }> {
   guard(actor);
   const folder = assertFolder(folderPath);
   return withClient(async (client) => {
     const lock = await client.getMailboxLock(folder);
     try {
-      const status = await client.status(folder, { messages: true });
-      const total = status ? status.messages ?? 0 : 0;
+      const status = await client.status(folder, { messages: true, unseen: true });
+      const exists = client.mailbox ? client.mailbox.exists : undefined;
+      const total = folderMessageCount(status ? status.messages : undefined, exists);
+      const unseen = status ? status.unseen ?? 0 : 0;
       const window = sequenceWindow(total, before);
-      if (!window) return { letters: [], nextBefore: null };
+      if (!window) return { letters: [], nextBefore: null, total, unseen };
       const found: MailSummary[] = [];
       const seen = new Set<number>();
       for await (const message of client.fetch(`${window.start}:${window.end}`, {
@@ -160,7 +152,7 @@ export async function listLetters(
           hasAttachment: hasAttachment(message.bodyStructure),
         });
       }
-      return { letters: sortLetters(found), nextBefore: nextSequenceBefore(window) };
+      return { letters: sortLetters(found), nextBefore: nextSequenceBefore(window), total, unseen };
     } finally {
       lock.release();
     }
@@ -235,6 +227,50 @@ export async function readAttachment(
         contentType: item.contentType || "application/octet-stream",
         content: item.content,
       };
+    } finally {
+      lock.release();
+    }
+  });
+}
+
+export async function setLetterSeen(
+  actor: ActorContext,
+  folderPath: string,
+  uid: number,
+  seen: boolean,
+): Promise<void> {
+  guard(actor);
+  const folder = assertFolder(folderPath);
+  await withClient(async (client) => {
+    const lock = await client.getMailboxLock(folder);
+    try {
+      if (seen) await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
+      else await client.messageFlagsRemove(String(uid), ["\\Seen"], { uid: true });
+    } finally {
+      lock.release();
+    }
+  });
+}
+
+export async function deleteLetter(actor: ActorContext, folderPath: string, uid: number): Promise<void> {
+  guard(actor);
+  const folder = assertFolder(folderPath);
+  await withClient(async (client) => {
+    const folders = foldersFromList(await client.list());
+    const trash = folders.find((item) => item.special === "trash");
+    if (isTrashPath(folder, folders)) {
+      const lock = await client.getMailboxLock(folder);
+      try {
+        await client.messageDelete(String(uid), { uid: true });
+      } finally {
+        lock.release();
+      }
+      return;
+    }
+    if (!trash) throw new Error("Der Ordner passt nicht.");
+    const lock = await client.getMailboxLock(folder);
+    try {
+      await client.messageMove(String(uid), trash.path, { uid: true });
     } finally {
       lock.release();
     }
