@@ -1,4 +1,4 @@
-export { readMailboxConfig } from "./config";
+export { mailboxConfigured, readMailboxConfig, useLocalMailbox } from "./config";
 export {
   createFolder,
   deleteLetter,

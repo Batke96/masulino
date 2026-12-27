@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FileText, Folder, Inbox, Mail, Paperclip, Send, ShieldAlert, Trash2, type LucideIcon } from "lucide-react";
 import { Block } from "@/components/ui/block";
 import { GlideSelect } from "@/components/ui/glide-select";
-import { JellyButton } from "@/components/ui/jelly-button";
 import { ActionButton, RowAction } from "@/components/ui/row-action";
 import { toast } from "sonner";
 import {
@@ -35,7 +34,8 @@ type TextPart = { kind: "text" | "link"; value: string };
 const LIST_START = 352;
 const MIN_LIST = 240;
 const MIN_READ = 280;
-const reservationSubject = /buchung|reservierung|anfrage|stornierung/i;
+const FOLDER_SCROLL_EDGE = 40;
+const FOLDER_SCROLL_STEP = 12;
 const urlPattern = /https?:\/\/[^\s<>"']+/gi;
 
 function stamp(value: string): string {
@@ -61,6 +61,22 @@ function senderMark(from: string): string {
   return (name.charAt(0) || "?").toLocaleUpperCase("de-DE");
 }
 
+function setLetterDragImage(event: ReactDragEvent<HTMLButtonElement>, from: string, subject: string) {
+  const chip = document.createElement("div");
+  chip.className = "post-drag-chip";
+  const mark = document.createElement("span");
+  mark.className = "post-drag-chip-mark";
+  mark.textContent = senderMark(from);
+  const label = document.createElement("span");
+  label.className = "post-drag-chip-label";
+  label.textContent = subject.trim() || "Ohne Betreff";
+  chip.appendChild(mark);
+  chip.appendChild(label);
+  document.body.appendChild(chip);
+  event.dataTransfer.setDragImage(chip, 18, 18);
+  window.setTimeout(() => chip.remove(), 0);
+}
+
 function clampList(width: number, total: number): number {
   const min = Math.min(MIN_LIST, Math.max(160, total * 0.34));
   const max = Math.max(min, total - MIN_READ);
@@ -78,10 +94,6 @@ function listReachedEnd(tiles: HTMLElement, sentinel: HTMLElement): boolean {
     return sentinel.getBoundingClientRect().top <= view.bottom + margin;
   }
   return sentinel.getBoundingClientRect().top <= window.innerHeight + margin;
-}
-
-function isReservationSubject(subject: string): boolean {
-  return reservationSubject.test(subject);
 }
 
 function textParts(text: string): TextPart[] {
@@ -157,13 +169,17 @@ function FolderButton({
       aria-current={active ? "true" : undefined}
       onClick={() => onChoose(item.path)}
       onDragOver={(event) => {
-        if (item.path === current) return;
         event.preventDefault();
-        onDragOverFolder(item.path);
+        event.dataTransfer.dropEffect = "move";
+        onDragOverFolder(item.path === current ? "" : item.path);
       }}
-      onDragLeave={() => onDragOverFolder("")}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        onDragOverFolder("");
+      }}
       onDrop={(event) => {
         event.preventDefault();
+        if (item.path === current) return;
         onDropLetter(item.path);
       }}
     >
@@ -190,7 +206,6 @@ export function Postfach() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
-  const [onlyReservations, setOnlyReservations] = useState(false);
   const [listWidth, setListWidth] = useState(LIST_START);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
@@ -200,9 +215,12 @@ export function Postfach() {
   const dragUid = useRef<number | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
   const tilesRef = useRef<HTMLDivElement>(null);
+  const foldersRef = useRef<HTMLElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const listWidthRef = useRef(LIST_START);
   const stopDrag = useRef<(() => void) | null>(null);
+  const dragY = useRef<number | null>(null);
+  const folderScroll = useRef<number | null>(null);
   const loadGen = useRef(0);
   const paging = useRef(false);
   const hold = useRef(false);
@@ -288,7 +306,10 @@ export function Postfach() {
       setTemplates(result.data.templates);
       setSignature(result.data.signature);
     });
-    return () => stopDrag.current?.();
+    return () => {
+      stopDrag.current?.();
+      stopFolderScroll();
+    };
   }, []);
 
   useEffect(() => {
@@ -296,7 +317,6 @@ export function Postfach() {
     setLetter(null);
     setDraft(null);
     setQuery("");
-    setOnlyReservations(false);
     void loadLetters(folder);
   }, [folder]);
 
@@ -437,6 +457,33 @@ export function Postfach() {
     setArmSeq((value) => value + 1);
   }
 
+  function stopFolderScroll() {
+    if (folderScroll.current != null) {
+      cancelAnimationFrame(folderScroll.current);
+      folderScroll.current = null;
+    }
+    dragY.current = null;
+  }
+
+  function trackFolderDrag(clientY: number) {
+    if (!clientY) return;
+    dragY.current = clientY;
+    if (folderScroll.current != null) return;
+    const tick = () => {
+      const nav = foldersRef.current;
+      const y = dragY.current;
+      if (!nav || y == null) {
+        folderScroll.current = null;
+        return;
+      }
+      const box = nav.getBoundingClientRect();
+      if (y < box.top + FOLDER_SCROLL_EDGE) nav.scrollTop -= FOLDER_SCROLL_STEP;
+      else if (y > box.bottom - FOLDER_SCROLL_EDGE) nav.scrollTop += FOLDER_SCROLL_STEP;
+      folderScroll.current = requestAnimationFrame(tick);
+    };
+    folderScroll.current = requestAnimationFrame(tick);
+  }
+
   async function fileLetter(target: string, uid = letter?.uid) {
     if (!uid || !target || target === folder) return;
     setBusy(true);
@@ -505,7 +552,6 @@ export function Postfach() {
 
   const needle = query.trim().toLowerCase();
   const shown = letters.filter((row) => {
-    if (onlyReservations && !isReservationSubject(row.subject)) return false;
     if (!needle) return true;
     return [row.from, senderName(row.from), row.subject].some((value) => value.toLowerCase().includes(needle));
   });
@@ -693,7 +739,17 @@ export function Postfach() {
         </div>
       ) : (
         <div className="post-desk">
-          <nav className="post-folders" aria-label="Ordner">
+          <nav
+            className="post-folders"
+            aria-label="Ordner"
+            ref={foldersRef}
+            onDragOver={(event) => {
+              if (dragUid.current == null) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              trackFolderDrag(event.clientY);
+            }}
+          >
             <div className="post-folder-group">
               {systemFolders.map((item) => (
                 <FolderButton
@@ -756,13 +812,6 @@ export function Postfach() {
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </label>
-              <JellyButton
-                variant="soft"
-                pressed={onlyReservations}
-                onClick={() => setOnlyReservations((value) => !value)}
-              >
-                Reservierung
-              </JellyButton>
             </div>
             {letters.length === 0 ? (
               <div className="empty-state"><h3>Dieser Ordner ist leer.</h3></div>
@@ -791,10 +840,16 @@ export function Postfach() {
                         dragUid.current = row.uid;
                         event.dataTransfer.setData("text/plain", String(row.uid));
                         event.dataTransfer.effectAllowed = "move";
+                        setLetterDragImage(event, row.from, row.subject);
+                        trackFolderDrag(event.clientY);
+                      }}
+                      onDrag={(event) => {
+                        trackFolderDrag(event.clientY);
                       }}
                       onDragEnd={() => {
                         dragUid.current = null;
                         setDropPath("");
+                        stopFolderScroll();
                       }}
                     >
                       <span className="post-unread-dot" aria-hidden="true" />

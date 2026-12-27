@@ -2,7 +2,19 @@ import { requirePermission, type ActorContext } from "@masulino/core";
 import { ImapFlow } from "imapflow";
 import { simpleParser, type Attachment } from "mailparser";
 import { sendSmtpMail } from "@masulino/reservations";
-import { readMailboxConfig } from "./config";
+import { readMailboxConfig, useLocalMailbox } from "./config";
+import {
+  createLocalFolder,
+  deleteLocalLetter,
+  listLocalFolders,
+  listLocalLetters,
+  moveLocalLetter,
+  readLocalAttachment,
+  readLocalLetter,
+  replyLocalLetter,
+  sendLocalLetter,
+  setLocalLetterSeen,
+} from "./local";
 import {
   assertAddress,
   assertFolder,
@@ -98,6 +110,7 @@ function foldersFromList(listed: Awaited<ReturnType<ImapFlow["list"]>>): MailFol
 
 export async function listFolders(actor: ActorContext): Promise<MailFolder[]> {
   guard(actor);
+  if (useLocalMailbox()) return listLocalFolders();
   return withClient(async (client) => {
     const listed = await client.list();
     return foldersFromList(listed);
@@ -106,6 +119,7 @@ export async function listFolders(actor: ActorContext): Promise<MailFolder[]> {
 
 export async function createFolder(actor: ActorContext, nameValue: string): Promise<MailFolder[]> {
   guard(actor);
+  if (useLocalMailbox()) return createLocalFolder(nameValue);
   return withClient(async (client) => {
     const listed = await client.list();
     const existing = foldersFromList(listed);
@@ -123,6 +137,7 @@ export async function listLetters(
 ): Promise<{ letters: MailSummary[]; nextBefore: number | null; total: number; unseen: number }> {
   guard(actor);
   const folder = assertFolder(folderPath);
+  if (useLocalMailbox()) return listLocalLetters(folder, before);
   return withClient(async (client) => {
     const lock = await client.getMailboxLock(folder);
     try {
@@ -162,6 +177,7 @@ export async function listLetters(
 export async function readLetter(actor: ActorContext, folderPath: string, uid: number): Promise<MailLetter> {
   guard(actor);
   const folder = assertFolder(folderPath);
+  if (useLocalMailbox()) return readLocalLetter(folder, uid);
   return withClient(async (client) => {
     const lock = await client.getMailboxLock(folder);
     try {
@@ -214,6 +230,7 @@ export async function readAttachment(
 ): Promise<{ filename: string; contentType: string; content: Buffer }> {
   guard(actor);
   const folder = assertFolder(folderPath);
+  if (useLocalMailbox()) return readLocalAttachment(folder, uid, index);
   return withClient(async (client) => {
     const lock = await client.getMailboxLock(folder);
     try {
@@ -241,6 +258,10 @@ export async function setLetterSeen(
 ): Promise<void> {
   guard(actor);
   const folder = assertFolder(folderPath);
+  if (useLocalMailbox()) {
+    await setLocalLetterSeen(folder, uid, seen);
+    return;
+  }
   await withClient(async (client) => {
     const lock = await client.getMailboxLock(folder);
     try {
@@ -255,6 +276,10 @@ export async function setLetterSeen(
 export async function deleteLetter(actor: ActorContext, folderPath: string, uid: number): Promise<void> {
   guard(actor);
   const folder = assertFolder(folderPath);
+  if (useLocalMailbox()) {
+    await deleteLocalLetter(folder, uid);
+    return;
+  }
   await withClient(async (client) => {
     const folders = foldersFromList(await client.list());
     const trash = folders.find((item) => item.special === "trash");
@@ -281,6 +306,10 @@ export async function moveLetter(actor: ActorContext, folderPath: string, uid: n
   guard(actor);
   const folder = assertFolder(folderPath);
   const target = assertFolder(targetPath);
+  if (useLocalMailbox()) {
+    await moveLocalLetter(folder, uid, target);
+    return;
+  }
   await withClient(async (client) => {
     const lock = await client.getMailboxLock(folder);
     try {
@@ -302,6 +331,10 @@ export async function sendLetter(
   if (!subject || subject.length > 200 || !text || text.length > 20000) {
     throw new Error("Bitte die Angaben prüfen.");
   }
+  if (useLocalMailbox()) {
+    await sendLocalLetter(input);
+    return;
+  }
   const raw = await sendSmtpMail({
     to,
     subject,
@@ -319,6 +352,10 @@ export async function sendLetter(
 
 export async function replyLetter(actor: ActorContext, folderPath: string, uid: number, text: string): Promise<void> {
   guard(actor);
+  if (useLocalMailbox()) {
+    await replyLocalLetter(assertFolder(folderPath), uid, text);
+    return;
+  }
   const letter = await readLetter(actor, folderPath, uid);
   const from = letter.from.match(/<([^>]+)>/)?.[1] ?? letter.from;
   const address = assertAddress(from);
